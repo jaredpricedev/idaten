@@ -19,7 +19,8 @@ Accepted: JSON, or a form with `payload=`. Fields: `text`, `channel`, `username`
 
 - Text over 16,000 characters becomes several messages, split between lines. Code blocks stay closed.
 - `channel` is ignored while the webhook is locked (the default). Unlocked, it may name a public channel of the team, or a private channel the creator is in. Direct messages are not supported.
-- A webhook into a private channel stops working when its creator leaves that channel. A webhook into a public channel keeps working.
+- A webhook keeps posting to its own channel after its creator leaves the channel, the team or the server, so that alerts do not stop. When somebody leaves, review the webhooks they made and delete those whose address they may still hold.
+- One request may post at most ten messages, and the attachments of one message at most 128 KB.
 - The limit is 600 requests a minute per sender address, per pod. The body limit is 4 MB.
 
 ### Alerts and Flux events
@@ -54,7 +55,7 @@ Compare in constant time, and refuse timestamps more than five minutes old.
 
 ### Internal addresses
 
-Muster refuses URLs that resolve to private, loopback or link-local addresses. To reach a Service in the cluster, list its host or suffix in `MUSTER_ALLOWED_INTERNAL_HOSTS`, for example `.ci.svc.cluster.local`.
+Muster refuses URLs that resolve to private, loopback or link-local addresses. To reach a Service in the cluster, list its host or suffix in `MUSTER_ALLOWED_INTERNAL_HOSTS`, for example `.ci.svc.cluster.local`. If your site uses public address ranges internally, list them in `MUSTER_BLOCKED_NETWORKS`, for example `11.0.0.0/8,21.0.0.0/8`.
 
 ## Slash commands
 
@@ -72,7 +73,7 @@ Custom commands receive a signed form POST (`command, text, channel_id, channel_
 
 ## Bots
 
-An integration manager creates bots. The owner or an integration manager creates tokens (`Authorization: Bearer mst_…`), renames or switches them off. Add the bot to a team and channel as you would a person. Bots post through the normal API. A token cannot manage bots.
+An integration manager creates bots. The owner or an integration manager creates tokens (`Authorization: Bearer mst_…`), renames or switches them off. Only an integration manager can switch one on again. Add the bot to a team and channel as you would a person. Bots post through the normal API. A token cannot manage bots.
 
 ## AI (optional)
 

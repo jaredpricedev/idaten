@@ -5,7 +5,7 @@
 ## Before you start
 
 1. Deploy Muster and connect Keycloak. Do not open it to users yet. Imported history that lands in a channel where people have already posted appears after their messages.
-2. In Keycloak, make sure each user's email is verified (`email_verified` is true; for LDAP or AD federation, turn on **Trust Email**). The first sign-in takes over an imported account only when the verified email matches, or when the username matches and the email is verified.
+2. In Keycloak, make sure each user's email is verified (`email_verified` is true; for LDAP or AD federation, turn on **Trust Email**). The first sign-in takes over an imported account only when the verified email matches, or when the username is exactly the same and the email is verified. A username that is a different address, such as `alice@other.example`, does not take over an imported `alice`.
 3. Leave retention off (the default). Imported messages keep their original dates, so a retention period deletes old history on the next run, about five minutes later.
 4. Back up the Muster database and file storage.
 

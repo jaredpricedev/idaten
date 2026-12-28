@@ -61,6 +61,7 @@ export interface MessageProps {
   jiraKeys?: string[]                              // issue keys found in the body; render a live card for each
   mentionsSuppressed?: { limit: number; members: number } // @channel/@here reached more members than allowed; nobody was notified by it
   runId?: ID; pageId?: ID; callId?: ID
+  endedAt?: Time; durationSeconds?: number        // call messages, once the call has ended
   broadcast?: boolean                              // reply also shown in channel
   dataRemoved?: boolean                            // spillage removal; body is gone
 }
@@ -101,7 +102,9 @@ export interface RunTask { id: ID; checklist: string; position: number; title: s
 export interface RunDetail extends Run { tasks: RunTask[]; timeline: { id: number; kind: string; actorId: ID | null; messageId: ID | null; text: string; at: Time }[] }
 
 // ─── pages and calls
-export interface Page { id: ID; channelId: ID; parentId: ID | null; title: string; emoji: string; creatorId: ID | null; updatedBy: ID | null; position: number; createdAt: Time; updatedAt: Time; canEdit: boolean }
+export interface Page { id: ID; channelId: ID; parentId: ID | null; title: string; emoji: string; creatorId: ID | null; updatedBy: ID | null; position: number; createdAt: Time; updatedAt: Time; canEdit: boolean; initialText?: string /* only in the reply to create */ }
+export interface PageState { updates: string[] /* base64 Yjs */; lastId: number }
+export interface PageVersionContent { updates: string[]; state: string /* set when updates has one entry */; text: string }
 export interface PageVersion { id: ID; title: string; userId: ID | null; createdAt: Time }
 export interface Call { id: ID; channelId: ID; startedBy: ID | null; startedAt: Time; endedAt: Time | null; participants: { userId: ID; connId: ID | null /* socket to signal */; joinedAt: Time; muted: boolean; sharing: boolean; handRaised: boolean }[] }
 export interface CallJoin { call: Call; iceServers: { urls: string[]; username?: string; credential?: string }[]; maxParticipants: number }

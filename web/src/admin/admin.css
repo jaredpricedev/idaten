@@ -56,6 +56,7 @@
 .adm-counts { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: var(--s3) var(--s4); margin: 0; }
 .adm-health li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: 5px 0; border-bottom: 1px solid var(--line); font-size: var(--t-sm); }
 .adm-health strong { min-width: 110px; }
+.adm-health li > span:last-child { flex: 1 1 140px; min-width: 0; }
 .adm-health .ok svg { color: var(--ok); } .adm-health .bad { color: var(--danger); }
 .adm-chart { margin: 0; max-width: 760px; }
 .adm-chart svg { display: block; width: 100%; height: auto; overflow: visible; }

@@ -218,7 +218,21 @@ type searchResult struct {
 	TookMs     int64           `json:"tookMs"`
 }
 
-func registerSearch(s *messages) { s.app.Handle("GET /api/v1/search", s.search, core.Rate(120)) }
+func registerSearch(s *messages) {
+	// A search may run for seconds on a big history. Taking turns keeps connections free for everything else.
+	slots := make(chan struct{}, max(2, int(s.app.Cfg.DBMaxConns)/4))
+	s.app.Handle("GET /api/v1/search", func(c *core.Ctx) error {
+		select {
+		case slots <- struct{}{}:
+			defer func() { <-slots }()
+			return s.search(c)
+		case <-time.After(5 * time.Second):
+			return core.Unavailable("Many searches are running. Try again in a moment.")
+		case <-c.Context().Done():
+			return c.Context().Err()
+		}
+	}, core.Rate(120))
+}
 
 // window ranks a batch of the newest matches below upto and returns the requested page of them. next is the cursor for
 // what follows: further down the same batch, or the batch of older matches.

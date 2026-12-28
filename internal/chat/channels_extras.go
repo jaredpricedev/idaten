@@ -1,11 +1,14 @@
 package chat
 
 import (
+	"bufio"
 	"context"
 	"encoding/csv"
 	"encoding/json"
-	"net/http"
+	"errors"
+	"io"
 	"net/url"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -355,7 +358,7 @@ type exportRow struct {
 	Files     []string   `json:"files"`
 }
 
-// exportChannel streams what a channel admin can see: no deleted or expired messages, no burn-on-read content.
+// exportChannel sends what a channel admin can see: no deleted or expired messages, no burn-on-read content.
 // Exports for legal purposes, which include those, are in the admin area.
 func exportChannel(c *core.Ctx) error {
 	x, err := manageChannel(c)
@@ -378,12 +381,16 @@ func exportChannel(c *core.Ctx) error {
 		return err
 	}
 	defer rows.Close()
+	// Written to a file first: a reader who takes the reply slowly must not hold a database connection meanwhile.
+	f, err := os.CreateTemp("", "muster-channel-*")
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	os.Remove(f.Name())
+	buf := bufio.NewWriter(f)
 	c.App.Audit(c, "channel.export", "channel", x.Channel.ID.String(), map[string]any{"format": format}, "")
-	h := c.W.Header()
-	h.Set("Content-Type", map[string]string{"jsonl": "application/x-ndjson", "csv": "text/csv; charset=utf-8"}[format])
-	h.Set("Content-Disposition", `attachment; filename="`+x.Channel.Slug+`.`+format+`"`)
-	h.Set("Cache-Control", "no-store")
-	enc, w := json.NewEncoder(c.W), csv.NewWriter(c.W)
+	enc, w := json.NewEncoder(buf), csv.NewWriter(buf)
 	if format == "csv" {
 		w.Write([]string{"seq", "createdAt", "username", "userId", "id", "rootId", "kind", "body", "editedAt", "files"})
 	}
@@ -402,13 +409,22 @@ func exportChannel(c *core.Ctx) error {
 		return w.Write([]string{strconv.FormatInt(r.Seq, 10), r.CreatedAt.UTC().Format(time.RFC3339), r.Username, r.UserID.String(), r.ID.String(), root, r.Kind, csvSafe(r.Body), edited, csvSafe(strings.Join(r.Files, "; "))})
 	})
 	w.Flush()
-	if err == nil {
-		err = w.Error()
+	if err := errors.Join(err, w.Error(), buf.Flush()); err != nil {
+		return err
 	}
+	size, err := f.Seek(0, io.SeekEnd)
 	if err != nil {
-		// The response has started, so cut the connection: a short file must not look complete.
-		c.App.Log.Error("channel export failed", "channel", x.Channel.ID.String(), "err", err)
-		http.NewResponseController(c.W).SetWriteDeadline(time.Now())
+		return err
 	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	h := c.W.Header()
+	h.Set("Content-Type", map[string]string{"jsonl": "application/x-ndjson", "csv": "text/csv; charset=utf-8"}[format])
+	h.Set("Content-Disposition", `attachment; filename="`+x.Channel.Slug+`.`+format+`"`)
+	h.Set("Cache-Control", "no-store")
+	h.Set("Content-Length", strconv.FormatInt(size, 10))
+	c.W.WriteHeader(200)
+	io.Copy(c.W, f) // the length tells a client that lost the connection that its copy is short
 	return nil
 }

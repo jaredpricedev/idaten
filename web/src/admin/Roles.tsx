@@ -22,7 +22,7 @@ export function Roles() {
         {roles.map((r) => <tr key={r.name}>
           <td><button type="button" className="adm-link" onClick={() => setOpen(r)}>{r.displayName}</button></td>
           <td>{r.permissions.includes('*') ? 'Everything' : r.permissions.map((p) => perms.find((x) => x.key === p)?.label ?? p).join('; ') || 'None'}</td>
-          <td>{r.builtIn ? 'Built in' : 'Custom'}</td><td className="num">{r.memberCount}</td>
+          <td className="adm-nowrap">{r.builtIn ? 'Built in' : 'Custom'}</td><td className="num">{r.memberCount}</td>
         </tr>)}
       </Table>
       {open && <Editor role={open === 'new' ? null : open} perms={perms} onClose={() => setOpen(null)} onDone={() => { setOpen(null); q.reload() }} />}

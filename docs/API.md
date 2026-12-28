@@ -45,7 +45,7 @@ Times are RFC 3339 UTC. PATCH changes only the fields sent.
 | | |
 |---|---|
 | `GET /channels/{id}/messages?before=<seq>&after=<seq>&around=<seq>&limit=50` → `MessagePage` | top level plus broadcast replies |
-| `POST /channels/{id}/messages` `{body,rootId,fileIds,priority,ackRequested,persistent,burnSeconds,clientId,broadcast,props}` → `Message` | idempotent on clientId: a retry returns the first message |
+| `POST /channels/{id}/messages` `{body,rootId,fileIds,priority,ackRequested,persistent,burnSeconds,clientId,broadcast,props}` → `Message` | idempotent on clientId: a retry returns the first message. `props` keeps only `attachments` (bots) and keys that start with `x-`; at most 128 KB |
 | `GET /messages/{id}` · `PATCH /messages/{id}` `{body}` · `DELETE /messages/{id}` · `GET /messages/{id}/revisions` (author or channel admin) |
 | `GET /messages/{id}/thread?after=<seq>&limit` → `MessagePage & {thread: ThreadSummary}` |
 | `PUT\|DELETE /messages/{id}/reactions/{emoji}` · `PUT\|DELETE /messages/{id}/pin` · `POST /messages/{id}/ack` · `POST /messages/{id}/reveal` → `Message` with body |
@@ -85,6 +85,27 @@ Times are RFC 3339 UTC. PATCH changes only the fields sent.
 | `GET /pages/{id}/state` → `{updates: base64[], lastId}` Yjs updates · `POST /pages/{id}/updates` `{update: base64, text, title}` · `POST /pages/{id}/compact` `{state: base64, upTo}` · `GET /pages/{id}/versions` · `POST /pages/{id}/versions` · `GET /pages/{id}/versions/{vid}` → `{state,text}` |
 | `GET /channels/{id}/call` · `POST /channels/{id}/call` (start or join) → `CallJoin` · `POST /calls/{id}/leave` · `PATCH /calls/{id}/me` `{muted,sharing,handRaised}` |
 
+Pages. The server stores and relays Yjs updates and never reads them.
+- `POST /channels/{id}/pages`: `template` is `blank` (default), `meeting`, `runbook`, `incident-review` or `decision`. The reply is `Page` with `initialText` (Markdown) for the client to insert into the new document.
+- `POST /pages/{id}/updates` `{update, text?, title?, connId?}` → `{id}`. `update` is at most 512 KB. `text` is the plain text kept for search. `connId` is echoed in `page.update` so the sender can skip its own.
+- `page.update` omits `update` when it is over 32 KB: fetch `GET /pages/{id}/state?after=<last id you applied>`. `?after=` returns only newer updates.
+- `POST /pages/{id}/compact` `{state, upTo}`: `state` (at most 2.9 MB) must include every update up to `upTo`, so take `upTo` from the `lastId` of a `/state` reply you have applied. `409` means someone else compacted: load the state again.
+- `GET /pages/{id}/versions/{vid}` → `{updates: base64[], state, text}`. Apply `updates` in order to an empty document. `state` is set only when there is exactly one. An automatic version holds the page as it was before the write that made it.
+- `canEdit` inside `page.changed` covers only what every member may do. Keep the value from your own `GET`.
+- Edit: anyone who can post in the channel. Delete archives the page and moves its subpages up one level.
+- Live events reach channel members only. A non-member reading a page in a public channel sees it as it was when loaded.
+
+Calls.
+- `GET /channels/{id}/call` → `Call`, or `204` when there is no live call. `PATCH /calls/{id}/me` and leave → `204`.
+- Starting needs post rights; joining needs membership. `409` means the call is full.
+- After joining, send `call.alive` at once and then every 15 s. It records your socket as `participants[].connId`; until then nobody can signal you, and you cannot signal. Send it again after a reconnect. Silent for 45 s means removed.
+- `call.signal` is delivered only between current participants, to the one socket named. `data` may be up to 200 KB. It is not replayed: restart ICE if an answer never arrives.
+- A new call in a DM or group message sends `call.ringing` `{callId, channelId, userId}` to the others.
+- The call message has `props.callId`, then `props.endedAt` and `props.durationSeconds` when the call ends.
+- TURN uses coturn's `use-auth-secret` with `static-auth-secret` equal to `MUSTER_CALLS_TURN_SECRET`. Passwords are HMAC-SHA1, which is all current coturn verifies. `MUSTER_CALLS_TURN_DIGEST=sha256` is for a TURN server that accepts HMAC-SHA256. Under `GODEBUG=fips140=only` SHA-1 is refused, so no TURN credentials are issued with the default digest (an error is logged).
+
+
+
 ## Integrations (integrations, notify)
 | | |
 |---|---|
@@ -118,6 +139,7 @@ Durable events (type → data):
 To me only: `channel.read` `{channelId, seq, unread, mentionCount}` · `thread.read` `{rootId, seq}` · `mention` `{messageId, channelId, reason}` · `catchup.changed` `{}` · `draft.changed` `{draft}` · `sections.changed` `{teamId}` · `prefs.changed` `{prefs}` · `saved.changed` `{messageId, saved}` · `reminder` `{message, channel}` · `session.revoked` `{sessionId}`
 `user.updated` `{user}` · `settings.changed` `{key}` · `emoji.changed` `{}` · `bookmarks.changed` `{channelId}`
 `jira.updated` `{issue}` to channels linked to the issue · `board.changed` `{boardId}` · `card.changed` `{card}` / `card.deleted` `{id, boardId}` · `run.updated` `{run: Run}` · `run.task` `{runId, task}` 
-`page.changed` `{page}` · `page.deleted` `{id, channelId}` · `page.update` `{pageId, id, update: base64, connId}` · `call.updated` `{call}`
+`page.changed` `{page}` · `page.deleted` `{id, channelId}` · `page.update` `{pageId, id, update?: base64, connId}` · `call.updated` `{call}`
+To me only, when a DM or group call starts: `call.ringing` `{callId, channelId, userId}`
 
 Ephemeral (no id, not replayed): `typing` `{channelId, rootId, userId}` · `presence` `{userId, presence}` · `call.signal` `{callId, from: connId, fromUser, data}` · `page.awareness` `{pageId, connId, userId, data}` · `pong`

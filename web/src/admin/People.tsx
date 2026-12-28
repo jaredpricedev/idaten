@@ -27,7 +27,7 @@ export function People() {
         {list.items.map((u) => <tr key={u.id}>
           <td><button type="button" className="adm-link" onClick={() => setOpen(u)}><Avatar user={u} size={22} /><span>{u.displayName || u.username}<span className="muted"> @{u.username}</span></span></button></td>
           <td>{u.email}</td><td>{source[u.authSource] ?? u.authSource}</td>
-          <td className="adm-pills">{u.deactivatedAt ? <Pill tone="danger">Deactivated</Pill> : u.isGuest ? <Pill tone="warn">Guest</Pill> : 'Active'}{u.roles.map((r) => <Pill key={r}>{r.replace(/_/g, ' ')}</Pill>)}</td>
+          <td><div className="adm-pills">{u.deactivatedAt ? <Pill tone="danger">Deactivated</Pill> : u.isGuest ? <Pill tone="warn">Guest</Pill> : 'Active'}{u.roles.map((r) => <Pill key={r}>{r.replace(/_/g, ' ')}</Pill>)}</div></td>
           <td title={u.lastActiveAt ? full(u.lastActiveAt) : undefined}>{u.lastActiveAt ? stamp(u.lastActiveAt) : 'Never'}</td><td className="num">{u.sessionCount}</td>
         </tr>)}
       </Table>

@@ -245,7 +245,7 @@ func (a *App) fail(c *Ctx, pattern string, err error) {
 			e = Conflict("That name is already taken.")
 		case errors.As(err, &pe) && (pe.Code == "22021" || pe.Code == "22P05"):
 			e = BadRequest("The request contains characters that are not text.")
-		case errors.As(err, &pe) && (pe.Code == "55P03" || pe.Code == "57014"): // a lock or statement timeout
+		case errors.Is(err, context.DeadlineExceeded) || errors.As(err, &pe) && (pe.Code == "55P03" || pe.Code == "57014"): // a lock or statement timeout
 			a.Log.Warn("request timed out in the database", "route", pattern, "err", err)
 			e = Unavailable("The server is busy. Try again in a moment.")
 		case databaseDown(err):

@@ -15,7 +15,7 @@ export function Compliance({ tab, arg }: { tab: string; arg?: string }) {
   const [, go] = useLocation()
   const at = COMPLIANCE.some(([id]) => id === tab) ? tab : 'holds'
   return <Section title="Compliance">
-    <nav className="tabs adm-tabs" aria-label="Compliance sections">{COMPLIANCE.map(([id, label]) => <button key={id} type="button" className="tab" aria-selected={at === id} onClick={() => go('/admin/compliance/' + id)}>{label}</button>)}</nav>
+    <nav className="tabs adm-tabs" aria-label="Compliance sections">{COMPLIANCE.map(([id, label]) => <button key={id} type="button" className="tab" aria-current={at === id ? 'page' : undefined} aria-selected={at === id} onClick={() => go('/admin/compliance/' + id)}>{label}</button>)}</nav>
     {at === 'holds' ? <Holds /> : at === 'exports' ? <Exports /> : at === 'review' ? <Review /> : <Spillage key={arg ?? ''} initial={arg ?? ''} />}
   </Section>
 }

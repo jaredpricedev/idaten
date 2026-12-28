@@ -1,0 +1,50 @@
+# Muster
+
+Team messaging for people who run platforms: channels, threads, calls, live pages, playbooks and Jira, in one self-hosted application.
+
+One 21 MB binary holds the server and the interface. It needs PostgreSQL and a place for files. It runs as identical pods on Kubernetes, signs people in through Keycloak, uses the validated Go FIPS 140-3 module, and never calls out unless you configure it to.
+
+| Read | For |
+|---|---|
+| [docs/PARITY.md](docs/PARITY.md) | What it replaces in Mattermost Enterprise, and what it does not |
+| [docs/OPERATIONS.md](docs/OPERATIONS.md) | Installing and running it |
+| [deploy/keycloak](deploy/keycloak/README.md) | The Keycloak client |
+| [docs/MIGRATING.md](docs/MIGRATING.md) | Moving from Mattermost |
+| [docs/SECURITY.md](docs/SECURITY.md) | Trust boundaries, access rules, known limits |
+| [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | Webhooks, commands, bots, notifications, AI |
+| [docs/API.md](docs/API.md) | REST and socket reference |
+
+## Try it on a laptop
+
+Needs Go 1.27, Node 22 and PostgreSQL 16.
+
+```bash
+createdb muster_dev
+(cd web && npm ci && npm run build)
+go build -mod=vendor -o bin/muster ./cmd/muster
+source test/dev.env.example && export MUSTER_PUBLIC_URL=http://127.0.0.1:8080
+bin/muster migrate
+echo 'a long enough password' | bin/muster admin you you@example.test
+bin/muster serve
+```
+
+For a Jira to play with: `go run ./test/fakejira -listen :8190 -webhook 'http://127.0.0.1:8080/hooks/jira?secret=dev'`, then link your account with the token `alice-pat`. For a real Keycloak: `test/keycloak/README.md`.
+
+## Build the image
+
+```bash
+docker build --build-arg VERSION=0.1.0 -t registry.example.mil/platform/muster:0.1.0 .
+```
+
+Every base image is a build argument, and Go dependencies are vendored, so it builds inside an air gap with an npm mirror.
+
+## Layout
+
+`cmd/muster` entry point · `internal/core` access rules, events, jobs · `internal/ws` delivery · `internal/{auth,chat,files,work,collab,integrations,notify,admin}` one package per area · `web` interface · `deploy` Helm, Flux, Keycloak · `test` fake Jira, load generator, Keycloak tests
+
+## Test
+
+```bash
+MUSTER_TEST_DATABASE_URL=postgres://… go test ./...
+(cd web && npm run check && npm test)
+```

@@ -80,7 +80,7 @@ function ChannelDialog({ channel: c, team, onClose, onDone }: { channel: AdminCh
   }
   return <Dialog open onClose={onClose} title={c.name} onSubmit={save} footer={<><Button kind="danger" onClick={archive}>{c.archivedAt ? 'Restore channel' : 'Archive channel'}</Button><span className="grow" /><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={!!c.archivedAt}>Save channel</Button></>}>
     <p className="muted small">{c.kind === 'private' ? 'Private' : 'Public'} channel in {team}, {c.memberCount} members. {c.purpose}</p>
-    {!c.archivedAt && <ReadOnly>Changing a channel needs you to be its admin, a team admin, or to manage all teams.</ReadOnly>}
+    {!c.archivedAt && !can('teams.manage') && <ReadOnly>Changing a channel needs you to be its admin, a team admin, or to manage all teams.</ReadOnly>}
     <Field label="Classification marking">{(a) => <Select {...a} value={marking} onChange={(e) => setMarking(e.target.value)}><option value="">None</option>{markings.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}</Select>}</Field>
     <Field label="Keep messages for (days)" hint={retention ? 'Empty inherits from the team or server.' : 'Only a compliance officer can change this.'}>{(a) => <Input {...a} type="number" min={1} value={keep} disabled={!retention} onChange={(e) => setKeep(e.target.value)} />}</Field>
   </Dialog>
