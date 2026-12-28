@@ -263,8 +263,7 @@ func (s *messages) catchUp(c *core.Ctx) error {
 		for _, m := range latest {
 			chIDs = append(chIDs, m.ChannelID)
 		}
-		rows, err := s.app.DB.Query(ctx, `SELECT cm.channel_id,(SELECT count(*) FROM (SELECT 1 FROM messages x WHERE x.channel_id=cm.channel_id AND x.seq>cm.last_read_seq AND x.user_id<>cm.user_id
-			AND x.deleted_at IS NULL AND (x.root_id IS NULL OR x.props ? 'broadcast') ORDER BY x.seq LIMIT 100) t) FROM channel_members cm WHERE cm.user_id=$1 AND cm.channel_id=ANY($2)`, u.ID, chIDs)
+		rows, err := s.app.DB.Query(ctx, `SELECT cm.channel_id,`+unreadSQL+` FROM channel_members cm WHERE cm.user_id=$1 AND cm.channel_id=ANY($2)`, u.ID, chIDs)
 		if err != nil {
 			return err
 		}
@@ -355,7 +354,7 @@ func (s *messages) catchUpDone(c *core.Ctx) error {
 			rows, err := tx.Query(ctx, `UPDATE channel_members cm SET mention_count=(SELECT count(*) FROM mentions n JOIN messages m ON m.id=n.message_id
 				WHERE n.user_id=$1 AND n.done_at IS NULL AND n.reason<>'thread' AND m.channel_id=cm.channel_id AND n.seq>cm.last_read_seq AND (m.root_id IS NULL OR m.props ? 'broadcast'))
 				FROM channels c WHERE c.id=cm.channel_id AND cm.user_id=$1 AND cm.channel_id=ANY($2) RETURNING cm.channel_id,cm.last_read_seq,cm.mention_count,
-				(SELECT count(*) FROM (SELECT 1 FROM messages x WHERE x.channel_id=cm.channel_id AND x.seq>cm.last_read_seq AND x.deleted_at IS NULL AND (x.root_id IS NULL OR x.props ? 'broadcast') ORDER BY x.seq LIMIT 100) t)`, c.User.ID, touched)
+				`+unreadSQL, c.User.ID, touched)
 			if err != nil {
 				return err
 			}

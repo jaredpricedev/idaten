@@ -44,6 +44,7 @@ type recipient struct {
 	id          core.ID
 	reason      string // "" = not addressed to them; they asked to hear everything
 	push, email bool
+	held        string // why nobody was alerted, in words for the notification log
 	muted       bool
 	follows     bool // already counts as a follower of the thread
 }
@@ -173,6 +174,18 @@ func (s *messages) resolve(ctx context.Context, ch *core.Channel, author core.ID
 		if !muted && !dnd && level != "none" {
 			r.push = pushPref != "none" && (r.reason != "" || level == "all" && root == nil)
 			r.email = r.reason != "" && (emailPref == "immediate" || emailPref == "hourly")
+		}
+		if r.reason != "" && !r.push {
+			switch {
+			case muted:
+				r.held = "Not sent: you muted this channel"
+			case dnd:
+				r.held = "Not sent: your status was Do not disturb"
+			case level == "none" && notify != "default":
+				r.held = "Not sent: notifications are off for this channel"
+			default:
+				r.held = "Not sent: push notifications are off in your settings"
+			}
 		}
 		if r.reason != "" || r.push {
 			out.list = append(out.list, r)
@@ -537,6 +550,18 @@ func queueNotifications(ctx context.Context, tx *core.Tx, msg *core.Message, cha
 		}
 		if msg.Persistent && (r.reason == "direct" || r.reason == "dm") {
 			add(r, "persistent", persistGap)
+		}
+	}
+	var heldFor []core.ID
+	var held []string
+	for _, r := range list {
+		if r.held != "" {
+			heldFor, held = append(heldFor, r.id), append(held, r.held)
+		}
+	}
+	if len(heldFor) > 0 { // finished rows, so the log can answer "why was I not notified?"
+		if _, err := tx.Exec(ctx, `INSERT INTO notification_queue(user_id,message_id,kind,done_at,outcome) SELECT u,$3,'push',now(),o FROM unnest($1::uuid[],$2::text[]) x(u,o)`, heldFor, held, msg.ID); err != nil {
+			return err
 		}
 	}
 	if len(users) == 0 {

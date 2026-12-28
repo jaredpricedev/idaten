@@ -312,8 +312,9 @@ func (s *service) target(ctx context.Context, h *incomingHook, override string) 
 	if err != nil {
 		return id, err
 	}
-	// The hook keeps working for public channels after its creator leaves: alerts must not stop because of that.
-	if kind == "private" && !member {
+	// In its own channel a hook outlives its creator's membership: it only writes, and alerts must not stop because
+	// somebody changed teams. Channel admins can see and delete it. Any other private channel needs the creator inside.
+	if kind == "private" && !member && id != h.ChannelID {
 		return id, core.Forbidden("The person who set up this webhook is no longer in that private channel. Create a new webhook.")
 	}
 	if id != h.ChannelID && kind != "public" && !(member && active) {

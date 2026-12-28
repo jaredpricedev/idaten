@@ -61,7 +61,7 @@ jira: {url: "", flavor: datacenter}
 smtp: {host: "", port: 587, from: "", tls: starttls}
 ai: {baseUrl: "", model: ""}       # any OpenAI-compatible endpoint, such as vLLM in the cluster; empty = off
 push: {vapidPublicKey: "", subject: "", idOnly: true}
-calls: {enabled: true, stun: [], turn: [], maxParticipants: 8}
+calls: {enabled: true, stun: [], turn: [], turnDigest: sha1, maxParticipants: 8}
 linkPreviews: false                # leave off where the server must not call out
 allowedInternalHosts: []           # hosts webhooks and slash commands may reach on private addresses
 trustedProxies: []                 # CIDRs whose X-Forwarded-For is believed, e.g. the pod CIDR of the gateway

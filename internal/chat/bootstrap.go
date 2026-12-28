@@ -24,9 +24,10 @@ type myChannel struct {
 	LiveCallID   core.ID   `json:"liveCallId"`
 }
 
-// unreadSQL counts unread top-level messages of other people for the membership row cm, stopping at 100.
-const unreadSQL = `(SELECT count(*) FROM (SELECT 1 FROM messages m WHERE m.channel_id=cm.channel_id AND m.root_id IS NULL AND m.deleted_at IS NULL
- AND m.seq>cm.last_read_seq AND m.user_id<>cm.user_id LIMIT 100) q)`
+// unreadSQL counts what other people posted in the channel since the membership row cm was read, stopping at 100.
+// Joins, renames and other system messages do not make a channel unread.
+const unreadSQL = `(SELECT count(*) FROM (SELECT 1 FROM messages m WHERE m.channel_id=cm.channel_id AND (m.root_id IS NULL OR m.props ? 'broadcast') AND m.deleted_at IS NULL
+ AND m.kind<>'system' AND m.seq>cm.last_read_seq AND m.user_id<>cm.user_id LIMIT 100) q)`
 
 const liveCallSQL = `(SELECT id FROM calls WHERE channel_id=c.id AND ended_at IS NULL)`
 

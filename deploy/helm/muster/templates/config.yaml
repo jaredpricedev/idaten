@@ -43,6 +43,7 @@ data:
   MUSTER_CALLS_ENABLED: {{ .Values.calls.enabled | quote }}
   MUSTER_CALLS_STUN: {{ join "," .Values.calls.stun | quote }}
   MUSTER_CALLS_TURN: {{ join "," .Values.calls.turn | quote }}
+  MUSTER_CALLS_TURN_DIGEST: {{ .Values.calls.turnDigest | quote }}
   MUSTER_CALLS_MAX_PARTICIPANTS: {{ .Values.calls.maxParticipants | quote }}
   MUSTER_LINK_PREVIEWS: {{ .Values.linkPreviews | quote }}
   MUSTER_ALLOWED_INTERNAL_HOSTS: {{ join "," .Values.allowedInternalHosts | quote }}

@@ -28,7 +28,7 @@ export async function setStatus(p: { manualStatus?: '' | 'away' | 'dnd' | 'offli
   const me = get().me!; const old = { presence: me.presence, statusEmoji: me.statusEmoji, statusText: me.statusText, statusUntil: me.statusUntil }
   const now = { ...(p.manualStatus !== undefined ? { presence: (p.manualStatus || 'online') as User['presence'] } : {}), statusEmoji: p.emoji, statusText: p.text, statusUntil: p.until }
   const show = (x: Partial<User>) => set((s) => ({ me: { ...s.me!, ...x }, users: { ...s.users, [me.id]: { ...s.users[me.id], ...x } } }))
-  show(now); try { await api.put('/me/status', { manualStatus: p.manualStatus ?? (me.presence === 'dnd' || me.presence === 'away' ? me.presence : ''), emoji: p.emoji, text: p.text, until: p.until }); return true } catch (e) { show(old); fail(e); return false }
+  show(now); try { await api.put('/me/status', { manualStatus: p.manualStatus ?? (me.presence === 'dnd' ? 'dnd' : ''), emoji: p.emoji, text: p.text, until: p.until }); return true } catch (e) { show(old); fail(e); return false }
 }
 export const setPresence = (manualStatus: '' | 'away' | 'dnd') => { const m = get().me!; return setStatus({ manualStatus, emoji: m.statusEmoji, text: m.statusText, until: m.statusUntil }) }
 export const titleOf = (id: ID) => { const c = get().channels[id]; return c ? channelTitle(c) : 'a channel' }

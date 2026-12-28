@@ -198,7 +198,7 @@ on('message.new', (d: { message: Message; user: User; mentions: ID[] }) => {
   const typing = { ...s.typing[draftKey(m.channelId, m.rootId)] }; delete typing[m.userId]; set({ typing: { ...s.typing, [draftKey(m.channelId, m.rootId)]: typing } })
   if (m.rootId && !m.props?.broadcast) return
   const mine = m.userId === s.me?.id
-  set((s) => ({ channels: patch(s.channels, c.id, { lastSeq: m.seq, lastMessageAt: m.createdAt, hidden: false, ...(mine ? { lastReadSeq: m.seq, unread: 0 } : { unread: Math.min(100, c.unread + 1) }) }) }))
+  set((s) => ({ channels: patch(s.channels, c.id, { lastSeq: m.seq, lastMessageAt: m.createdAt, hidden: false, ...(mine ? { lastReadSeq: m.seq, unread: 0 } : { unread: m.kind === 'system' ? c.unread : Math.min(100, c.unread + 1) }) }) }))
 })
 on('message.updated', (d: { message: Message }) => { const old = get().messages[d.message.id]; if (old) putMessages([{ ...revealed(d.message, old), saved: old.saved }]) })
 on('message.deleted', (d: { id: ID }) => { const m = get().messages[d.id]; if (!m) return; if (m.replyCount) set((s) => ({ messages: patch(s.messages, d.id, { deletedAt: new Date().toISOString(), body: '', files: [], reactions: [], props: {} }) })); else drop(m) })
