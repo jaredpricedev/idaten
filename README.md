@@ -4,6 +4,8 @@ Team messaging for people who run platforms: channels, threads, calls, live page
 
 One 21 MB binary holds the server and the interface. It needs PostgreSQL and a place for files. It runs as identical pods on Kubernetes, signs people in through Keycloak, uses the validated Go FIPS 140-3 module, and never calls out unless you configure it to.
 
+![Catch up: everything waiting for you in one list](docs/images/catch-up.png)
+
 | Read | For |
 |---|---|
 | [docs/PARITY.md](docs/PARITY.md) | What it replaces in Mattermost Enterprise, and what it does not |

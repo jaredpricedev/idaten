@@ -5,7 +5,7 @@
 # KEYCLOAK_HOME, KC_WORK, REALM_FILE, MUSTER_PUBLIC_URL and MUSTER_BACKCHANNEL_URL override the defaults below.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-src=${KEYCLOAK_HOME:-/home/claude/tools/keycloak-26.4.0}
+src=${KEYCLOAK_HOME:?set KEYCLOAK_HOME to an unpacked Keycloak 26.4}
 work=${KC_WORK:-${TMPDIR:-/tmp}/muster-keycloak}
 
 # A private copy, so that imports and the development database never touch the unpacked distribution.

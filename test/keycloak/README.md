@@ -1,10 +1,10 @@
 # Sign-in tests against a real Keycloak
 
-Needs PostgreSQL, Java 21, Keycloak 26.4 (`KEYCLOAK_HOME`, default `/home/claude/tools/keycloak-26.4.0`), Python 3
+Needs PostgreSQL, Java 21, Keycloak 26.4 (`KEYCLOAK_HOME` points at the unpacked distribution), Python 3
 and the free ports 8180, 9180, 8103 and 9103.
 
 ```sh
-. /home/claude/env.sh          # PGHOST, PGPORT, PGUSER, PGPASSWORD
+export PGHOST=127.0.0.1 PGPORT=5432 PGUSER=muster PGPASSWORD=…  KEYCLOAK_HOME=~/keycloak-26.4.0
 ./test/keycloak/e2e.py         # about two minutes
 ```
 
