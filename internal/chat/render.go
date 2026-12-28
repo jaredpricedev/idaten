@@ -446,20 +446,21 @@ func highlight(body string, terms []string) string {
 	first := -1
 	find := func(t string) {
 		n := utf8.RuneCountInString(t)
+		at := 0 // runes before from; counted as we go, or a long text of short hits takes quadratic time
 		for from := 0; n > 0; {
 			i := strings.Index(lows[from:], t)
 			if i < 0 {
 				return
 			}
+			at += utf8.RuneCountInString(lows[from : from+i])
 			i += from
-			at := utf8.RuneCountInString(lows[:i])
 			for k := at; k < at+n; k++ {
 				mark[k] = true
 			}
 			if first < 0 || at < first {
 				first = at
 			}
-			from = i + len(t)
+			from, at = i+len(t), at+n
 		}
 	}
 	for _, t := range terms {

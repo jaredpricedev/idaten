@@ -67,6 +67,10 @@ func (c *Ctx) JSON(status int, v any) error {
 func (c *Ctx) OK(v any) error   { return c.JSON(200, v) }
 func (c *Ctx) NoContent() error { c.W.WriteHeader(204); return nil }
 func (c *Ctx) Bind(v any) error {
+	// A body must arrive in a minute. The deadline is lifted again so that it cannot cancel a slow handler.
+	rc := http.NewResponseController(c.W)
+	rc.SetReadDeadline(time.Now().Add(time.Minute))
+	defer rc.SetReadDeadline(time.Time{})
 	d := json.NewDecoder(http.MaxBytesReader(c.W, c.R.Body, 4<<20))
 	if err := d.Decode(v); err != nil {
 		if errors.Is(err, io.EOF) {
@@ -162,7 +166,11 @@ func (a *App) Handle(pattern string, h func(*Ctx) error, opts ...Opt) {
 		sw := &statusWriter{ResponseWriter: w}
 		c.W = sw
 		defer func() {
-			if p := recover(); p != nil && p != http.ErrAbortHandler {
+			p := recover()
+			if p == http.ErrAbortHandler {
+				panic(p) // a handler cuts the connection so that a partial file does not look complete
+			}
+			if p != nil {
 				a.Log.Error("handler panicked", "route", pattern, "panic", p, "stack", string(debug.Stack()))
 				if sw.status == 0 {
 					a.fail(c, pattern, errors.New("panic"))
@@ -197,14 +205,16 @@ func (a *App) guard(c *Ctx, rt *route, pattern string) error {
 	if !rt.public && c.User == nil {
 		return ErrUnauthenticated
 	}
+	if n := a.Cfg.RequestsPerMinute; n > 0 && c.User != nil && !a.limits.allow("*|"+c.User.ID.String(), n) {
+		return tooMany(c)
+	}
 	if rt.rate > 0 {
 		k := pattern + "|" + c.IP()
 		if c.User != nil {
 			k = pattern + "|" + c.User.ID.String()
 		}
 		if !a.limits.allow(k, rt.rate) {
-			c.W.Header().Set("Retry-After", "10")
-			return &Error{Status: 429, Code: "rate_limited", Msg: "Too many requests. Wait a few seconds and try again."}
+			return tooMany(c)
 		}
 	}
 	if rt.noGuest && c.User.IsGuest {
@@ -215,6 +225,11 @@ func (a *App) guard(c *Ctx, rt *route, pattern string) error {
 		return Forbidden("You need the %q permission to do this.", rt.perm)
 	}
 	return nil
+}
+
+func tooMany(c *Ctx) error {
+	c.W.Header().Set("Retry-After", "10")
+	return &Error{Status: 429, Code: "rate_limited", Msg: "Too many requests. Wait a few seconds and try again."}
 }
 
 func (a *App) fail(c *Ctx, pattern string, err error) {
@@ -228,6 +243,11 @@ func (a *App) fail(c *Ctx, pattern string, err error) {
 			e = &Error{Status: 499, Code: "canceled", Msg: "Canceled."}
 		case errors.As(err, &pe) && pe.Code == "23505":
 			e = Conflict("That name is already taken.")
+		case errors.As(err, &pe) && (pe.Code == "22021" || pe.Code == "22P05"):
+			e = BadRequest("The request contains characters that are not text.")
+		case errors.As(err, &pe) && (pe.Code == "55P03" || pe.Code == "57014"): // a lock or statement timeout
+			a.Log.Warn("request timed out in the database", "route", pattern, "err", err)
+			e = Unavailable("The server is busy. Try again in a moment.")
 		case databaseDown(err):
 			a.Log.Warn("database unavailable", "route", pattern, "err", err)
 			c.W.Header().Set("Retry-After", "2")
@@ -269,6 +289,8 @@ func (s *statusWriter) Write(b []byte) (int, error) {
 	if s.status == 0 {
 		s.status = 200
 	}
+	// Each write has a minute. A reader that stalls must not hold a database connection or a stored file open.
+	http.NewResponseController(s.ResponseWriter).SetWriteDeadline(time.Now().Add(time.Minute))
 	return s.ResponseWriter.Write(b)
 }
 func (s *statusWriter) Unwrap() http.ResponseWriter { return s.ResponseWriter }

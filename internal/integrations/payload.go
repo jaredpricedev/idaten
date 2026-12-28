@@ -123,6 +123,8 @@ func slackText(s string) string {
 
 var colors = map[string]string{"good": "#2e7d32", "warning": "#ed6c02", "danger": "#d32f2f"}
 
+var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{3,8}$`)
+
 func webURL(s string) string {
 	if strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "http://") {
 		return s
@@ -138,6 +140,8 @@ func parseSlack(m map[string]any) *incoming {
 			Text: slackText(str(a["text"])), ImageURL: webURL(str(a["image_url"])), Footer: str(a["footer"])}
 		if c, ok := colors[at.Color]; ok {
 			at.Color = c
+		} else if !hexColor.MatchString(at.Color) {
+			at.Color = ""
 		}
 		for _, f := range list(a["fields"]) {
 			short, _ := strconv.ParseBool(str(f["short"]))

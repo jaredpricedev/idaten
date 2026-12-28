@@ -27,7 +27,7 @@ export function ChannelPanel({ channelId, tab }: { channelId: ID; tab?: Tab }) {
     <div className="tabs panel-tabs" role="tablist" aria-label="Channel details" onKeyDown={(e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; const i = tabs.findIndex(([k]) => k === t), n = tabs[(i + d + tabs.length) % tabs.length][0]; setT(n); (e.currentTarget.children[(i + d + tabs.length) % tabs.length] as HTMLElement).focus() }}>{tabs.map(([k, n]) => <button key={k} role="tab" className="tab" aria-selected={t === k} tabIndex={t === k ? 0 : -1} onClick={() => setT(k)}>{n}</button>)}</div>
     <div className="panel-body scroll" role="tabpanel">
       {t === 'about' && <About c={c} joined={!!mine} />}{t === 'members' && <Members c={c} />}{t === 'pins' && <Pins c={c} />}{t === 'files' && <FilesTab c={c} />}{t === 'notifications' && mine && <Notify c={mine} />}
-      {t === 'integrations' && c.teamId && <Suspense fallback={<Wait />}><Integrations channelId={c.id} teamId={c.teamId} /></Suspense>}{t === 'jira' && <Suspense fallback={<Wait />}><Subscriptions channelId={c.id} /></Suspense>}
+      {t === 'integrations' && c.teamId && <div className="panel-pad"><Suspense fallback={<Wait />}><Integrations channelId={c.id} teamId={c.teamId} /></Suspense></div>}{t === 'jira' && <div className="panel-pad"><Suspense fallback={<Wait />}><Subscriptions channelId={c.id} /></Suspense></div>}
     </div></>
 }
 function Head({ title }: { title: string }) { return <header className="view-head"><h2 className="grow truncate">{title}</h2><IconButton label="Close" onClick={() => openPanel(null)}><X size={18} /></IconButton></header> }

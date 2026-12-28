@@ -73,6 +73,7 @@ func registerChannelMembers(app *core.App) {
 				return err
 			}
 			system(ctx, app, u, ch.ID, "join", "@"+u.Username+" joined the channel.", map[string]any{"userId": u.ID})
+			app.Audit(c, "channel.member_add", "channel", ch.ID.String(), map[string]any{"userId": u.ID, "self": true}, "")
 		}
 		return replyChannel(c, 200, ch.ID)
 	})

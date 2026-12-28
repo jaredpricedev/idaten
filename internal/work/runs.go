@@ -96,7 +96,7 @@ func (s *runs) routes() {
 	app.Handle("POST /api/v1/runs/{id}/finish", s.finish)
 	app.Handle("POST /api/v1/runs/{id}/restore", s.restore)
 	app.Handle("POST /api/v1/runs/{id}/tasks", s.addTask, core.Rate(120))
-	app.Handle("PATCH /api/v1/run-tasks/{id}", s.patchTask)
+	app.Handle("PATCH /api/v1/run-tasks/{id}", s.patchTask, core.Rate(240))
 	app.Handle("DELETE /api/v1/run-tasks/{id}", s.deleteTask)
 	app.Handle("POST /api/v1/channels/{id}/checklist", s.checklist, core.Rate(20))
 	app.Handle("POST /api/v1/runs/{id}/timeline", s.addTimeline, core.Rate(60))
@@ -204,8 +204,48 @@ func assignees(ctx context.Context, tx *core.Tx, runID core.ID) ([]core.ID, erro
 	return pgx.CollectRows(rows, pgx.RowTo[core.ID])
 }
 
-// join puts a person in the run's channel. A refusal (not in the team, or barred by the access rule) is returned as ok=false.
-func join(ctx context.Context, tx *core.Tx, channel, user core.ID, role string) (ok bool, refusal *core.Error, err error) {
+// inviter is what someone may do about a channel's membership. A run must not be a way around the rule that only admins
+// add people to a private channel, or guests to any channel.
+type inviter struct {
+	channel core.ID
+	anyone  bool // an admin of the channel
+	members bool // someone who may add people of the team, but no guests
+	added   []core.ID
+}
+
+func inviterFor(ctx context.Context, tx *core.Tx, u *core.User, channel core.ID) (*inviter, error) {
+	x, err := core.AccessVia(ctx, tx, u, channel)
+	if err != nil {
+		return nil, err
+	}
+	return &inviter{channel: channel, anyone: x.CanManage, members: x.Channel.Kind == "public" && x.Member && !u.IsGuest}, nil
+}
+
+func (s *runs) auditJoins(c *core.Ctx, inv *inviter) {
+	if inv != nil && len(inv.added) > 0 {
+		s.app.Audit(c, "channel.member_add", "channel", inv.channel.String(), map[string]any{"userIds": inv.added, "via": "run"}, "")
+	}
+}
+
+// join puts a person in the run's channel. A refusal (the caller may not add them, they are not in the team, or the
+// access rule bars them) is returned as ok=false.
+func join(ctx context.Context, tx *core.Tx, inv *inviter, user core.ID, role string) (ok bool, refusal *core.Error, err error) {
+	channel := inv.channel
+	var member, guest bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM channel_members WHERE channel_id=$1 AND user_id=$2), COALESCE((SELECT is_guest FROM users WHERE id=$2),false)`, channel, user).Scan(&member, &guest); err != nil {
+		return false, nil, err
+	}
+	if member {
+		return true, nil, nil
+	}
+	if !inv.anyone && (guest || !inv.members) {
+		return false, core.Forbidden("Only a channel or team admin can add people to this channel."), nil
+	}
+	defer func() {
+		if ok {
+			inv.added = append(inv.added, user)
+		}
+	}()
 	err = tx.AddChannelMember(ctx, channel, user, role, "manual")
 	var ce *core.Error
 	if errors.As(err, &ce) {
@@ -351,6 +391,7 @@ func (s *runs) begin(c *core.Ctx, team core.ID, p *playbook, channel core.ID, in
 	}
 	id := core.NewID()
 	var out *run
+	var inv *inviter
 	err := s.app.Tx(ctx, func(tx *core.Tx) error {
 		if err := tx.LockOrder(ctx); err != nil {
 			return err
@@ -361,15 +402,19 @@ func (s *runs) begin(c *core.Ctx, team core.ID, p *playbook, channel core.ID, in
 			if channel, err = s.newChannel(ctx, tx, team, c.User.ID, in.Name, d.Channel.Private); err != nil {
 				return err
 			}
-			if _, _, err := join(ctx, tx, channel, c.User.ID, "admin"); err != nil {
+			if err := tx.AddChannelMember(ctx, channel, c.User.ID, "admin", "manual"); err != nil {
 				return err
 			}
+		}
+		var err error
+		if inv, err = inviterFor(ctx, tx, c.User, channel); err != nil {
+			return err
 		}
 		role := "member"
 		if created {
 			role = "admin"
 		}
-		if ok, refusal, err := join(ctx, tx, channel, owner, role); err != nil {
+		if ok, refusal, err := join(ctx, tx, inv, owner, role); err != nil {
 			return err
 		} else if !ok {
 			return core.Invalid("ownerId", "That person cannot own this run: "+refusal.Msg)
@@ -397,7 +442,7 @@ func (s *runs) begin(c *core.Ctx, team core.ID, p *playbook, channel core.ID, in
 		}
 		var missed []string
 		for _, uid := range invite {
-			ok, refusal, err := join(ctx, tx, channel, uid, "member")
+			ok, refusal, err := join(ctx, tx, inv, uid, "member")
 			if err != nil {
 				return err
 			}
@@ -450,7 +495,6 @@ func (s *runs) begin(c *core.Ctx, team core.ID, p *playbook, channel core.ID, in
 				return err
 			}
 		}
-		var err error
 		if out, err = loadRun(ctx, tx, id); err != nil {
 			return err
 		}
@@ -463,6 +507,7 @@ func (s *runs) begin(c *core.Ctx, team core.ID, p *playbook, channel core.ID, in
 		return err
 	}
 	s.app.Audit(c, "run.started", "run", id.String(), map[string]any{"name": in.Name, "playbook": playbookID.String()}, "")
+	s.auditJoins(c, inv)
 	// The run exists from here on; a failure to announce it or to reach Jira must not undo it.
 	after := context.WithoutCancel(ctx)
 	if d.CreateJira != nil {
@@ -709,6 +754,7 @@ func (s *runs) patch(c *core.Ctx) error {
 		return err
 	}
 	ctx, me := c.Context(), c.User.ID
+	var inv *inviter
 	_, err = s.change(ctx, r.ID, true, func(tx *core.Tx, r *run) error {
 		if r.Status == "finished" && (p.owner != nil || p.severity != nil || p.setEvery) {
 			return core.Conflict("This run is finished. Restore it before changing its owner, severity or update timer.")
@@ -748,7 +794,11 @@ func (s *runs) patch(c *core.Ctx) error {
 			if p.owner.IsZero() {
 				return core.Invalid("ownerId", "A run needs an owner. Choose another person.")
 			}
-			ok, refusal, err := join(ctx, tx, r.ChannelID, *p.owner, "member")
+			var err error
+			if inv, err = inviterFor(ctx, tx, c.User, r.ChannelID); err != nil {
+				return err
+			}
+			ok, refusal, err := join(ctx, tx, inv, *p.owner, "member")
 			if err != nil {
 				return err
 			}
@@ -802,6 +852,7 @@ func (s *runs) patch(c *core.Ctx) error {
 	if err != nil {
 		return err
 	}
+	s.auditJoins(c, inv)
 	return s.respond(c, r.ID)
 }
 
@@ -922,8 +973,8 @@ func (s *runs) setStatus(c *core.Ctx, status string) error {
 var taskStates = map[string]string{"open": "Reopened", "in_progress": "Started", "done": "Completed", "skipped": "Skipped"}
 
 // checkAssignee makes sure the person is in the run's channel, adding them when they may be.
-func checkAssignee(ctx context.Context, tx *core.Tx, r *run, who core.ID) (string, error) {
-	ok, refusal, err := join(ctx, tx, r.ChannelID, who, "member")
+func checkAssignee(ctx context.Context, tx *core.Tx, inv *inviter, who core.ID) (string, error) {
+	ok, refusal, err := join(ctx, tx, inv, who, "member")
 	if err != nil {
 		return "", err
 	}
@@ -977,11 +1028,12 @@ func bindTask(c *core.Ctx) (*taskPatch, error) {
 	return p, errors.Join(trim(p.Title, 300, "title", true), trim(p.Checklist, 200, "checklist", true), trim(p.Description, 10000, "description", false), trim(p.Command, 4000, "command", false))
 }
 
-// place moves a task to index at within its checklist and renumbers the run's tasks.
-func place(ctx context.Context, tx *core.Tx, runID, task core.ID, checklist string, at int) error {
+// place moves a task to index at within its checklist and renumbers the run's tasks. It returns the
+// other tasks whose number changed.
+func place(ctx context.Context, tx *core.Tx, runID, task core.ID, checklist string, at int) (moved []core.ID, err error) {
 	rows, err := tx.Query(ctx, `SELECT id,checklist FROM run_tasks WHERE run_id=$1 ORDER BY position,id`, runID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	type item struct {
 		ID   core.ID
@@ -989,7 +1041,7 @@ func place(ctx context.Context, tx *core.Tx, runID, task core.ID, checklist stri
 	}
 	all, err := pgx.CollectRows(rows, pgx.RowToStructByPos[item])
 	if err != nil {
-		return err
+		return nil, err
 	}
 	all = slices.DeleteFunc(all, func(i item) bool { return i.ID == task })
 	// Checklists stay in the order they first appear; the task goes to slot `at` of its list.
@@ -1010,8 +1062,12 @@ func place(ctx context.Context, tx *core.Tx, runID, task core.ID, checklist stri
 	for i, it := range all {
 		ids[i] = it.ID
 	}
-	_, err = tx.Exec(ctx, `UPDATE run_tasks t SET position=x.n-1 FROM unnest($1::uuid[]) WITH ORDINALITY x(id,n) WHERE t.id=x.id`, ids)
-	return err
+	rows, err = tx.Query(ctx, `UPDATE run_tasks t SET position=x.n-1 FROM unnest($1::uuid[]) WITH ORDINALITY x(id,n) WHERE t.id=x.id AND t.position<>x.n-1 RETURNING t.id`, ids)
+	if err != nil {
+		return nil, err
+	}
+	moved, err = pgx.CollectRows(rows, pgx.RowTo[core.ID])
+	return slices.DeleteFunc(moved, func(id core.ID) bool { return id == task }), err
 }
 
 func emitTask(ctx context.Context, tx *core.Tx, r *run, id core.ID) (*runTask, error) {
@@ -1042,12 +1098,17 @@ func (s *runs) addTask(c *core.Ctx) error {
 	}
 	ctx := c.Context()
 	var out *runTask
+	var inv *inviter
 	_, err = s.change(ctx, r.ID, false, func(tx *core.Tx, r *run) error {
 		if r.TaskCounts.Total >= 500 {
 			return core.Conflict("A run can have at most 500 tasks.")
 		}
 		if !p.Assignee.IsZero() {
-			if _, err := checkAssignee(ctx, tx, r, p.Assignee); err != nil {
+			var err error
+			if inv, err = inviterFor(ctx, tx, c.User, r.ChannelID); err != nil {
+				return err
+			}
+			if _, err := checkAssignee(ctx, tx, inv, p.Assignee); err != nil {
 				return err
 			}
 		}
@@ -1062,7 +1123,7 @@ func (s *runs) addTask(c *core.Ctx) error {
 		if p.Position != nil {
 			at = max(*p.Position, 0)
 		}
-		if err := place(ctx, tx, r.ID, id, list, at); err != nil {
+		if _, err := place(ctx, tx, r.ID, id, list, at); err != nil {
 			return err
 		}
 		if err := record(ctx, tx, r.ID, "task", c.User.ID, core.ID{}, "Added “"+*p.Title+"”"); err != nil {
@@ -1076,6 +1137,7 @@ func (s *runs) addTask(c *core.Ctx) error {
 	if err != nil {
 		return err
 	}
+	s.auditJoins(c, inv)
 	return c.OK(out)
 }
 
@@ -1112,6 +1174,7 @@ func (s *runs) patchTask(c *core.Ctx) error {
 	}
 	ctx, me := c.Context(), c.User.ID
 	var out *runTask
+	var inv *inviter
 	_, err = s.change(ctx, r.ID, false, func(tx *core.Tx, r *run) error {
 		var old runTask
 		if err := tx.QueryRow(ctx, `SELECT `+taskCols+` FROM run_tasks WHERE id=$1 FOR UPDATE`, id).Scan(old.dest()...); core.IsNoRows(err) {
@@ -1142,7 +1205,11 @@ func (s *runs) patchTask(c *core.Ctx) error {
 			if t.AssigneeID.IsZero() {
 				events = append(events, "Unassigned “"+t.Title+"”")
 			} else {
-				name, err := checkAssignee(ctx, tx, r, t.AssigneeID)
+				var err error
+				if inv, err = inviterFor(ctx, tx, c.User, r.ChannelID); err != nil {
+					return err
+				}
+				name, err := checkAssignee(ctx, tx, inv, t.AssigneeID)
 				if err != nil {
 					return err
 				}
@@ -1162,19 +1229,12 @@ func (s *runs) patchTask(c *core.Ctx) error {
 			if p.Position != nil {
 				at = max(*p.Position, 0)
 			}
-			if err := place(ctx, tx, r.ID, id, t.Checklist, at); err != nil {
-				return err
-			}
-			// Others moved too; publish every task whose number may have changed.
-			rows, err := tx.Query(ctx, `SELECT id FROM run_tasks WHERE run_id=$1 AND id<>$2 ORDER BY position`, r.ID, id)
+			moved, err := place(ctx, tx, r.ID, id, t.Checklist, at)
 			if err != nil {
 				return err
 			}
-			others, err := pgx.CollectRows(rows, pgx.RowTo[core.ID])
-			if err != nil {
-				return err
-			}
-			for _, o := range others {
+			// Others moved too; publish every task whose number changed.
+			for _, o := range moved {
 				if _, err := emitTask(ctx, tx, r, o); err != nil {
 					return err
 				}
@@ -1193,6 +1253,7 @@ func (s *runs) patchTask(c *core.Ctx) error {
 	if err != nil {
 		return err
 	}
+	s.auditJoins(c, inv)
 	return c.OK(out)
 }
 

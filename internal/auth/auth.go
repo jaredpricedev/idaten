@@ -32,6 +32,7 @@ func newService(app *core.App) *service {
 func Register(app *core.App) {
 	s := newService(app)
 	app.Authenticate = s.authenticate
+	app.LiveCredentials = s.liveCredentials
 
 	app.Handle("GET /api/v1/auth/oidc/start", s.start, core.Public(), core.Rate(120))
 	app.Handle("GET /api/v1/auth/oidc/callback", s.callback, core.Public(), core.Rate(120))

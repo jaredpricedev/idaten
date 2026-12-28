@@ -2,7 +2,7 @@
 import { api } from '@/api/client'
 import type { ID, MyChannel, User } from '@/api/types'
 import { ask, toast } from '@/ui'
-import { channelTitle, get, set } from '@/state/store'
+import { channelTitle, get, set, signOut as endSession } from '@/state/store'
 import { fail } from './hooks'
 
 const put = (id: ID, p: Partial<MyChannel>) => set((s) => (s.channels[id] ? { channels: { ...s.channels, [id]: { ...s.channels[id], ...p } } } : {}))
@@ -32,3 +32,8 @@ export async function setStatus(p: { manualStatus?: '' | 'away' | 'dnd' | 'offli
 }
 export const setPresence = (manualStatus: '' | 'away' | 'dnd') => { const m = get().me!; return setStatus({ manualStatus, emoji: m.statusEmoji, text: m.statusText, until: m.statusUntil }) }
 export const titleOf = (id: ID) => { const c = get().channels[id]; return c ? channelTitle(c) : 'a channel' }
+/** Stops push to this browser first, so the next person at this computer does not get my messages. */
+export async function signOut() {
+  await Promise.race([(async () => { if ('serviceWorker' in navigator && 'PushManager' in window) await (await import('@/settings/push')).disablePush() })().catch(() => {}), new Promise((r) => setTimeout(r, 2500))])
+  try { await endSession() } catch (e) { fail(e) }
+}

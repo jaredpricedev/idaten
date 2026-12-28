@@ -106,6 +106,6 @@ function Detail({ r, back, onEscape }: { r: Row; back?: () => void; onEscape: ()
       {i?.type !== 'ack' && <Button small kind="primary" title="E" onClick={() => void done(r)}><Check size={15} aria-hidden />{r.kind === 'channel' ? 'Mark read' : 'Done'}</Button>}</header>
     {around ? <Context around={around} onEscape={onEscape} onSent={i?.type === 'ack' ? undefined : () => void done(r, 'Replied and cleared.').catch(fail)} />
       : i?.type === 'task' ? <div className="cu-embed"><Suspense fallback={<Wait />}><RunPanel runId={i.runId} /></Suspense></div>
-      : <div className="page"><h3>{d.who}</h3><p className={cx('muted', d.text.startsWith('Was') && 'sh-warn-text')}>{d.text}</p><p>{d.where}</p></div>}
+      : <div className="page"><p className={cx('muted', d.text.startsWith('Was') && 'sh-warn-text')}>{d.text}</p><p>{d.where}</p></div>}
   </>
 }

@@ -115,9 +115,11 @@ func (s *messages) addScheduled(c *core.Ctx) error {
 	return c.OK(v)
 }
 
-// own locks the caller's unsent row. Anyone else's id looks like no row at all.
-func own(ctx context.Context, tx pgx.Tx, user, id core.ID) (*scheduled, error) {
-	rows, err := tx.Query(ctx, `SELECT `+scheduledCols+` FROM scheduled_messages WHERE id=$1 AND user_id=$2 AND sent_at IS NULL FOR UPDATE`, id, user)
+// own reads the caller's unsent row. Anyone else's id looks like no row at all. It takes no lock: a transaction held
+// while checking or posting would need a second connection, and enough requests at once would then wait for each other
+// for ever.
+func (s *messages) own(ctx context.Context, user, id core.ID) (*scheduled, error) {
+	rows, err := s.app.DB.Query(ctx, `SELECT `+scheduledCols+` FROM scheduled_messages WHERE id=$1 AND user_id=$2 AND sent_at IS NULL`, id, user)
 	if err != nil {
 		return nil, err
 	}
@@ -143,35 +145,34 @@ func (s *messages) patchScheduled(c *core.Ctx) error {
 		return err
 	}
 	ctx := c.Context()
-	var out *scheduled
-	err = pgx.BeginFunc(ctx, s.app.DB, func(tx pgx.Tx) error {
-		v, err := own(ctx, tx, c.User.ID, id)
-		if err != nil {
-			return err
-		}
-		if in.Body != nil {
-			v.Body = *in.Body
-		}
-		if in.FileIDs != nil {
-			v.FileIDs = *in.FileIDs
-		}
-		if in.Priority != nil {
-			v.Priority = *in.Priority
-		}
-		if in.SendAt != nil {
-			v.SendAt = *in.SendAt
-		}
-		if err := s.check(ctx, c.User, v); err != nil {
-			return err
-		}
-		v.Error, out = "", v
-		_, err = tx.Exec(ctx, `UPDATE scheduled_messages SET body=$2,file_ids=$3,priority=$4,send_at=$5,error='' WHERE id=$1`, id, v.Body, v.FileIDs, v.Priority, v.SendAt)
-		return err
-	})
+	v, err := s.own(ctx, c.User.ID, id)
 	if err != nil {
 		return err
 	}
-	return c.OK(out)
+	if in.Body != nil {
+		v.Body = *in.Body
+	}
+	if in.FileIDs != nil {
+		v.FileIDs = *in.FileIDs
+	}
+	if in.Priority != nil {
+		v.Priority = *in.Priority
+	}
+	if in.SendAt != nil {
+		v.SendAt = *in.SendAt
+	}
+	if err := s.check(ctx, c.User, v); err != nil {
+		return err
+	}
+	v.Error = ""
+	tag, err := s.app.DB.Exec(ctx, `UPDATE scheduled_messages SET body=$2,file_ids=$3,priority=$4,send_at=$5,error='' WHERE id=$1 AND sent_at IS NULL`, id, v.Body, v.FileIDs, v.Priority, v.SendAt)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return core.NotFound("That scheduled message") // sent meanwhile
+	}
+	return c.OK(v)
 }
 
 func (s *messages) deleteScheduled(c *core.Ctx) error {
@@ -212,19 +213,16 @@ func (s *messages) sendScheduled(c *core.Ctx) error {
 		return err
 	}
 	ctx := c.Context()
-	var m *core.Message
-	err = pgx.BeginFunc(ctx, s.app.DB, func(tx pgx.Tx) error {
-		v, err := own(ctx, tx, c.User.ID, id)
-		if err != nil {
-			return err
-		}
-		if m, err = s.deliver(ctx, c.User.ID, v); err != nil {
-			return err
-		}
-		_, err = tx.Exec(ctx, `UPDATE scheduled_messages SET sent_at=now(),error='' WHERE id=$1`, id)
-		return err
-	})
+	v, err := s.own(ctx, c.User.ID, id)
 	if err != nil {
+		return err
+	}
+	// The job may send the same row now; the row id as client id makes both the same message.
+	m, err := s.deliver(ctx, c.User.ID, v)
+	if err != nil {
+		return err
+	}
+	if _, err := s.app.DB.Exec(context.WithoutCancel(ctx), `UPDATE scheduled_messages SET sent_at=now(),error='' WHERE id=$1 AND sent_at IS NULL`, id); err != nil {
 		return err
 	}
 	return c.OK(m)

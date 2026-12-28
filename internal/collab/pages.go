@@ -22,6 +22,7 @@ const (
 	maxText      = 1 << 20
 	inlineUpdate = 32 << 10 // larger updates are announced without their bytes, to keep the event log small
 	maxAwareness = 6 << 10
+	maxPending   = 16 << 20 // stored updates of one page before it must be compacted; opening the page loads them all
 )
 
 // Page is the wire shape; keep in step with web/src/api/types.ts.
@@ -391,6 +392,13 @@ func (s *svc) postUpdate(c *core.Ctx) error {
 		before, err := loadPage(ctx, tx, p.ID, ` FOR NO KEY UPDATE`)
 		if err != nil {
 			return err
+		}
+		var full bool
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(length(data)),0)+$2>$3 FROM page_updates WHERE page_id=$1`, p.ID, len(in.Update), maxPending).Scan(&full); err != nil {
+			return err
+		}
+		if full {
+			return core.Conflict("This page has too many unmerged changes. Reload it, then try again. If that does not help, split it into smaller pages.")
 		}
 		if _, err := tx.Exec(ctx, autoVersion, core.NewID(), p.ID); err != nil {
 			return err

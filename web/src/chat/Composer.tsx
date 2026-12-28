@@ -8,7 +8,7 @@ import { EmojiPicker } from '@/lib/emoji'
 import { Markdown, mentionsIn } from '@/lib/markdown'
 import { openDialog, openPanel, type AppDialog } from '@/state/panel'
 import { send as socketSend, useLink } from '@/state/socket'
-import { channelTitle, displayName, draftKey, sendMessage, setDraft, useShared, useStore } from '@/state/store'
+import { channelTitle, displayName, draftKey, saveDrafts, sendMessage, setDraft, useShared, useStore } from '@/state/store'
 import { Button, IconButton, Menu, Popover, Spinner, cx, toast, type MenuEntry } from '@/ui'
 import { FileIcon } from './Files'
 import { Editor, teamCommands, type EditorHandle } from './Editor'
@@ -37,7 +37,7 @@ export function Composer({ ref, channel, rootId = null, onSent, onUp, autoFocus 
   const [note, setNote] = useState<{ text: string; error?: boolean; plain?: boolean } | null>(null)
   // The draft goes to the shared store a moment after typing pauses, and at once when the box closes.
   const late = useRef<string | null>(null), timer = useRef(0), keep = useCallback(() => { clearTimeout(timer.current); if (late.current !== null) { setDraft(channel.id, rootId, late.current); late.current = null } }, [channel.id, rootId])
-  useEffect(() => { addEventListener('pagehide', keep, true); return () => { removeEventListener('pagehide', keep, true); keep() } }, [keep])
+  useEffect(() => { const leave = () => { keep(); saveDrafts(true) }; addEventListener('pagehide', leave); return () => { removeEventListener('pagehide', leave); keep() } }, [keep])
   const set = useCallback((v: string) => { setText(v); pushed.current = v.trim() ? v : ''; late.current = v; clearTimeout(timer.current); timer.current = window.setTimeout(keep, 200); if (v.trim() && !v.startsWith('/')) typed(channel.id, rootId) }, [channel.id, rootId, keep])
   useEffect(() => { if (late.current === null && stored !== pushed.current) { pushed.current = stored; setText(stored) } }, [stored]) // written on another device
   const files = useCallback((f: File[]) => { if (f.length) { const e = addFiles(k, channel.id, f); if (e) setNote({ text: e, error: true }); ed.current?.focus() } }, [k, channel.id])

@@ -17,11 +17,23 @@ import (
 )
 
 var blockedNets = func() (p []netip.Prefix) {
-	for _, s := range []string{"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.168.0.0/16", "198.18.0.0/15", "224.0.0.0/4", "240.0.0.0/4", "::/128", "::1/128", "64:ff9b::/96", "fc00::/7", "fe80::/10", "ff00::/8"} {
+	for _, s := range []string{"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.168.0.0/16", "198.18.0.0/15", "224.0.0.0/4", "240.0.0.0/4", "::/128", "::1/128", "64:ff9b::/96", "fc00::/7", "fe80::/10", "ff00::/8",
+		"::/96", "64:ff9b:1::/48", "2001::/32", "2002::/16", "fec0::/10"} { // the last five can carry or stand for an internal IPv4 address
 		p = append(p, netip.MustParsePrefix(s))
 	}
 	return
 }()
+
+// ErrInternalAddress means a URL that a person supplied led to an address inside the network.
+var ErrInternalAddress = errors.New("that is an internal address; an admin can allow the host in MUSTER_ALLOWED_INTERNAL_HOSTS")
+
+// internalAddress reports whether ip is off limits to URLs that people supply. A zone such as %eth0 is dropped first,
+// because a prefix never contains an address with a zone.
+func (a *App) internalAddress(ip netip.Addr) bool {
+	ip = ip.Unmap().WithZone("")
+	in := func(p netip.Prefix) bool { return p.Contains(ip) }
+	return slices.ContainsFunc(blockedNets, in) || slices.ContainsFunc(a.Cfg.BlockedNetworks, in)
+}
 
 // SafeClient is for URLs that people supply: webhooks, slash commands, link previews. The check runs on the resolved
 // address at dial time, so neither DNS rebinding nor a redirect can reach an internal service. In-cluster targets need
@@ -45,11 +57,9 @@ func (a *App) SafeClient(timeout time.Duration) *http.Client {
 					if err != nil {
 						return err
 					}
-					ip := ap.Addr().Unmap()
-					for _, n := range blockedNets {
-						if n.Contains(ip) {
-							return fmt.Errorf("%s resolves to the internal address %s; an admin can allow it in MUSTER_ALLOWED_INTERNAL_HOSTS", host, ip)
-						}
+					if a.internalAddress(ap.Addr()) {
+						a.Log.Warn("refused to call an internal address", "host", host, "address", address)
+						return ErrInternalAddress
 					}
 					return nil
 				}

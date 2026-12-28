@@ -97,3 +97,4 @@
 @container (max-width: 520px) { .ch-more { display: none; } .msg { grid-template-columns: 38px minmax(0, 1fr); padding-left: 10px; padding-right: 12px; } .thread .msg { padding-left: 6px; } .att-fields { grid-template-columns: 1fr; } .cmp { padding-inline: var(--s2); } .marks { padding-inline: var(--s2); } .intro { padding-inline: var(--s4); } .files-row, .cmp-file { width: 100%; } .viewer-stage { padding-inline: var(--s2); } }
 @media (max-width: 760px) { .thread-wide { display: none; } .item[data-hot] .bar-hot .bar-em { display: none; } }
 @media (hover: none) { .cmp-bar .icon-btn, .cmp-marks .icon-btn { width: 34px; height: 34px; } .cmp-send { width: 40px; height: 34px; } .react { height: 30px; } }
+@media (hover: none) { .menu-item kbd { display: none; } }

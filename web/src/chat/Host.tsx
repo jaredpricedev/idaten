@@ -2,7 +2,7 @@
 import * as C from '@radix-ui/react-context-menu'
 import * as P from '@radix-ui/react-popover'
 import { AlarmClock, Bell, BellOff, Bookmark, BookmarkMinus, ClipboardList, Copy, Forward, History, Link2, ListTodo, MailOpen, MessageSquareReply, Pencil, Pin, PinOff, SmilePlus, SquareKanban, Trash2 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { api } from '@/api/client'
 import type { ID, Run } from '@/api/types'
 import { EmojiPicker } from '@/lib/emoji'
@@ -35,6 +35,8 @@ export function MessageHost({ place, editing, setEditing, toComposer, children }
     if (!msg || msg.kind === 'system' || isWaiting(msg) || msg.deletedAt || (e.isTrusted && ((sel && !sel.isCollapsed && row!.contains(sel.anchorNode)) || t.closest('a[target], textarea, input, img')))) { e.stopPropagation(); if (e.isTrusted) return; e.preventDefault(); return }
     back.current = msg.id; setMenu(msg.id)
   }
+  // A long press opens the same menu; Radix times it, so the message is noted when the finger lands.
+  const touch = (e: PointerEvent) => { if (e.pointerType === 'mouse') return; const id = rowOf(e.target)?.dataset.mid, msg = id && get().messages[id]; if (!msg || msg.kind === 'system' || isWaiting(msg) || msg.deletedAt || (e.target as HTMLElement).closest('textarea, input, audio, video')) { e.stopPropagation(); return } back.current = msg.id; setMenu(msg.id) }
   const keys = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement; if (!t.matches('[data-row]') || e.ctrlKey || e.metaKey || e.altKey) return
     const row = rowOf(t)!, msg = get().messages[row.dataset.mid!]; if (!msg) return
@@ -53,7 +55,7 @@ export function MessageHost({ place, editing, setEditing, toComposer, children }
   // Dialogs and pickers open after the menu has let go of the focus.
   const after = (f: () => void) => () => { next.current = f }
   return <HostCtx.Provider value={host}><C.Root onOpenChange={(o) => { if (!o) setTimeout(() => setMenu(null), 150) }}>
-    <C.Trigger asChild><div className="host" ref={root} onContextMenuCapture={context} onKeyDown={keys} onCopy={copySelection}>{children}</div></C.Trigger>
+    <C.Trigger asChild><div className="host" ref={root} onContextMenuCapture={context} onPointerDownCapture={touch} onKeyDown={keys} onCopy={copySelection}>{children}</div></C.Trigger>
     <C.Portal><C.Content className="menu" collisionPadding={8} onCloseAutoFocus={(e) => { e.preventDefault(); const f = next.current; next.current = null; if (f) f(); else if (document.activeElement === document.body) focusRow(item(back.current)) }}>{m && <>
       <I icon={<SmilePlus size={16} />} label="React" keyHint="E" run={after(() => host.pick(m.id, item(m.id)?.querySelector<HTMLElement>('.msg-main') ?? root.current!))} />
       {place === 'channel' && <I icon={<MessageSquareReply size={16} />} label="Reply in thread" keyHint="R" run={() => openThread(m)} />}

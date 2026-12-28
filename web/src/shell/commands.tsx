@@ -1,8 +1,9 @@
 import { Bell, Bookmark, CircleUser, FilePenLine, Hash, KanbanSquare, Keyboard, ListChecks, LogOut, MessagesSquare, Moon, Plus, Search, Settings, Shield, Smile, SquareCheck, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { get, savePrefs, signOut } from '@/state/store'
+import { get, savePrefs } from '@/state/store'
 import { openDialog } from '@/state/panel'
 import { currentTeam, go, mod, useNav } from './nav'
+import { signOut } from './actions'
 import { fail } from './hooks'
 
 export interface Command { id: string; name: string; words?: string; icon: ReactNode; keys?: string; run: () => void }

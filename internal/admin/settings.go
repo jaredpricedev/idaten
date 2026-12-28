@@ -231,11 +231,7 @@ func (s *service) putSettings(c *core.Ctx) error {
 			return err
 		}
 		s.app.DropSettings()
-		detail := map[string]any{}
-		if key == "retention" || key == "banner" {
-			detail["value"] = values[key]
-		}
-		s.app.Audit(c, "settings.changed", "setting", key, detail, "")
+		s.app.Audit(c, "settings.changed", "setting", key, map[string]any{"value": values[key]}, "")
 	}
 	return c.OK(cur)
 }

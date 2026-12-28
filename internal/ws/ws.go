@@ -37,7 +37,8 @@ type member struct {
 type conn struct {
 	id      string
 	user    *core.User
-	session core.ID
+	session core.ID // the browser session this socket was opened with, or
+	token   core.ID // the access token
 	ws      *websocket.Conn
 	out     chan []byte
 	cancel  context.CancelFunc
@@ -94,6 +95,12 @@ func (h *Hub) Ready() bool { return h.ready.Load() }
 
 // ToConn addresses one socket, on whichever pod holds it. Only Ephemeral accepts it.
 func ToConn(id core.ID) core.Audience { return core.Audience{Kind: "conn", Target: id} }
+
+const (
+	maxSockets      = 50 // per person and pod
+	frameBurst      = 400.0
+	framesPerSecond = 100.0
+)
 
 const notifyMax, partSize, ephMax = 7800, 5400, 256 << 10
 
@@ -225,7 +232,8 @@ func (h *Hub) listen(ctx context.Context) error {
 		var e eph
 		if json.Unmarshal(payload, &e) == nil {
 			b, _ := json.Marshal(Frame{T: e.T, D: e.D})
-			h.fanout(core.Audience{Kind: e.K, Target: e.G, Except: e.X}, frame{0, b})
+			to := core.Audience{Kind: e.K, Target: e.G, Except: e.X}
+			h.fanout(to, frame{0, b}, h.hiddenFrom(ctx, to, e.T, e.D))
 		}
 	}
 }
@@ -287,7 +295,7 @@ func (h *Hub) batch(ctx context.Context) (int, error) {
 			}
 		case "settings.changed":
 			h.app.DropSettings()
-		case "session.revoked": // data: {"sessionId": id|null}; null closes every session of the user
+		case "session.revoked": // data: {"sessionId": id|null}: a session or access token; null closes every socket of the user
 			var d struct {
 				SessionID core.ID `json:"sessionId"`
 			}
@@ -297,17 +305,62 @@ func (h *Hub) batch(ctx context.Context) (int, error) {
 		b, _ := json.Marshal(Frame{ID: e.id, T: e.t, D: e.d})
 		// Store before fanning out: a socket that registers in between then replays this event instead of missing it.
 		h.last.Store(e.id)
-		h.fanout(e.to, frame{e.id, b})
+		h.fanout(e.to, frame{e.id, b}, h.hiddenFrom(ctx, e.to, e.t, e.d))
 		h.app.Metrics.Observe("muster_event_delivery_seconds", max(0, time.Since(e.at).Seconds()))
 	}
 	return len(evs), nil
 }
 
-func (h *Hub) fanout(to core.Audience, f frame) {
+// hiddenFrom names the connected guests who must not get an event. Guests see only people they share a channel with
+// and only channels they are in, so news about others stops here. It costs nothing while no guest is connected.
+func (h *Hub) hiddenFrom(ctx context.Context, to core.Audience, typ string, data []byte) map[core.ID]bool {
+	if typ != "user.updated" && typ != "presence" && !(typ == "channel.created" && to.Kind == "team") {
+		return nil
+	}
+	var d struct {
+		UserID core.ID `json:"userId"`
+		User   struct {
+			ID      core.ID `json:"id"`
+			IsGuest bool    `json:"isGuest"`
+		} `json:"user"`
+	}
+	json.Unmarshal(data, &d)
+	about := d.UserID
+	h.mu.Lock()
+	if typ == "user.updated" {
+		about = d.User.ID
+		if m := h.users[about]; m != nil && m.user.IsGuest != d.User.IsGuest { // applies to sockets already open
+			u := *m.user
+			u.IsGuest = d.User.IsGuest
+			m.user = &u
+		}
+	}
+	hidden := map[core.ID]bool{}
+	ids := []core.ID{}
+	for id, m := range h.users {
+		if m.user.IsGuest && id != about {
+			hidden[id] = true
+			ids = append(ids, id)
+		}
+	}
+	h.mu.Unlock()
+	if len(ids) == 0 || about.IsZero() {
+		return hidden
+	}
+	rows, err := h.app.DB.Query(ctx, `SELECT DISTINCT a.user_id FROM channel_members a JOIN channel_members b ON b.channel_id=a.channel_id WHERE a.user_id=ANY($1) AND b.user_id=$2`, ids, about)
+	if err != nil {
+		return hidden
+	}
+	var id core.ID
+	pgx.ForEachRow(rows, []any{&id}, func() error { delete(hidden, id); return nil })
+	return hidden
+}
+
+func (h *Hub) fanout(to core.Audience, f frame, hidden map[core.ID]bool) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	each := func(m *member) {
-		if m.user.ID == to.Except {
+		if m.user.ID == to.Except || hidden[m.user.ID] {
 			return
 		}
 		for c := range m.conns {
@@ -414,12 +467,51 @@ func (h *Hub) revoke(u, sid core.ID) {
 	defer h.mu.RUnlock()
 	if m := h.users[u]; m != nil {
 		for c := range m.conns {
-			if sid.IsZero() || c.session == sid {
-				c.mu.Lock()
-				c.dead = true
-				c.mu.Unlock()
-				go c.ws.Close(4401, "signed out")
+			if sid.IsZero() || c.session == sid || c.token == sid {
+				c.revoke()
 			}
+		}
+	}
+}
+
+func (c *conn) revoke() {
+	c.mu.Lock()
+	c.dead = true
+	c.mu.Unlock()
+	go c.ws.Close(4401, "signed out")
+}
+
+// recheck closes sockets whose session or token no longer works. Most endings publish session.revoked; this catches
+// the quiet ones, such as a token reaching its expiry date.
+func (h *Hub) recheck(ctx context.Context) {
+	if h.app.LiveCredentials == nil {
+		return
+	}
+	var all []*conn
+	var sessions, tokens []core.ID
+	h.mu.RLock()
+	for _, m := range h.users {
+		for c := range m.conns {
+			switch {
+			case !c.token.IsZero():
+				all, tokens = append(all, c), append(tokens, c.token)
+			case !c.session.IsZero():
+				all, sessions = append(all, c), append(sessions, c.session)
+			}
+		}
+	}
+	h.mu.RUnlock()
+	if len(all) == 0 {
+		return
+	}
+	live, err := h.app.LiveCredentials(ctx, sessions, tokens)
+	if err != nil { // a struggling database signs nobody out
+		h.app.Log.Warn("could not recheck sockets", "err", err)
+		return
+	}
+	for _, c := range all {
+		if !live[c.session] && !live[c.token] {
+			c.revoke()
 		}
 	}
 }
@@ -427,6 +519,15 @@ func (h *Hub) revoke(u, sid core.ID) {
 func (h *Hub) serve(c *core.Ctx) error {
 	if h.app.Draining.Load() {
 		return core.Unavailable("This server is restarting. Reconnect in a moment.")
+	}
+	h.mu.RLock()
+	open := 0
+	if m := h.users[c.User.ID]; m != nil {
+		open = len(m.conns)
+	}
+	h.mu.RUnlock()
+	if open >= maxSockets {
+		return &core.Error{Status: 429, Code: "rate_limited", Msg: "You have too many connections open. Close some tabs and try again."}
 	}
 	// No context takeover: keeping a compressor per socket costs about 800 KB each, over 1 GB at 1,500 sockets.
 	ws, err := websocket.Accept(c.W, c.R, &websocket.AcceptOptions{OriginPatterns: []string{h.app.Cfg.PublicURL.Host}, CompressionMode: websocket.CompressionNoContextTakeover})
@@ -441,6 +542,7 @@ func (h *Hub) serve(c *core.Ctx) error {
 	if c.Session != nil {
 		cn.session = c.Session.ID
 	}
+	cn.token = c.User.TokenID
 	cn.active.Store(true)
 
 	// Register before reading memberships and backlog. Events that land meanwhile are held and de-duplicated by id.
@@ -460,12 +562,17 @@ func (h *Hub) serve(c *core.Ctx) error {
 			delete(h.users, c.User.ID)
 		}
 		h.mu.Unlock()
-		h.touch(context.WithoutCancel(ctx), c.User.ID)
+		// A draining pod's clients are only moving. Keep their presence rows until Drain deletes them, so a
+		// rolling restart does not tell everyone that everyone went offline and came back.
+		if !h.app.Draining.Load() {
+			h.touch(context.WithoutCancel(ctx), c.User.ID)
+		}
 		ws.CloseNow()
 	}()
 	// A revocation committed before this socket registered has no event left to close it, so look once.
 	var ok bool
-	err = h.app.DB.QueryRow(ctx, `SELECT deactivated_at IS NULL AND ($2::uuid IS NULL OR EXISTS(SELECT 1 FROM sessions WHERE id=$2)) FROM users WHERE id=$1`, c.User.ID, cn.session).Scan(&ok)
+	err = h.app.DB.QueryRow(ctx, `SELECT deactivated_at IS NULL AND ($2::uuid IS NULL OR EXISTS(SELECT 1 FROM sessions WHERE id=$2))
+		AND ($3::uuid IS NULL OR EXISTS(SELECT 1 FROM access_tokens WHERE id=$3)) FROM users WHERE id=$1`, c.User.ID, cn.session, cn.token).Scan(&ok)
 	if err == nil && !ok {
 		ws.Close(4401, "signed out")
 		return nil
@@ -486,6 +593,7 @@ func (h *Hub) serve(c *core.Ctx) error {
 		return nil
 	}
 
+	budget, refilled := frameBurst, time.Now()
 	go h.write(ctx, cn)
 	for {
 		_, data, err := ws.Read(ctx)
@@ -495,6 +603,13 @@ func (h *Hub) serve(c *core.Ctx) error {
 		var f struct {
 			T string          `json:"t"`
 			D json.RawMessage `json:"d"`
+		}
+		// Every frame is a query or a notification to all pods. The budget is far above what the interface sends.
+		now := time.Now()
+		budget = min(frameBurst, budget+now.Sub(refilled).Seconds()*framesPerSecond) - 1 - float64(len(data)>>12)
+		if refilled = now; budget < 0 {
+			ws.Close(websocket.StatusPolicyViolation, "too many frames")
+			return nil
 		}
 		if json.Unmarshal(data, &f) != nil {
 			continue
@@ -556,7 +671,10 @@ func (h *Hub) resume(ctx context.Context, c *conn, since int64) error {
 		rows, err := h.app.DB.Query(ctx, `SELECT e.id,e.type,e.data FROM events e WHERE e.id>$1 AND e.id<=$2 AND e.except_user IS DISTINCT FROM $3 AND (
 			(e.audience='user' AND e.target=$3) OR e.audience='all'
 			OR (e.audience='channel' AND e.target IN (SELECT channel_id FROM channel_members WHERE user_id=$3))
-			OR (e.audience='team' AND e.target IN (SELECT team_id FROM team_members WHERE user_id=$3))) ORDER BY e.id LIMIT 501`, since, upto, c.user.ID)
+			OR (e.audience='team' AND e.target IN (SELECT team_id FROM team_members WHERE user_id=$3)))
+			AND NOT ($4 AND (e.audience='team' AND e.type='channel.created' OR e.type='user.updated' AND e.data->'user'->>'id'<>$3::text AND NOT EXISTS(
+				SELECT 1 FROM channel_members a JOIN channel_members b ON b.channel_id=a.channel_id WHERE a.user_id=$3 AND b.user_id::text=e.data->'user'->>'id')))
+			ORDER BY e.id LIMIT 501`, since, upto, c.user.ID, c.user.IsGuest)
 		if err != nil {
 			return err
 		}
@@ -608,9 +726,10 @@ func (h *Hub) write(ctx context.Context, c *conn) {
 		case b := <-c.out:
 			wctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 			err := c.ws.Write(wctx, websocket.MessageText, b)
+			late := wctx.Err() == context.DeadlineExceeded
 			cancel()
 			if err != nil {
-				if ctx.Err() == nil {
+				if late { // a client that hung up is not a drop
 					h.app.Metrics.Inc("muster_websocket_dropped_total", "reason", "write")
 				}
 				return
@@ -632,12 +751,13 @@ func (h *Hub) ping(ctx context.Context, c *conn) {
 		}
 		pctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		err := c.ws.Ping(pctx)
+		late := pctx.Err() == context.DeadlineExceeded
 		cancel()
 		if err != nil {
-			if ctx.Err() == nil {
+			if late {
 				h.app.Metrics.Inc("muster_websocket_dropped_total", "reason", "ping")
-				c.cancel()
 			}
+			c.cancel()
 			return
 		}
 	}
@@ -691,6 +811,7 @@ func (h *Hub) presence(ctx context.Context) {
 		}
 		h.mu.RUnlock()
 		h.app.DB.Exec(ctx, `UPDATE connections SET updated_at=now() WHERE pod=$1 AND user_id=ANY($2)`, h.app.Cfg.PodName, ids)
+		h.recheck(ctx)
 	}
 }
 func (h *Hub) touch(ctx context.Context, u core.ID) {

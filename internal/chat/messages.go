@@ -171,15 +171,8 @@ func (s *messages) post(c *core.Ctx) error {
 	if _, err := s.app.CanPost(c.Context(), c.User, ch); err != nil {
 		return err
 	}
-	// These keys are set by the server; a person must not be able to forge them.
-	for _, k := range []string{"system", "overrideName", "overrideIcon", "jiraKeys", "runId", "pageId", "callId", "broadcast", "dataRemoved", "mentionsSuppressed", "forwarded", "previews"} {
-		delete(in.Props, k)
-	}
-	if c.User.Kind != "bot" {
-		delete(in.Props, "attachments")
-	}
 	m, err := s.Post(c.Context(), c.User, core.PostInput{ChannelID: ch, RootID: in.RootID, Body: in.Body, FileIDs: in.FileIDs, Priority: in.Priority,
-		AckRequested: in.AckRequested, Persistent: in.Persistent, BurnSeconds: in.BurnSeconds, ClientID: in.ClientID, Broadcast: in.Broadcast, Props: in.Props})
+		AckRequested: in.AckRequested, Persistent: in.Persistent, BurnSeconds: in.BurnSeconds, ClientID: in.ClientID, Broadcast: in.Broadcast, Props: callerProps(c.User, in.Props)})
 	if err != nil {
 		return err
 	}
@@ -639,7 +632,7 @@ func (s *messages) burnExpired(ctx context.Context) error {
 		if err != nil || len(ids) == 0 {
 			return err
 		}
-		const held = `EXISTS(SELECT 1 FROM legal_holds h WHERE h.released_at IS NULL AND (m.channel_id=ANY(h.channel_ids) OR m.user_id=ANY(h.user_ids)))`
+		const held = `msg_held(m.channel_id,m.user_id,m.created_at)`
 		if _, err := tx.Exec(ctx, `INSERT INTO message_revisions(id,message_id,body,props,action)
 			SELECT gen_random_uuid(),m.id,m.body,m.props,'delete' FROM messages m WHERE m.id=ANY($1) AND m.deleted_at IS NULL AND `+held, ids); err != nil {
 			return err

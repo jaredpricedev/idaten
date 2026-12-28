@@ -22,7 +22,7 @@
 .call-ring-name { font-weight: 650; }
 .call-unblock { position: fixed; z-index: 75; left: 50%; bottom: 70px; translate: -50% 0; }
 /* Keep the bottom of the sidebar reachable under the compact dock. */
-@media (min-width: 761px) { :root[data-in-call] .side { padding-bottom: 108px; } }
+@media (min-width: 761px) { :root[data-in-call] .side { padding-bottom: calc(var(--call-h, 100px) + 8px); } }
 @media (max-width: 760px) {
   /* Across the top, under the view header, clear of the composer. */
   .call, .call.open { left: 6px; right: 6px; width: auto; top: 56px; bottom: auto; max-height: calc(100dvh - 64px); }

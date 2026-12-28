@@ -106,7 +106,7 @@ func (s *service) createGroup(c *core.Ctx) error {
 		g.ID, g.Name, g.DisplayName, g.Source, g.ExternalID, g.Mentionable); err != nil {
 		return err
 	}
-	s.app.Audit(c, "group.created", "group", g.ID.String(), map[string]any{"name": g.Name}, "")
+	s.app.Audit(c, "group.created", "group", g.ID.String(), map[string]any{"name": g.Name, "externalId": g.ExternalID}, "")
 	return c.JSON(201, g)
 }
 

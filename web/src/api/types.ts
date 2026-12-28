@@ -31,7 +31,7 @@ export interface Channel {
 }
 /** A channel in my sidebar: Channel plus my own state. */
 export interface MyChannel extends Channel {
-  role: 'member' | 'admin'; lastReadSeq: number; unread: number /* top-level messages after lastReadSeq, capped at 100 */; mentionCount: number
+  role: 'member' | 'admin' | '' /* a public channel I am only looking at */; lastReadSeq: number; unread: number /* top-level messages after lastReadSeq, capped at 100 */; mentionCount: number
   notify: 'default' | 'all' | 'mentions' | 'none'; muted: boolean; hidden: boolean
   canPost: boolean; canManage: boolean
   memberIds: ID[] // dm and group only; empty otherwise

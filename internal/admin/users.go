@@ -157,6 +157,10 @@ func (s *service) patchUser(c *core.Ctx) error {
 	detail := map[string]any{}
 	var ended []core.ID
 	err = s.app.Tx(ctx, func(tx *core.Tx) error {
+		// The event lock comes before any row lock, as at sign-in; the other order can deadlock with it.
+		if err := tx.LockOrder(ctx); err != nil {
+			return err
+		}
 		admins, err := lockAdmins(ctx, tx)
 		if err != nil {
 			return err
@@ -308,6 +312,9 @@ func (s *service) signOutUser(c *core.Ctx) error {
 	}
 	ctx := c.Context()
 	err = s.app.Tx(ctx, func(tx *core.Tx) error {
+		if err := tx.LockOrder(ctx); err != nil {
+			return err
+		}
 		t, err := loadTarget(ctx, tx, id)
 		if err != nil {
 			return err

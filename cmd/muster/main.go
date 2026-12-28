@@ -181,7 +181,8 @@ func serve(ctx context.Context, app *core.App, hub *ws.Hub) error {
 	go hub.Run(bg)
 	app.RunJobs(bg)
 
-	main := &http.Server{Addr: cfg.Listen, Handler: app.SecurityHeaders(app.Mux), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
+	main := &http.Server{Addr: cfg.Listen, Handler: app.SecurityHeaders(app.Mux), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second,
+		WriteTimeout: 10 * time.Minute} // the start value; core gives every write its own minute
 	opsSrv := &http.Server{Addr: cfg.OpsListen, Handler: ops, ReadHeaderTimeout: 5 * time.Second}
 	errc := make(chan error, 2)
 	go func() { errc <- main.ListenAndServe() }()

@@ -444,8 +444,12 @@ func (s *jiraSvc) revalidate(a *jiraActor, keys []string) {
 
 // canSee reports whether this person (or the service account when they have no account) may see key.
 func (s *jiraSvc) canSee(ctx context.Context, user core.ID, key string) bool {
+	var active, guest bool
+	if err := s.app.DB.QueryRow(ctx, `SELECT deactivated_at IS NULL, is_guest FROM users WHERE id=$1`, user).Scan(&active, &guest); err != nil || !active {
+		return false // a departed person's token vouches for nothing
+	}
 	a, err := s.own(ctx, user)
-	if errors.Is(err, errJiraNotLinked) {
+	if errors.Is(err, errJiraNotLinked) && !guest {
 		a, err = s.service(), nil
 	}
 	if err != nil || a == nil {

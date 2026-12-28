@@ -152,7 +152,8 @@ func (s *messages) resolve(ctx context.Context, ch *core.Channel, author core.ID
 			set("thread")
 		}
 		var words []string
-		json.Unmarshal(rawKeywords, &words) // a malformed preference matches nothing
+		json.Unmarshal(rawKeywords, &words)  // a malformed preference matches nothing
+		words = words[:min(len(words), 100)] // the author pays for every reader's list
 		if slices.ContainsFunc(words, func(w string) bool { return hasWord(lower, w) }) {
 			set("keyword")
 		}
@@ -335,6 +336,10 @@ func (s *messages) Post(ctx context.Context, author *core.User, in core.PostInpu
 	}
 	if who.suppressed != nil {
 		props["mentionsSuppressed"] = who.suppressed
+	}
+
+	if err := checkProps(props); err != nil {
+		return nil, err
 	}
 
 	wire, err := app.WireUsers(ctx, author.ID)
@@ -628,6 +633,9 @@ func (s *messages) UpdateProps(ctx context.Context, id core.ID, props map[string
 		} else {
 			set[k] = v
 		}
+	}
+	if err := checkProps(set); err != nil {
+		return err
 	}
 	return s.app.Tx(ctx, func(tx *core.Tx) error {
 		if err := tx.LockOrder(ctx); err != nil {

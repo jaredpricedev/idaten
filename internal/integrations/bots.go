@@ -155,6 +155,13 @@ func (s *service) updateBot(c *core.Ctx) error {
 		return err
 	}
 	ctx := c.Context()
+	// Whoever switched the bot off may have been an admin, so its owner cannot switch it on again.
+	if in.Deactivated != nil && !*in.Deactivated && b.User.DeactivatedAt != nil && !c.User.Can("integrations.manage") {
+		return core.Forbidden("Only an integration manager can switch a bot back on.")
+	}
+	if in.DisplayName != nil {
+		*in.DisplayName = clip(strings.TrimSpace(*in.DisplayName), 64)
+	}
 	if in.OwnerID != nil {
 		if !c.User.Can("integrations.manage") {
 			return core.Forbidden("Only an integration manager can change a bot's owner.")
@@ -174,7 +181,7 @@ func (s *service) updateBot(c *core.Ctx) error {
 			return err
 		}
 		if in.Deactivated != nil && *in.Deactivated {
-			if _, err := tx.Exec(ctx, `DELETE FROM access_tokens WHERE user_id=$1`, b.User.ID); err != nil {
+			if err := signOut(ctx, tx, b.User.ID); err != nil {
 				return err
 			}
 		}
@@ -195,13 +202,28 @@ func (s *service) updateBot(c *core.Ctx) error {
 	return c.OK(bots[0])
 }
 
+// signOut deletes a bot's tokens and closes the sockets opened with them.
+func signOut(ctx context.Context, tx *core.Tx, bot core.ID) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM access_tokens WHERE user_id=$1`, bot); err != nil {
+		return err
+	}
+	return tx.Emit(ctx, core.ToUser(bot), "session.revoked", map[string]any{"sessionId": nil})
+}
+
 // deleteBot switches the bot off and revokes its tokens. Its messages stay, so the account is kept.
 func (s *service) deleteBot(c *core.Ctx) error {
 	b, err := s.loadBot(c)
 	if err != nil {
 		return err
 	}
-	if _, err := s.app.DB.Exec(c.Context(), `WITH t AS (DELETE FROM access_tokens WHERE user_id=$1) UPDATE users SET deactivated_at=COALESCE(deactivated_at,now()), updated_at=now() WHERE id=$1`, b.User.ID); err != nil {
+	ctx := c.Context()
+	err = s.app.Tx(ctx, func(tx *core.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE users SET deactivated_at=COALESCE(deactivated_at,now()), updated_at=now() WHERE id=$1`, b.User.ID); err != nil {
+			return err
+		}
+		return signOut(ctx, tx, b.User.ID)
+	})
+	if err != nil {
 		return err
 	}
 	s.app.Audit(c, "bot.delete", "user", b.User.ID.String(), map[string]any{"username": b.User.Username}, "")
@@ -247,12 +269,19 @@ func (s *service) deleteBotToken(c *core.Ctx) error {
 	if err != nil {
 		return err
 	}
-	tag, err := s.app.DB.Exec(c.Context(), `DELETE FROM access_tokens WHERE id=$1 AND user_id=$2`, tid, b.User.ID)
+	ctx := c.Context()
+	err = s.app.Tx(ctx, func(tx *core.Tx) error {
+		tag, err := tx.Exec(ctx, `DELETE FROM access_tokens WHERE id=$1 AND user_id=$2`, tid, b.User.ID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return core.NotFound("That token")
+		}
+		return tx.Emit(ctx, core.ToUser(b.User.ID), "session.revoked", map[string]any{"sessionId": tid})
+	})
 	if err != nil {
 		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return core.NotFound("That token")
 	}
 	s.app.Audit(c, "bot.token.delete", "user", b.User.ID.String(), map[string]any{"token": tid}, "")
 	return c.NoContent()

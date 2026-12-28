@@ -64,10 +64,20 @@ func Register(app *core.App) {
 	h("GET /api/v1/admin/legal-holds", "compliance.manage", s.listHolds)
 	h("POST /api/v1/admin/legal-holds", "compliance.manage", s.createHold)
 	h("POST /api/v1/admin/legal-holds/{id}/release", "compliance.manage", s.releaseHold)
+	// Reading what people wrote takes messages.read_any as well.
+	reading := func(fn func(*core.Ctx) error) func(*core.Ctx) error {
+		return func(c *core.Ctx) error {
+			if !c.User.Can("messages.read_any") {
+				app.Audit(c, "permission.denied", "route", c.R.Pattern, map[string]any{"permission": "messages.read_any"}, "denied")
+				return core.Forbidden("You need the %q permission to do this.", "messages.read_any")
+			}
+			return fn(c)
+		}
+	}
 	h("GET /api/v1/admin/exports", "compliance.manage", s.listExports)
-	h("POST /api/v1/admin/exports", "compliance.manage", s.createExport)
-	h("GET /api/v1/admin/exports/{id}/download", "compliance.manage", s.downloadExport)
-	h("GET /api/v1/admin/review/channels/{id}/messages", "compliance.manage", s.reviewMessages)
+	h("POST /api/v1/admin/exports", "compliance.manage", reading(s.createExport))
+	h("GET /api/v1/admin/exports/{id}/download", "compliance.manage", reading(s.downloadExport))
+	h("GET /api/v1/admin/review/channels/{id}/messages", "compliance.manage", reading(s.reviewMessages))
 	h("POST /api/v1/admin/spillage/{messageId}/remove", "compliance.manage", s.removeSpillage)
 	h("GET /api/v1/admin/retention/preview", "compliance.manage", s.retentionPreview)
 

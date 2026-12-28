@@ -31,8 +31,9 @@ function useKeys(on: boolean) {
     }
     const up = (e: KeyboardEvent) => { if (e.code === 'Space' && useCall.getState().talking) { e.preventDefault(); setTalking(false) } }
     const release = () => setTalking(false)
-    addEventListener('keydown', down); addEventListener('keyup', up); addEventListener('blur', release)
-    return () => { removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', release); release() }
+    // Capture, so that preventDefault lands before the composer's type-to-focus sees the key.
+    addEventListener('keydown', down, true); addEventListener('keyup', up); addEventListener('blur', release)
+    return () => { removeEventListener('keydown', down, true); removeEventListener('keyup', up); removeEventListener('blur', release); release() }
   }, [on])
 }
 
@@ -104,7 +105,18 @@ function Dock() {
   const summary = s.phase === 'joining' ? 'Joining' : !people.length ? 'Only you so far'
     : speakers.length ? `${speakers.slice(0, 2).join(' and ')} speaking` : `${roster.length} in the call`
 
-  return <section className={cx('call', s.expanded && 'open')} aria-label={`Call in ${title}`}>
+  // The sidebar pads itself by the dock's height, which grows with warnings and notes.
+  const dock = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const el = dock.current
+    if (!el || s.expanded) return
+    const root = document.documentElement
+    const size = new ResizeObserver(() => root.style.setProperty('--call-h', `${el.offsetHeight}px`))
+    size.observe(el)
+    return () => size.disconnect()
+  }, [s.expanded])
+
+  return <section ref={dock} className={cx('call', s.expanded && 'open')} aria-label={`Call in ${title}`}>
     <header className="call-head">
       <div className="grow">
         <div className="call-title truncate">{title}</div>

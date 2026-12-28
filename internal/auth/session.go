@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -76,31 +77,70 @@ func (s *service) tokenUser(ctx context.Context, token string) (*core.User, erro
 	}
 	var id, uid core.ID
 	var used *time.Time
-	var source string
-	err := s.app.DB.QueryRow(ctx, `SELECT t.id,t.user_id,t.last_used_at,u.auth_source FROM access_tokens t JOIN users u ON u.id=t.user_id
-		WHERE t.token_hash=$1 AND (t.expires_at IS NULL OR t.expires_at>now()) AND u.deactivated_at IS NULL`, core.HashToken(token)).Scan(&id, &uid, &used, &source)
+	var vouched bool
+	err := s.app.DB.QueryRow(ctx, `SELECT t.id,t.user_id,t.last_used_at,`+vouchedFor+` FROM access_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=$3 AND `+tokenLives,
+		s.app.Cfg.TokenRequiresLogin.Seconds(), s.requiredGroups(), core.HashToken(token)).Scan(&id, &uid, &used, &vouched)
 	if core.IsNoRows(err) {
 		return nil, bad
 	}
 	if err != nil {
 		return nil, err
 	}
-	// The required-group rule applies to tokens too, using the groups recorded at the last sign-in.
-	if req := s.app.Cfg.OIDC.RequiredGroups; source == "oidc" && len(req) > 0 {
-		var groups []string
-		if err := s.app.DB.QueryRow(ctx, `SELECT COALESCE(array_agg(g.external_id),'{}') FROM group_members m JOIN groups g ON g.id=m.group_id WHERE m.user_id=$1 AND g.source='oidc'`, uid).Scan(&groups); err != nil {
-			return nil, err
-		}
-		if !s.allowedIn(groups) {
-			return nil, bad
-		}
+	if !vouched {
+		return nil, &core.Error{Status: 401, Code: "sign_in_required", Msg: fmt.Sprintf("This access token is paused because its owner has not signed in through %s recently. Sign in to Muster in a browser and it works again.", s.app.Cfg.OIDC.Name)}
 	}
 	if used == nil || time.Since(*used) > time.Minute {
 		if _, err := s.app.DB.Exec(ctx, `UPDATE access_tokens SET last_used_at=now() WHERE id=$1`, id); err != nil {
 			return nil, err
 		}
 	}
-	return s.app.UserByID(ctx, uid)
+	u, err := s.app.UserByID(ctx, uid)
+	if err != nil {
+		return nil, err
+	}
+	u.TokenID = id
+	return u, nil
+}
+
+// The rules for access token t of user u. $1 is MUSTER_TOKEN_REQUIRES_LOGIN_WITHIN in seconds and $2 the required groups.
+// A bot stops with its owner. A Keycloak person must have been in a required group, and been vouched for by the
+// provider recently; bots and local accounts have no provider to ask.
+const (
+	tokenLives = `(t.expires_at IS NULL OR t.expires_at>now()) AND u.deactivated_at IS NULL
+		AND (u.owner_id IS NULL OR EXISTS(SELECT 1 FROM users o WHERE o.id=u.owner_id AND o.deactivated_at IS NULL))
+		AND (cardinality($2::text[])=0 OR u.auth_source<>'oidc' OR EXISTS(SELECT 1 FROM group_members m JOIN groups g ON g.id=m.group_id
+			WHERE m.user_id=u.id AND g.source='oidc' AND ltrim(g.external_id,'/')=ANY($2)))`
+	vouchedFor = `($1::float8<=0 OR u.auth_source<>'oidc' OR COALESCE(u.idp_checked_at>now()-make_interval(secs=>$1::float8),false))`
+)
+
+func (s *service) requiredGroups() []string {
+	out := []string{}
+	for _, g := range s.app.Cfg.OIDC.RequiredGroups {
+		out = append(out, strings.TrimLeft(g, "/"))
+	}
+	return out
+}
+
+// liveCredentials returns which of these sessions and tokens would still be let in.
+func (s *service) liveCredentials(ctx context.Context, sessions, tokens []core.ID) (map[core.ID]bool, error) {
+	if sessions == nil {
+		sessions = []core.ID{}
+	}
+	if tokens == nil {
+		tokens = []core.ID{}
+	}
+	rows, err := s.app.DB.Query(ctx, `SELECT t.id FROM access_tokens t JOIN users u ON u.id=t.user_id WHERE t.id=ANY($3) AND `+tokenLives+` AND `+vouchedFor+`
+		UNION ALL SELECT x.id FROM sessions x JOIN users u ON u.id=x.user_id WHERE x.id=ANY($4) AND x.expires_at>now() AND u.deactivated_at IS NULL`,
+		s.app.Cfg.TokenRequiresLogin.Seconds(), s.requiredGroups(), tokens, sessions)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[core.ID])
+	live := map[core.ID]bool{}
+	for _, id := range ids {
+		live[id] = true
+	}
+	return live, err
 }
 
 // newSession signs the browser in. The cookie is always new, and any session it replaces is ended.

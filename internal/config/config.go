@@ -5,6 +5,7 @@ package config
 import (
 	"encoding/base64"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"strconv"
@@ -30,6 +31,9 @@ type Config struct {
 	LocalLogin  bool // break-glass local accounts
 	SessionTTL  time.Duration
 	SessionIdle time.Duration
+	// A Keycloak user's personal access tokens work only this long after the provider last vouched for them; 0 turns the rule off.
+	TokenRequiresLogin time.Duration
+	RequestsPerMinute  int // per person and pod, over all routes; 0 means no limit
 
 	Storage Storage
 	SMTP    SMTP
@@ -38,8 +42,9 @@ type Config struct {
 	Push    Push
 	Calls   Calls
 
-	AllowedInternalHosts []string // hosts that webhooks, slash commands and link previews may reach despite private addresses
-	LinkPreviews         bool     // off by default; an air-gapped install must not call out
+	AllowedInternalHosts []string       // hosts that webhooks, slash commands and link previews may reach despite private addresses
+	BlockedNetworks      []netip.Prefix // more networks those URLs may not reach, for sites that use public ranges internally
+	LinkPreviews         bool           // off by default; an air-gapped install must not call out
 	MaxUploadBytes       int64
 }
 type OIDC struct {
@@ -150,6 +155,7 @@ func Load() (*Config, error) {
 		PodName: get("POD_NAME", host), TrustedProxies: getList("MUSTER_TRUSTED_PROXIES", ""),
 		DrainTimeout: getDur("MUSTER_DRAIN_TIMEOUT", 25*time.Second), LogLevel: get("MUSTER_LOG_LEVEL", "info"), Dev: getBool("MUSTER_DEV", false),
 		LocalLogin: getBool("MUSTER_LOCAL_LOGIN", false), SessionTTL: getDur("MUSTER_SESSION_TTL", 12*time.Hour), SessionIdle: getDur("MUSTER_SESSION_IDLE", 0),
+		TokenRequiresLogin: getDur("MUSTER_TOKEN_REQUIRES_LOGIN_WITHIN", 720*time.Hour), RequestsPerMinute: getInt("MUSTER_REQUESTS_PER_MINUTE", 3000),
 		OIDC: OIDC{Issuer: strings.TrimRight(get("MUSTER_OIDC_ISSUER", ""), "/"), ClientID: get("MUSTER_OIDC_CLIENT_ID", "muster"), ClientSecret: get("MUSTER_OIDC_CLIENT_SECRET", ""),
 			CAFile: get("MUSTER_OIDC_CA_FILE", ""), Name: get("MUSTER_OIDC_NAME", "Keycloak"), InternalURL: strings.TrimRight(get("MUSTER_OIDC_INTERNAL_URL", ""), "/"),
 			Scopes: getList("MUSTER_OIDC_SCOPES", "openid,profile,email"), UsernameClaim: get("MUSTER_OIDC_USERNAME_CLAIM", "preferred_username"),
@@ -175,6 +181,13 @@ func Load() (*Config, error) {
 	}
 	if c.DatabaseURL == "" {
 		errs = append(errs, "MUSTER_DATABASE_URL: required")
+	}
+	for _, s := range getList("MUSTER_BLOCKED_NETWORKS", "") {
+		p, err := netip.ParsePrefix(s)
+		if err != nil {
+			errs = append(errs, "MUSTER_BLOCKED_NETWORKS: want networks such as 11.0.0.0/8")
+		}
+		c.BlockedNetworks = append(c.BlockedNetworks, p)
 	}
 	k, err := base64.StdEncoding.DecodeString(get("MUSTER_ENCRYPTION_KEY", ""))
 	if err != nil || len(k) != 32 {

@@ -82,7 +82,7 @@ func oneChannel(ctx context.Context, app *core.App, u *core.User, id core.ID) (*
 		}
 		return nil, core.NotFound("That channel")
 	}
-	m := &myChannel{Channel: x.Channel, Role: "member", LastReadSeq: x.Channel.LastSeq, Notify: "default", CanManage: x.CanManage, MemberIDs: []core.ID{}}
+	m := &myChannel{Channel: x.Channel, LastReadSeq: x.Channel.LastSeq, Notify: "default", CanManage: x.CanManage, MemberIDs: []core.ID{}}
 	err = app.DB.QueryRow(ctx, `SELECT `+liveCallSQL+` FROM channels c WHERE c.id=$1`, id).Scan(&m.LiveCallID)
 	return m, err
 }

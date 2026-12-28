@@ -3,6 +3,7 @@ package files
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"image"
 	"image/color"
 	_ "image/gif" // decoder
@@ -17,8 +18,61 @@ const (
 	avatarPx  = 256
 )
 
-// decodeSlots bounds how many large pictures a pod holds decoded at once (up to 160 MB each).
-var decodeSlots = make(chan struct{}, 2)
+// maxDecode bounds the memory one picture may take while it is decoded, and decodeSlots makes them take turns, so that
+// a small file that unpacks to gigabytes cannot take the pod down.
+const maxDecode = 200 << 20
+
+var decodeSlots = make(chan struct{}, 1)
+
+// decodeCost estimates the bytes image.Decode allocates. Progressive JPEGs keep every coefficient as an int32.
+func decodeCost(r io.ReadSeeker, mime string) (int64, error) {
+	if _, err := r.Seek(0, io.SeekStart); err != nil {
+		return 0, err
+	}
+	cfg, _, err := image.DecodeConfig(r)
+	if err != nil {
+		return 0, err
+	}
+	per := int64(4)
+	switch cfg.ColorModel {
+	case color.RGBA64Model, color.NRGBA64Model:
+		per = 8
+	case color.GrayModel:
+		per = 1
+	}
+	if _, ok := cfg.ColorModel.(color.Palette); ok {
+		per = 1
+	}
+	if mime == "image/jpeg" && progressive(r) {
+		per += 12
+	}
+	return int64(cfg.Width) * int64(cfg.Height) * per, nil
+}
+
+// progressive finds the frame header of a JPEG. When there is none it answers true, the costlier case.
+func progressive(r io.ReadSeeker) bool {
+	at := int64(2)
+	for range 1000 {
+		var b [4]byte
+		if _, err := r.Seek(at, io.SeekStart); err != nil {
+			return true
+		}
+		if _, err := io.ReadFull(r, b[:]); err != nil || b[0] != 0xff {
+			return true
+		}
+		switch b[1] {
+		case 0xff: // fill byte
+			at++
+			continue
+		case 0xc0, 0xc1:
+			return false
+		case 0xc2:
+			return true
+		}
+		at += 2 + int64(binary.BigEndian.Uint16(b[2:]))
+	}
+	return true
+}
 
 // dimensions reads only the header of a picture. ok is false for types we cannot measure.
 func dimensions(r io.ReadSeeker, mime string) (w, h int, ok bool) {
@@ -106,6 +160,11 @@ func tiffOrientation(t []byte) int {
 func render(r io.ReadSeeker, mime string, edge int, square bool) ([]byte, string, error) {
 	decodeSlots <- struct{}{}
 	defer func() { <-decodeSlots }()
+	if n, err := decodeCost(r, mime); err != nil {
+		return nil, "", err
+	} else if n > maxDecode {
+		return nil, "", errors.New("the picture needs too much memory to decode")
+	}
 	turn := 1
 	if mime == "image/jpeg" {
 		turn = orientation(r)

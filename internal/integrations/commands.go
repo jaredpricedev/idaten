@@ -146,7 +146,7 @@ func (s *service) createCommand(c *core.Ctx) error {
 	if err != nil {
 		return err
 	}
-	s.app.Audit(c, "command.create", "command", in.ID.String(), map[string]any{"trigger": in.Trigger}, "")
+	s.app.Audit(c, "command.create", "command", in.ID.String(), map[string]any{"trigger": in.Trigger, "host": hostOf(in.URL)}, "")
 	return c.JSON(201, in)
 }
 
@@ -186,6 +186,9 @@ func (s *service) runCommand(c *core.Ctx) error {
 	}
 	if err := c.Bind(&in); err != nil {
 		return err
+	}
+	if len(in.Text) > 4*maxText {
+		return core.BadRequest("That command is too long.")
 	}
 	text, ok := strings.CutPrefix(strings.TrimSpace(in.Text), "/")
 	if !ok || text == "" {
@@ -342,11 +345,14 @@ func (s *service) cmdTopic(v *invocation) error {
 
 var nameRE = regexp.MustCompile(`@([a-z0-9][a-z0-9._-]{0,63})`)
 
-func (s *service) person(ctx context.Context, name string) (core.ID, error) {
+// person finds an account by name. A guest finds only people they share a channel with, and cannot tell the rest from
+// names that do not exist.
+func (s *service) person(ctx context.Context, by *core.User, name string) (core.ID, error) {
 	name = strings.ToLower(strings.TrimPrefix(name, "@"))
 	var id core.ID
-	err := s.app.DB.QueryRow(ctx, `SELECT id FROM users WHERE username=ANY($1) AND deactivated_at IS NULL ORDER BY length(username) DESC LIMIT 1`,
-		[]string{name, strings.TrimRight(name, ".,:;")}).Scan(&id)
+	err := s.app.DB.QueryRow(ctx, `SELECT id FROM users WHERE username=ANY($1) AND deactivated_at IS NULL
+		AND (NOT $2 OR EXISTS(SELECT 1 FROM channel_members a JOIN channel_members b ON b.channel_id=a.channel_id WHERE a.user_id=$3 AND b.user_id=users.id)) ORDER BY length(username) DESC LIMIT 1`,
+		[]string{name, strings.TrimRight(name, ".,:;")}, by.IsGuest, by.ID).Scan(&id)
 	if core.IsNoRows(err) {
 		return id, core.BadRequest("There is no one called @%s.", name)
 	}
@@ -358,9 +364,12 @@ func (s *service) cmdInvite(v *invocation) error {
 	if len(names) == 0 {
 		return core.BadRequest("Name who to add, for example /invite @sam.")
 	}
+	if len(names) > 50 {
+		return core.BadRequest("Add at most 50 people at once.")
+	}
 	var ids []core.ID
 	for _, n := range names {
-		id, err := s.person(v.c.Context(), n)
+		id, err := s.person(v.c.Context(), v.c.User, n)
 		if err != nil {
 			return err
 		}
@@ -482,7 +491,7 @@ func (s *service) cmdMsg(v *invocation) error {
 	if !strings.HasPrefix(name, "@") {
 		return core.BadRequest("Name who to message, for example /msg @sam are you free?")
 	}
-	id, err := s.person(v.c.Context(), name)
+	id, err := s.person(v.c.Context(), v.c.User, name)
 	if err != nil {
 		return err
 	}
@@ -507,7 +516,7 @@ func (s *service) cmdPage(v *invocation) error {
 	if !strings.HasPrefix(name, "@") {
 		return core.BadRequest("Name who to page, for example /page @sam the cluster is down.")
 	}
-	id, err := s.person(v.c.Context(), name)
+	id, err := s.person(v.c.Context(), v.c.User, name)
 	if err != nil {
 		return err
 	}

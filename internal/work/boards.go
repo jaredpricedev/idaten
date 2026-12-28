@@ -92,6 +92,8 @@ func (n *nullable) UnmarshalJSON(b []byte) error {
 
 func validDate(s string) bool { _, err := time.Parse(time.DateOnly, s); return err == nil }
 
+const maxBoardText = 10_000 // boards are listed whole, so their descriptions stay small
+
 type boards struct{ app *core.App }
 
 func registerBoards(app *core.App) {
@@ -221,7 +223,7 @@ func checkColumns(cols []boardColumn, kind string) ([]boardColumn, error) {
 		if k.Name == "" || len([]rune(k.Name)) > 50 || len(k.ID) > 64 || seen[k.ID] {
 			return nil, core.Invalid("columns", "Each column needs its own id and a name of 50 characters or fewer.")
 		}
-		if k.Limit < 0 || len(k.Statuses) > 30 {
+		if k.Limit < 0 || len(k.Statuses) > 30 || slices.ContainsFunc(k.Statuses, func(s string) bool { return len(s) > 200 }) {
 			return nil, core.Invalid("columns", "Check the limit and statuses of column "+k.Name+".")
 		}
 		if kind == "local" {
@@ -275,6 +277,9 @@ func (h *boards) create(c *core.Ctx) error {
 	}
 	if b.Name == "" || len([]rune(b.Name)) > 100 {
 		return core.Invalid("name", "Give the board a name of 100 characters or fewer.")
+	}
+	if len(b.Description) > maxBoardText {
+		return core.Invalid("description", "Keep the description under 10,000 characters.")
 	}
 	if b.Kind != "local" && b.Kind != "jira" {
 		return core.Invalid("kind", "A board is local or jira.")
@@ -361,6 +366,9 @@ func (h *boards) edit(c *core.Ctx) error {
 		}
 	}
 	if in.Description != nil {
+		if len(*in.Description) > maxBoardText {
+			return core.Invalid("description", "Keep the description under 10,000 characters.")
+		}
 		b.Description = *in.Description
 	}
 	if in.Columns != nil {

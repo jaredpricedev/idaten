@@ -120,6 +120,9 @@ func (s *service) provision(ctx context.Context, who *identity) (core.ID, error)
 				return err
 			}
 		}
+		if _, err := tx.Exec(ctx, `UPDATE users SET idp_checked_at=now() WHERE id=$1`, uid); err != nil {
+			return err
+		}
 		if attrsChanged && !created {
 			log = append(log, change{"user.attributes", map[string]any{"attributes": newAttrs}})
 		}
@@ -175,9 +178,14 @@ func (s *service) linkImported(ctx context.Context, tx *core.Tx, who *identity) 
 	if !who.emailVerified {
 		return false, nil
 	}
+	// A name counts only when it is the imported one exactly. cleanUsername would make "alice@other.example" match "alice".
+	name := cleanUsername(who.username)
+	if !strings.EqualFold(name, who.username) {
+		name = ""
+	}
 	tag, err := tx.Exec(ctx, `UPDATE users SET oidc_issuer=$1,oidc_subject=$2,auth_source='oidc',updated_at=now() WHERE id=(
 		SELECT id FROM users WHERE auth_source='import' AND oidc_subject IS NULL AND kind='person' AND (($3<>'' AND lower(email)=$3) OR username=$4)
-		ORDER BY (lower(email)=$3) DESC LIMIT 1 FOR UPDATE)`, who.issuer, who.subject, who.email, cleanUsername(who.username))
+		ORDER BY (lower(email)=$3) DESC LIMIT 1 FOR UPDATE)`, who.issuer, who.subject, who.email, name)
 	return err == nil && tag.RowsAffected() == 1, err
 }
 

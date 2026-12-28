@@ -3,7 +3,7 @@
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { api, Failure, setSignedOut } from '@/api/client'
-import type { CatchUp, Draft, Group, ID, Me, Message, MessagePage, MyChannel, Prefs, PublicSettings, SidebarSection, Team, ThreadSummary, User } from '@/api/types'
+import type { CatchUp, Channel, Draft, Group, ID, Me, Message, MessagePage, MyChannel, Prefs, PublicSettings, SidebarSection, Team, ThreadSummary, User } from '@/api/types'
 import { connect, disconnect, on, send } from './socket'
 
 export interface LocalMessage extends Message { pending?: boolean; failed?: string }
@@ -134,7 +134,9 @@ function place(m: LocalMessage) {
 }
 function drop(m: LocalMessage) { const f = (t?: Timeline) => t && { ...t, ids: t.ids.filter((i) => i !== m.id) }; set((s) => { const x: Partial<State> = {}; if (s.timelines[m.channelId]) x.timelines = { ...s.timelines, [m.channelId]: f(s.timelines[m.channelId])! }; if (m.rootId && s.threads[m.rootId]) x.threads = { ...s.threads, [m.rootId]: f(s.threads[m.rootId])! }; const { [m.id]: _, ...rest } = s.messages; return { ...x, messages: rest } }) }
 /** A real message replaces its local copy; safe to call twice (HTTP reply and socket event race). */
-function arrive(m: Message) { const mine = m.clientId && m.userId === get().me?.id ? get().messages[m.clientId] : undefined; if (mine) { drop(mine); outbox.delete(m.clientId!); if (m.burned) m = revealed(m, mine) } putMessages([revealed(m, get().messages[m.id])]); place(m) }
+function arrive(m: Message) { const mine = m.clientId && m.userId === get().me?.id ? get().messages[m.clientId] : undefined; if (mine) { drop(mine); outbox.delete(m.clientId!); if (m.burned) m = revealed(m, mine) } putMessages([revealed(m, get().messages[m.id])]); place(m)
+  if (m.rootId && m.userId === get().me?.id) set((s) => ({ threadInfo: patch(s.threadInfo, m.rootId!, { lastReadSeq: m.seq, ...(s.me!.prefs.threadFollowOnReply === false ? {} : { following: true }) }) }))
+}
 
 export const editMessage = async (id: ID, body: string) => putMessages([await api.patch<Message>('/messages/' + id, { body })])
 export const deleteMessage = (id: ID) => api.del('/messages/' + id)
@@ -210,7 +212,11 @@ on('thread.updated', (d) => { set((s) => ({ messages: patch(s.messages, d.rootId
 on('channel.read', (d) => set((s) => ({ channels: patch(s.channels, d.channelId, { lastReadSeq: d.seq, unread: d.unread, mentionCount: d.mentionCount }) })))
 on('mention', (d: { channelId: ID; messageId: ID; reason: string }) => { if (d.reason !== 'thread') set((s) => { const c = s.channels[d.channelId]; return s.viewing === d.channelId && !document.hidden ? {} : { channels: patch(s.channels, d.channelId, { mentionCount: (c?.mentionCount ?? 0) + 1 }) } }) })
 let cu = 0; on('catchup.changed', () => { clearTimeout(cu); cu = window.setTimeout(() => refreshCatchUp().catch(() => {}), 400) })
-for (const t of ['channel.created', 'channel.updated', 'channel.archived']) on(t, (d) => set((s) => ({ channels: patch(s.channels, d.channel.id, d.channel) })))
+for (const t of ['channel.created', 'channel.updated', 'channel.archived']) on(t, (d: { channel: Channel }) => {
+  const old = get().channels[d.channel.id]; if (!old) return; const archived = !!d.channel.archivedAt
+  set((s) => ({ channels: patch(s.channels, old.id, { ...d.channel, ...(archived ? { canPost: false } : {}) }) }))
+  if (archived !== !!old.archivedAt || d.channel.posting !== old.posting || d.channel.kind !== old.kind) fetchChannel(old.id).catch(() => {}) // what I may do there has changed
+})
 on('membership.changed', (d) => { if (d.channelId) { if (d.joined) fetchChannel(d.channelId).catch(() => {}); else forget(d.channelId) } else if (d.teamId) void load() })
 on('user.updated', (d: { user: User }) => { addUsers([d.user]); if (d.user.id === get().me?.id) set((s) => ({ me: { ...s.me!, ...d.user } })) })
 on('presence', (d) => set((s) => ({ users: patch(s.users, d.userId, { presence: d.presence }), me: s.me?.id === d.userId ? { ...s.me!, presence: d.presence } : s.me })))

@@ -7,6 +7,7 @@ import { channelTitle, emptyTimeline, fetchChannel, followThread, get, loadThrea
 import { Button, Empty, IconButton, Skeleton } from '@/ui'
 import { CannotPost, Composer, type ComposerHandle } from './Composer'
 import { DropZone } from './DropZone'
+import { Marking } from './Header'
 import { MessageHost } from './Host'
 import { MessageItem } from './Row'
 import { keyOf, useSlow } from './Timeline'
@@ -37,9 +38,10 @@ export function ThreadPanel({ rootId, focusId }: { rootId: ID; focusId?: ID }) {
   useEffect(() => { if (focusId && placed.current) { const f = row(focusId); if (f) { s.toRow(f, 0.3); f.dataset.lit = ''; setTimeout(() => delete f.dataset.lit, 2600) } } }, [focusId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const lastMine = () => { const m = [rootId, ...ids].map((i) => get().messages[i]).findLast((x) => x && canEdit(x)); if (m) { setEditing(m.id); requestAnimationFrame(() => { const el = row(m.id); if (el) s.toRow(el, 0.6) }) } }
-  const following = info?.following ?? false, title = channel ? channelTitle(channel) : '', slow = useSlow(!t.loaded || !root)
+  const settings = useStore((s) => s.settings), following = info?.following ?? false, title = channel ? channelTitle(channel) : '', slow = useSlow(!t.loaded || !root)
   const failed = error || (!t.loaded && t.error)
   return <div className="thread" ref={frame}>
+    {channel && <Marking value={channel.classification} settings={settings} />}
     <div className="view-head"><div className="grow"><h2>Thread</h2>{title && <div className="muted small truncate">{title}</div>}</div>
       <IconButton label={following ? 'Following. Select to stop.' : 'Follow this thread'} side="bottom" aria-pressed={following} disabled={!info} onClick={() => followThread(rootId, !following).catch(fail)}>{following ? <Bell size={18} /> : <BellOff size={18} />}</IconButton>
       <IconButton className="thread-wide" label={wide ? 'Back to the side' : 'Use the full width'} side="bottom" onClick={() => setWide(!wide)}>{wide ? <Minimize2 size={17} /> : <Maximize2 size={17} />}</IconButton>

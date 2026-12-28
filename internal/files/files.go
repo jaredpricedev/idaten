@@ -448,6 +448,10 @@ func (s *service) serve(c *core.Ctx, key, mimeType, name, etag, cache string) er
 	if mimeType == "text/plain" {
 		mimeType = "text/plain; charset=utf-8"
 	}
+	if mimeType == "application/pdf" { // the file viewer shows PDFs in a frame, on this site only; the sandbox stays
+		h.Set("X-Frame-Options", "SAMEORIGIN")
+		h.Set("Content-Security-Policy", "sandbox; default-src 'none'; frame-ancestors 'self'")
+	}
 	h.Set("Content-Type", mimeType)
 	h.Set("Content-Disposition", disp)
 	h.Set("Accept-Ranges", "bytes")

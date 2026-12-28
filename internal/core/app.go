@@ -33,12 +33,15 @@ type App struct {
 	Authenticate func(r *http.Request) (*User, *Session, error)
 	// OnSocket registers handlers for frames a browser sends over the socket. Set by ws.
 	OnSocket func(frame string, h SocketHandler)
+	// LiveCredentials returns which of these session and token ids still work. Set by auth; ws closes the sockets of the rest.
+	LiveCredentials func(ctx context.Context, sessions, tokens []ID) (map[ID]bool, error)
 	// ListenerReady reports whether this pod receives events. Set by ws; nil outside a server.
 	ListenerReady func() bool
 	Draining      atomic.Bool
 
 	settings settingsCache
 	jobs     []job
+	jobSlots chan struct{} // a job holds one connection and uses more, so only some may run at once
 	limits   limiter
 	xop      *http.CrossOriginProtection
 	aead     cipher.AEAD
@@ -46,7 +49,8 @@ type App struct {
 }
 
 func New(cfg *config.Config, pool *pgxpool.Pool, log *slog.Logger) (*App, error) {
-	a := &App{Cfg: cfg, DB: pool, Log: log, Mux: http.NewServeMux(), Metrics: newMetrics(), xop: http.NewCrossOriginProtection()}
+	a := &App{Cfg: cfg, DB: pool, Log: log, Mux: http.NewServeMux(), Metrics: newMetrics(), xop: http.NewCrossOriginProtection(),
+		jobSlots: make(chan struct{}, max(1, int(cfg.DBMaxConns)/2))}
 	if err := a.xop.AddTrustedOrigin(cfg.PublicURL.Scheme + "://" + cfg.PublicURL.Host); err != nil {
 		return nil, err
 	}
@@ -90,7 +94,10 @@ func (t *Tx) LockOrder(ctx context.Context) error {
 	if t.locked {
 		return nil
 	}
-	_, err := t.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, eventLock)
+	// Everyone who publishes waits for the holder, so the holder's transaction gets firm limits: it cannot sit behind a
+	// row lock, run a slow statement, or stay open when its pod is cut off.
+	_, err := t.Exec(ctx, `WITH w AS MATERIALIZED (SELECT set_config('lock_timeout','20s',true)), l AS MATERIALIZED (SELECT pg_advisory_xact_lock($1) FROM w)
+		SELECT set_config('lock_timeout','5s',true), set_config('statement_timeout','30s',true), set_config('idle_in_transaction_session_timeout','30s',true) FROM l`, eventLock)
 	t.locked = err == nil
 	return err
 }
@@ -168,6 +175,12 @@ func (a *App) runJob(ctx context.Context, j job) {
 			a.Log.Error("job panicked", "job", j.name, "panic", p)
 		}
 	}()
+	select {
+	case a.jobSlots <- struct{}{}:
+		defer func() { <-a.jobSlots }()
+	case <-ctx.Done():
+		return
+	}
 	// A row lock with SKIP LOCKED is the leader election: no lease to expire, and it survives a pooler.
 	if _, err := a.DB.Exec(ctx, `INSERT INTO job_state(name) VALUES($1) ON CONFLICT DO NOTHING`, j.name); err != nil {
 		return

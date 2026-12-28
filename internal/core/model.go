@@ -23,6 +23,7 @@ type User struct {
 	Attributes  map[string][]string `json:"-"`
 	Timezone    string              `json:"timezone"`
 	TermsID     ID                  `json:"-"`
+	TokenID     ID                  `json:"-"` // the access token this request came with; zero for a browser session
 }
 
 // Can reports whether the user holds a system permission. "*" grants all.
@@ -190,7 +191,7 @@ func (a *App) Audit(c *Ctx, action, targetType, targetID string, detail map[stri
 		a.Metrics.Inc("muster_audit_failures_total")
 	}
 	// Also to stdout, so Alloy or a log forwarder can ship it to a SIEM.
-	a.Log.Info("audit", "action", action, "actor", name, "target_type", targetType, "target_id", targetID, "outcome", outcome, "ip", ip)
+	a.Log.Info("audit", "action", action, "actor", name, "target_type", targetType, "target_id", targetID, "outcome", outcome, "ip", ip, "detail", detail)
 }
 
 func Truncate(s string, n int) string {

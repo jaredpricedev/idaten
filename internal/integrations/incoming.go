@@ -247,6 +247,7 @@ func (s *service) receive(c *core.Ctx) error {
 	if err != nil {
 		return core.BadRequest("%s", err.Error())
 	}
+	in.Text = clip(in.Text, 10*maxText) // ten messages from one request is plenty
 	channel, err := s.target(ctx, h, in.Channel)
 	if err != nil {
 		return err

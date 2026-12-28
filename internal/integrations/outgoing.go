@@ -204,7 +204,7 @@ func (s *service) createOutgoing(c *core.Ctx) error {
 		h.ID, h.TeamID, h.ChannelID, h.Name, h.TriggerWords, h.URL, s.app.Seal("outgoing_webhook.secret", h.Secret), h.CreatorID, h.Enabled); err != nil {
 		return err
 	}
-	s.app.Audit(c, "webhook.outgoing.create", "webhook", h.ID.String(), map[string]any{"name": h.Name, "channel": h.ChannelID}, "")
+	s.app.Audit(c, "webhook.outgoing.create", "webhook", h.ID.String(), map[string]any{"name": h.Name, "channel": h.ChannelID, "host": hostOf(h.URL)}, "")
 	return c.JSON(201, h)
 }
 
@@ -241,7 +241,7 @@ func (s *service) updateOutgoing(c *core.Ctx) error {
 	if _, err := s.app.DB.Exec(c.Context(), `UPDATE outgoing_webhooks SET channel_id=$2,name=$3,trigger_words=$4,url=$5,enabled=$6 WHERE id=$1`, h.ID, h.ChannelID, h.Name, h.TriggerWords, h.URL, h.Enabled); err != nil {
 		return err
 	}
-	s.app.Audit(c, "webhook.outgoing.update", "webhook", h.ID.String(), map[string]any{"name": h.Name, "channel": h.ChannelID, "enabled": h.Enabled}, "")
+	s.app.Audit(c, "webhook.outgoing.update", "webhook", h.ID.String(), map[string]any{"name": h.Name, "channel": h.ChannelID, "enabled": h.Enabled, "host": hostOf(h.URL)}, "")
 	return c.OK(h)
 }
 

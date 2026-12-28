@@ -86,16 +86,25 @@ func (s *service) retention(ctx context.Context) error {
 	}
 	if r.AuditDays != nil {
 		for time.Now().Before(stop) {
-			tag, err := s.app.DB.Exec(ctx, `DELETE FROM audit_log WHERE id IN (
-				SELECT a.id FROM audit_log a WHERE a.at<$1 AND NOT EXISTS(SELECT 1 FROM legal_holds h WHERE h.released_at IS NULL
-					AND a.actor_id=ANY(h.user_ids) AND (h.starts_at IS NULL OR a.at>=h.starts_at) AND (h.ends_at IS NULL OR a.at<=h.ends_at))
-				ORDER BY a.id LIMIT 5000)`, ago(*r.AuditDays))
+			var n int64
+			err := s.app.Tx(ctx, func(tx *core.Tx) error {
+				// A trigger refuses deletes from the audit log unless this transaction says it is the retention job.
+				if _, err := tx.Exec(ctx, `SELECT set_config('muster.audit_retention','on',true)`); err != nil {
+					return err
+				}
+				tag, err := tx.Exec(ctx, `DELETE FROM audit_log WHERE id IN (
+					SELECT a.id FROM audit_log a WHERE a.at<$1 AND NOT EXISTS(SELECT 1 FROM legal_holds h WHERE h.released_at IS NULL
+						AND a.actor_id=ANY(h.user_ids) AND (h.starts_at IS NULL OR a.at>=h.starts_at) AND (h.ends_at IS NULL OR a.at<=h.ends_at))
+					ORDER BY a.id LIMIT 5000)`, ago(*r.AuditDays))
+				n = tag.RowsAffected()
+				return err
+			})
 			if err != nil {
 				errs = append(errs, err)
 				break
 			}
-			total.audit += tag.RowsAffected()
-			if tag.RowsAffected() < 5000 {
+			total.audit += n
+			if n < 5000 {
 				break
 			}
 		}

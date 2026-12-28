@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -98,16 +99,36 @@ func (s *service) callOut(ctx context.Context, timeout time.Duration, target, se
 	req.Header.Set("User-Agent", "Muster")
 	req.Header.Set("X-Muster-Timestamp", ts)
 	req.Header.Set("X-Muster-Signature", signature(secret, ts, body))
-	res, err := s.app.SafeClient(timeout).Do(req)
+	cl := s.app.SafeClient(timeout)
+	defer cl.CloseIdleConnections()
+	res, err := cl.Do(req)
 	if err != nil {
-		if ue, ok := err.(*url.Error); ok { // drop the URL, which may carry a token
-			err = ue.Err
-		}
-		return 0, nil, err
+		return 0, nil, plainly(err)
 	}
 	defer res.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	return res.StatusCode, b, err
+}
+
+// plainly says why a call failed without the URL, which may carry a token, and without the addresses and name servers
+// in Go's own messages, which would let the caller map the network from here.
+func plainly(err error) error {
+	var dns *net.DNSError
+	var op *net.OpError
+	var ue *url.Error
+	switch {
+	case errors.Is(err, core.ErrInternalAddress):
+		return core.ErrInternalAddress
+	case errors.As(err, &dns):
+		return errors.New("the host name was not found")
+	case errors.As(err, &ue) && ue.Timeout():
+		return errors.New("no answer in time")
+	case errors.As(err, &op):
+		return errors.New("the connection failed")
+	case ue != nil:
+		return ue.Err
+	}
+	return err
 }
 
 func checkURL(raw string) (string, error) {
@@ -116,6 +137,15 @@ func checkURL(raw string) (string, error) {
 		return "", core.Invalid("url", "Enter a full http or https address.")
 	}
 	return u.String(), nil
+}
+
+// hostOf is the part of a target that is safe to audit; the rest of the address may carry a token.
+func hostOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return u.Host
 }
 
 // manages reports whether u may administer integrations of a team.

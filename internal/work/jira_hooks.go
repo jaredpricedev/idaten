@@ -372,17 +372,23 @@ func (s *jiraSvc) webhook(c *core.Ctx) error {
 	if s.c.base == "" || secret == "" {
 		return core.NotFound("That webhook")
 	}
+	given, want := sha256.Sum256([]byte(c.Query("secret"))), sha256.Sum256([]byte(secret))
+	refuse := func() error {
+		s.app.Log.Warn("jira webhook refused: wrong secret", "ip", c.IP())
+		return &core.Error{Status: 401, Code: "unauthenticated", Msg: "The webhook secret is wrong."}
+	}
+	if !hmac.Equal(given[:], want[:]) && c.R.Header.Get("X-Hub-Signature") == "" {
+		return refuse() // before reading megabytes from a stranger
+	}
 	body, err := io.ReadAll(http.MaxBytesReader(c.W, c.R.Body, 5<<20))
 	if err != nil {
 		return core.BadRequest("The webhook body is too large.")
 	}
-	given, want := sha256.Sum256([]byte(c.Query("secret"))), sha256.Sum256([]byte(secret))
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write(body)
 	sig, _ := hex.DecodeString(strings.TrimPrefix(c.R.Header.Get("X-Hub-Signature"), "sha256="))
 	if !hmac.Equal(given[:], want[:]) && !hmac.Equal(sig, mac.Sum(nil)) {
-		s.app.Log.Warn("jira webhook refused: wrong secret", "ip", c.IP())
-		return &core.Error{Status: 401, Code: "unauthenticated", Msg: "The webhook secret is wrong."}
+		return refuse()
 	}
 	var p struct {
 		Timestamp int64     `json:"timestamp"`

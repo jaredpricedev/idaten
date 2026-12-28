@@ -300,12 +300,19 @@ func (s *service) deleteToken(c *core.Ctx) error {
 	if err != nil {
 		return err
 	}
-	tag, err := s.app.DB.Exec(c.Context(), `DELETE FROM access_tokens WHERE id=$1 AND user_id=$2`, id, c.User.ID)
+	ctx := c.Context()
+	err = s.app.Tx(ctx, func(tx *core.Tx) error {
+		tag, err := tx.Exec(ctx, `DELETE FROM access_tokens WHERE id=$1 AND user_id=$2`, id, c.User.ID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return core.NotFound("That token")
+		}
+		return revoked(ctx, tx, c.User.ID, id) // closes sockets opened with it
+	})
 	if err != nil {
 		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return core.NotFound("That token")
 	}
 	s.app.Audit(c, "token.delete", "token", id.String(), nil, "success")
 	return c.NoContent()

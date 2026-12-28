@@ -144,7 +144,7 @@ function Forward({ onClose, id }: P & { id: ID }) {
 interface Revision { id: ID; body: string; action: 'edit' | 'delete'; actorId: ID | null; createdAt: string }
 function Revisions({ onClose, id }: P & { id: ID }) {
   const l = useLoad((s) => api.get<List<Revision>>(`/messages/${id}/revisions`, undefined, s), [id]); const now = useStore((s) => s.messages[id])
-  return <Dialog open onClose={onClose} title="Edit history" width={600}><Load from={l} lines={4}>{(d) => <div className="sh-revs">{now && !now.deletedAt && <article><h3>Now</h3><Suspense><Markdown text={now.body} /></Suspense></article>}{d.items.map((r) => <article key={r.id}><h3>{r.action === 'delete' ? 'Deleted' : 'Replaced'} {dayTime(r.createdAt)}</h3><Suspense><Markdown text={r.body} /></Suspense></article>)}{!d.items.length && <p className="muted">This message has not been edited.</p>}</div>}</Load></Dialog>
+  return <Dialog open onClose={onClose} title="Edit history" width={600}><Load from={l} lines={4}>{(d) => <div className="sh-revs">{now && !now.deletedAt && <article><h3>Now</h3><Suspense><Markdown text={now.body} /></Suspense></article>}{d.items.map((r) => <article key={r.id}><h3>{r.action === 'delete' ? 'Deleted' : 'Replaced'} {dayTime(r.createdAt).replace(/^(Today|Yesterday)/, (x) => x.toLowerCase())}</h3><Suspense><Markdown text={r.body} /></Suspense></article>)}{!d.items.length && <p className="muted">This message has not been edited.</p>}</div>}</Load></Dialog>
 }
 
 function Summary({ onClose, channelId, rootId }: P & { channelId?: ID; rootId?: ID }) {
