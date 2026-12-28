@@ -1,0 +1,123 @@
+# Muster API
+
+Base path `/api/v1`. JSON in and out, camelCase. Shapes are the TypeScript types in `web/src/api/types.ts`; that file is the contract.
+
+Auth is the `muster_session` cookie, or `Authorization: Bearer <token>` for personal and bot tokens. Errors are `{"error": ApiError}`. Lists return `{"items": [...], "nextCursor": ""}` unless a named type is given. `204` when there is nothing to return. Ids are UUIDv7.
+
+Times are RFC 3339 UTC. PATCH changes only the fields sent.
+
+## Session (auth)
+| | |
+|---|---|
+| `GET /public` | public → `PublicSettings` |
+| `GET /auth/oidc/start?to=/path` | public → 302 to Keycloak (PKCE S256, state, nonce) |
+| `GET /auth/oidc/callback` | public → sets cookie, 302 |
+| `POST /auth/oidc/backchannel-logout` | public, machine; Keycloak posts `logout_token` |
+| `POST /auth/local` `{username,password}` | public, rate limited, only if local login is on |
+| `POST /auth/logout` | → `{"redirect": url}` RP-initiated logout |
+| `GET /me` → `Me` · `PATCH /me` `{title,timezone,prefs}` (prefs merge; display name only when authSource is local) |
+| `PUT /me/status` `{manualStatus:''\|'away'\|'dnd'\|'offline', emoji, text, until}` |
+| `POST /me/avatar` multipart `file` · `POST /me/terms` `{id}` |
+| `GET /me/sessions` `{items:[{id,userAgent,ip,createdAt,lastSeenAt,current}]}` · `DELETE /me/sessions/{id}` |
+| `GET /me/tokens` · `POST /me/tokens` `{name,expiresAt}` → `AccessToken` with token · `DELETE /me/tokens/{id}` |
+
+## Teams, people, channels (chat)
+| | |
+|---|---|
+| `GET /bootstrap` | everything the app needs at start: `{me, teams, channels: MyChannel[], sections: {[teamId]: SidebarSection[]}, users: User[], drafts, groups, emoji:[{name,fileId}], eventId, threadUnread, catchUpCount}`. `users` = members of my DMs plus me. `eventId` is the socket resume point, read before the rest. |
+| `GET /teams` (mine + open ones) · `POST /teams` `{name,slug,description,open}` · `PATCH /teams/{id}` · `POST /teams/{id}/join` · `POST /teams/{id}/leave` |
+| `GET /teams/{id}/members?q&cursor` → items `{user,role}` · `POST /teams/{id}/members` `{userIds}` · `PATCH /teams/{id}/members/{userId}` `{role}` · `DELETE` |
+| `GET /teams/{id}/channels?q&archived&cursor` | public channels to browse; items `{channel, memberCount, joined}` |
+| `POST /teams/{id}/channels` `{name,kind,purpose,posting,memberIds,classification,accessPolicy}` → `MyChannel` |
+| `PUT /teams/{id}/sections` `{sections: SidebarSection[]}` | whole-list save, per user |
+| `POST /direct` `{userIds}` → `MyChannel` (dm for 1 other, group for 2–7) |
+| `GET /channels/{id}` → `MyChannel` · `PATCH /channels/{id}` `{name,purpose,header,posting,classification,accessPolicy,kind,retentionDays}` |
+| `POST /channels/{id}/join` · `/leave` · `/archive` · `/unarchive` |
+| `GET /channels/{id}/members?q&cursor` → `ChannelMember` · `POST` `{userIds}` · `PATCH /channels/{id}/members/{userId}` `{role}` · `DELETE` |
+| `PATCH /channels/{id}/me` `{notify,muted,hidden}` |
+| `POST /channels/{id}/read` `{seq}` | marks read up to seq (may move backwards: "mark unread from here"); clears mention rows at or below it |
+| `GET /channels/{id}/bookmarks` · `POST` · `PATCH /bookmarks/{id}` · `DELETE /bookmarks/{id}` |
+| `GET /channels/{id}/files?q&cursor` · `GET /channels/{id}/export?format=jsonl\|csv` (channel admin; audited) |
+| `GET /users?q&teamId&channelId&notInChannelId&limit` → items `User` (trigram search) · `GET /users/by-ids?ids=a,b` · `GET /users/{id}` |
+| `GET /groups?q` → `Group` · `GET /groups/{id}/members` |
+
+## Messages (chat)
+| | |
+|---|---|
+| `GET /channels/{id}/messages?before=<seq>&after=<seq>&around=<seq>&limit=50` → `MessagePage` | top level plus broadcast replies |
+| `POST /channels/{id}/messages` `{body,rootId,fileIds,priority,ackRequested,persistent,burnSeconds,clientId,broadcast,props}` → `Message` | idempotent on clientId: a retry returns the first message |
+| `GET /messages/{id}` · `PATCH /messages/{id}` `{body}` · `DELETE /messages/{id}` · `GET /messages/{id}/revisions` (author or channel admin) |
+| `GET /messages/{id}/thread?after=<seq>&limit` → `MessagePage & {thread: ThreadSummary}` |
+| `PUT\|DELETE /messages/{id}/reactions/{emoji}` · `PUT\|DELETE /messages/{id}/pin` · `POST /messages/{id}/ack` · `POST /messages/{id}/reveal` → `Message` with body |
+| `POST /messages/{id}/forward` `{channelId, comment}` · `PUT\|DELETE /messages/{id}/saved` `{remindAt}` |
+| `GET /channels/{id}/pins` → items `Message` · `GET /saved` → items `Saved` |
+| `GET /threads?filter=unread\|all&cursor` → items `ThreadSummary` · `PUT /messages/{id}/follow` `{following}` · `POST /messages/{id}/thread/read` `{seq}` |
+| `GET /catch-up` → `CatchUp` · `POST /catch-up/done` `{messageIds}` or `{all:true}` |
+| `PUT /drafts` `{channelId,rootId,body,props}` (empty body deletes; syncs to my other devices) |
+| `GET /scheduled` · `POST /scheduled` `{channelId,rootId,body,fileIds,priority,sendAt}` · `PATCH /scheduled/{id}` · `DELETE /scheduled/{id}` · `POST /scheduled/{id}/send` |
+| `GET /search?q&teamId&cursor` → `SearchResult` | operators: `from:user` `in:channel` `before:2026-01-31` `after:` `on:` `has:file\|link\|pin\|reaction` `is:thread\|saved\|unread` `"exact phrase"` `-word`; partial words match |
+
+## Files (files)
+| | |
+|---|---|
+| `POST /files?channelId=` multipart `file` → `FileInfo` (streams; sniffs type; thumbnails images) · `GET /files/{id}` (Range; attachment disposition except safe images, video, audio, PDF) · `GET /files/{id}/thumb` |
+| `GET /users/{id}/avatar?v=` · `GET /emoji` · `POST /emoji` multipart `name`,`file` · `GET /emoji/{name}` · `DELETE /emoji/{name}` |
+
+## Work (work)
+| | |
+|---|---|
+| `GET /jira/status` → `JiraStatus` · `PUT /jira/account` `{token}` (verified against Jira before saving) · `DELETE /jira/account` |
+| `GET /jira/issues?jql=&q=&limit` → items `JiraIssue` · `GET /jira/issues/{key}` → `JiraIssueDetail` · `GET /jira/cards?keys=A-1,B-2` → items `JiraIssue` (cache first; used by message cards) |
+| `POST /jira/issues` `{project,type,summary,description,fields,messageId,linkThread}` · `PATCH /jira/issues/{key}` `{summary,description,assignee,priority,labels,dueDate}` |
+| `POST /jira/issues/{key}/transition` `{id,fields,comment}` · `POST /jira/issues/{key}/comments` `{body}` · `POST /jira/issues/{key}/attach-thread` `{messageId}` (posts the thread as a comment) |
+| `GET /jira/projects` items `{key,name}` · `GET /jira/projects/{key}/types` items `{id,name,icon,fields:JiraField[]}` · `GET /jira/users?q&project` items `{username,displayName}` · `GET /jira/filters` items `{id,name,jql}` |
+| `GET /channels/{id}/jira/subscriptions` · `POST` · `DELETE /jira/subscriptions/{id}` · `POST /hooks/jira?secret=` (public, machine; root path, not under /api/v1) |
+| `GET /teams/{id}/boards` · `POST /teams/{id}/boards` · `GET /boards/{id}` → `{board,cards}` · `PATCH` · `DELETE` (archives) |
+| `POST /boards/{id}/cards` · `PATCH /cards/{id}` `{…,version}` (409 if stale) · `POST /cards/{id}/move` `{columnId,position}` (on a Jira board this runs the matching transition) · `DELETE /cards/{id}` |
+| `GET /teams/{id}/playbooks` · `POST` · `GET\|PUT\|DELETE /playbooks/{id}` · `POST /playbooks/{id}/runs` `{name,summary,ownerId}` → `RunDetail` |
+| `GET /teams/{id}/runs?status` · `GET /runs/{id}` · `PATCH /runs/{id}` `{name,summary,ownerId,severity,retrospective,updateEveryMinutes}` · `POST /runs/{id}/updates` `{text,nextInMinutes}` · `POST /runs/{id}/finish` · `/restore` |
+| `POST /runs/{id}/tasks` · `PATCH /run-tasks/{id}` `{title,description,assigneeId,dueAt,state,position,checklist}` · `DELETE /run-tasks/{id}` · `POST /channels/{id}/checklist` (a run without a playbook) · `POST /runs/{id}/timeline` `{messageId}` or `{text}` |
+
+## Collaborate (collab)
+| | |
+|---|---|
+| `GET /channels/{id}/pages` · `POST /channels/{id}/pages` `{title,parentId,template}` · `GET /pages/{id}` · `PATCH /pages/{id}` `{title,emoji,parentId,position}` · `DELETE /pages/{id}` |
+| `GET /pages/{id}/state` → `{updates: base64[], lastId}` Yjs updates · `POST /pages/{id}/updates` `{update: base64, text, title}` · `POST /pages/{id}/compact` `{state: base64, upTo}` · `GET /pages/{id}/versions` · `POST /pages/{id}/versions` · `GET /pages/{id}/versions/{vid}` → `{state,text}` |
+| `GET /channels/{id}/call` · `POST /channels/{id}/call` (start or join) → `CallJoin` · `POST /calls/{id}/leave` · `PATCH /calls/{id}/me` `{muted,sharing,handRaised}` |
+
+## Integrations (integrations, notify)
+| | |
+|---|---|
+| `POST /hooks/{id}` | root path; Mattermost/Slack-compatible payload (`text,channel,username,icon_url,attachments,props,priority`), JSON or form `payload=` |
+| `GET\|POST /teams/{id}/webhooks/incoming` · `PATCH\|DELETE /webhooks/incoming/{id}` · same for `/outgoing` · `POST /webhooks/outgoing/{id}/test` |
+| `GET /teams/{id}/commands` · `POST` · `DELETE /commands/{id}` · `POST /channels/{id}/commands` `{text,rootId}` → `{ephemeral?: string, message?: Message, open?: string}` |
+| `GET /bots` · `POST /bots` `{username,displayName}` · `PATCH /bots/{id}` · `POST /bots/{id}/tokens` · `DELETE /bots/{id}/tokens/{tid}` |
+| `POST /ai/summarize` `{channelId,sinceSeq}` or `{rootId}` → `{text, messageIds}` · `POST /ai/rewrite` `{text,instruction}` · `POST /ai/ask` `{question,channelId}` → `{text, sources: ID[]}` (only what the caller can read) |
+| `POST /push` `{endpoint,keys:{p256dh,auth}}` · `DELETE /push` `{endpoint}` · `POST /push/test` · `GET /notifications/log` items `{at,kind,messageId,outcome}` — tells a person why they were or were not notified |
+
+## Admin (admin) — permission in brackets
+| | |
+|---|---|
+| `GET /admin/overview` → `SystemOverview` [settings.read] · `GET\|PUT /admin/settings` → `AdminSettings` [settings.read / settings.manage] |
+| `GET /admin/users?q&filter=active\|deactivated\|guests\|admins&cursor` → items `AdminUser` [users.read] · `PATCH /admin/users/{id}` `{roles,isGuest,deactivated,attributes}` [users.manage; only system_admin may grant roles] · `POST /admin/users/{id}/sign-out` |
+| `GET\|POST /admin/roles`, `PUT\|DELETE /admin/roles/{name}` [roles.manage] · `GET /admin/permissions` items `{key,label}` |
+| `GET\|POST /admin/groups`, `PATCH\|DELETE /admin/groups/{id}`, `PUT /admin/groups/{id}/members` `{userIds}`, `GET\|POST /admin/groups/{id}/links`, `DELETE /admin/group-links/{id}` [groups.manage] |
+| `GET /admin/teams` `GET /admin/channels?q&cursor` [teams.manage] |
+| `GET /admin/audit?q&actor&action&outcome&from&to&cursor` → `AuditEntry` [audit.read] · `GET /admin/audit/export?format=csv\|jsonl` |
+| `GET\|POST /admin/legal-holds`, `POST /admin/legal-holds/{id}/release` · `GET\|POST /admin/exports`, `GET /admin/exports/{id}/download` · `GET /admin/review/channels/{id}/messages` (audited each time) · `POST /admin/spillage/{messageId}/remove` [compliance.manage] |
+| `GET\|POST /admin/terms` [settings.manage] · `GET /admin/retention/preview` → `{messages,files,held}` [compliance.manage] |
+
+## Socket
+`GET /api/v1/ws?since=<eventId>`. Frames are `{"id": 123, "t": "message.new", "d": {...}}`. Keep the highest `id`; reconnect with `since=` and missed events are replayed. First frame is `hello` `{lastId, resumed, connId, pod}`; when `resumed` is false, refetch `/bootstrap`. `refetch` means the same. `drain` `{delayMs}`: the server is restarting, reconnect after that delay (no user-visible warning needed).
+
+Client → server: `ping` · `active` `true|false` · `view` `{channelId}` · `typing` `{channelId, rootId}` · `call.signal` `{callId, to: connId, data}` · `call.alive` `{callId}` · `page.awareness` `{pageId, data: base64}`
+
+Durable events (type → data):
+`message.new` `{message, mentions: ID[], user: User}` · `message.updated` `{message}` · `message.deleted` `{id, channelId, rootId}` · `reaction.changed` `{messageId, channelId, reactions}` · `message.acked` `{messageId, channelId, acks}` · `thread.updated` `{rootId, channelId, replyCount, lastReplyAt, repliers}`
+`channel.created|updated|archived` `{channel: Channel}` · `channel.member_added|member_removed` `{channelId, userId}` · `membership.changed` `{channelId?, teamId?, joined}` (to me; refetch that channel or team) · `team.updated` `{team}` · `team.member_added|member_removed`
+To me only: `channel.read` `{channelId, seq, unread, mentionCount}` · `thread.read` `{rootId, seq}` · `mention` `{messageId, channelId, reason}` · `catchup.changed` `{}` · `draft.changed` `{draft}` · `sections.changed` `{teamId}` · `prefs.changed` `{prefs}` · `saved.changed` `{messageId, saved}` · `reminder` `{message, channel}` · `session.revoked` `{sessionId}`
+`user.updated` `{user}` · `settings.changed` `{key}` · `emoji.changed` `{}` · `bookmarks.changed` `{channelId}`
+`jira.updated` `{issue}` to channels linked to the issue · `board.changed` `{boardId}` · `card.changed` `{card}` / `card.deleted` `{id, boardId}` · `run.updated` `{run: Run}` · `run.task` `{runId, task}` 
+`page.changed` `{page}` · `page.deleted` `{id, channelId}` · `page.update` `{pageId, id, update: base64, connId}` · `call.updated` `{call}`
+
+Ephemeral (no id, not replayed): `typing` `{channelId, rootId, userId}` · `presence` `{userId, presence}` · `call.signal` `{callId, from: connId, fromUser, data}` · `page.awareness` `{pageId, connId, userId, data}` · `pong`
