@@ -459,3 +459,12 @@ func TestTeamAndChannelCreation(t *testing.T) {
 		}
 	}
 }
+
+func TestChannelMarkingStaysWithinTheSystem(t *testing.T) {
+	w := newWorld(t)
+	w.Exec(`INSERT INTO settings(key,value) VALUES('classification','{"enabled":true,"system":"cui","markings":[{"key":"unclassified"},{"key":"cui"},{"key":"secret"},{"key":"tlp-red"}]}') ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`)
+	w.App.DropSettings()
+	for key, want := range map[string]int{"unclassified": 201, "cui": 201, "tlp-red": 201, "secret": 422} {
+		w.Must(want, w.owner, "POST", "/teams/"+w.team.String()+"/channels", map[string]any{"name": "m " + key, "kind": "private", "classification": key}, nil)
+	}
+}

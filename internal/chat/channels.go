@@ -42,11 +42,13 @@ var markingRE = regexp.MustCompile(`^[A-Za-z0-9_./-]{0,64}$`)
 
 // checkMarking accepts a key from the classification setting, or any short key when no markings are saved.
 func checkMarking(ctx context.Context, app *core.App, key string) error {
-	var s struct {
+	s := struct {
+		Enabled  bool   `json:"enabled"`
+		System   string `json:"system"`
 		Markings []struct {
 			Key string `json:"key"`
 		} `json:"markings"`
-	}
+	}{System: "unclassified"}
 	if err := app.Setting(ctx, "classification", &s); err != nil {
 		return err
 	}
@@ -64,7 +66,18 @@ func checkMarking(ctx context.Context, app *core.App, key string) error {
 	if !ok {
 		return core.Invalid("classification", "Choose one of the configured markings.")
 	}
+	if s.Enabled && aboveSystem(key, s.System) {
+		return core.Invalid("classification", "This system is not marked for that level, so no channel on it can be. Choose a lower marking.")
+	}
 	return nil
+}
+
+// aboveSystem compares the built-in levels. CUI belongs on unclassified systems, so the check starts at CONFIDENTIAL.
+// Markings an organisation adds itself have no known level and are not compared.
+func aboveSystem(channel, system string) bool {
+	level := map[string]int{"unclassified": 1, "cui": 1, "confidential": 2, "secret": 3, "top-secret": 4, "top-secret-sci": 5}
+	c, s := level[channel], level[system]
+	return c > 0 && s > 0 && c > s
 }
 
 // slugify makes the address of a channel from its name. Names without Latin letters or digits get a random one.
