@@ -41,6 +41,7 @@ database:
   existingSecret: ""               # secret holding a connection URI
   uriKey: uri
   listenUriKey: ""                 # set when uriKey points at a transaction pooler: LISTEN needs a direct connection
+  migrationUriKey: ""              # optional key with a schema-owner URI, used only by the migration container
   maxConns: 20                     # per pod
 cnpg:                              # or create a CloudNativePG cluster with this release
   enabled: false
@@ -62,6 +63,10 @@ smtp: {host: "", port: 587, from: "", tls: starttls}
 ai: {baseUrl: "", model: ""}       # any OpenAI-compatible endpoint, such as vLLM in the cluster; empty = off
 push: {vapidPublicKey: "", subject: "", idOnly: true}
 calls: {enabled: true, stun: [], turn: [], turnDigest: sha1, maxParticipants: 8}
+sessionTTL: 12h
+sessionIdle: 0s                    # sign out after this long without activity; 0s = off
+tokenRequiresLoginWithin: 720h     # personal tokens stop when their owner has not signed in for this long
+blockedNetworks: []                # public ranges you use internally, which webhooks must not reach
 linkPreviews: false                # leave off where the server must not call out
 allowedInternalHosts: []           # hosts webhooks and slash commands may reach on private addresses
 trustedProxies: []                 # CIDRs whose X-Forwarded-For is believed, e.g. the pod CIDR of the gateway

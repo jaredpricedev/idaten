@@ -61,7 +61,7 @@ spec:
           args: [migrate]
           envFrom: [{configMapRef: {name: {{ $name }}}}]
           env:
-            {{- include "muster.env" . | nindent 12 }}
+            {{- include "muster.env" (merge (dict "migrating" true) .) | nindent 12 }}
             {{- include "muster.secretEnv" (dict "secret" .Values.secret.existingSecret "keys" $keys) | nindent 12 }}
           securityContext: &locked
             allowPrivilegeEscalation: false

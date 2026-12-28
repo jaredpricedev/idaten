@@ -47,5 +47,9 @@ data:
   MUSTER_CALLS_MAX_PARTICIPANTS: {{ .Values.calls.maxParticipants | quote }}
   MUSTER_LINK_PREVIEWS: {{ .Values.linkPreviews | quote }}
   MUSTER_ALLOWED_INTERNAL_HOSTS: {{ join "," .Values.allowedInternalHosts | quote }}
+  MUSTER_SESSION_TTL: {{ .Values.sessionTTL | quote }}
+  MUSTER_SESSION_IDLE: {{ .Values.sessionIdle | quote }}
+  MUSTER_TOKEN_REQUIRES_LOGIN_WITHIN: {{ .Values.tokenRequiresLoginWithin | quote }}
+  MUSTER_BLOCKED_NETWORKS: {{ join "," .Values.blockedNetworks | quote }}
   MUSTER_TRUSTED_PROXIES: {{ join "," .Values.trustedProxies | quote }}
   MUSTER_MAX_UPLOAD_MB: {{ .Values.maxUploadMB | quote }}

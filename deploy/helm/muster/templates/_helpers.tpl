@@ -27,7 +27,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- define "muster.env" -}}
 - {name: POD_NAME, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
 - {name: GOMEMLIMIT, value: {{ .Values.goMemLimit | quote }}}
-- {name: MUSTER_DATABASE_URL_FILE, value: /etc/muster/database/{{ .Values.database.uriKey }}}
+- {name: MUSTER_DATABASE_URL_FILE, value: /etc/muster/database/{{ if .migrating }}{{ .Values.database.migrationUriKey | default .Values.database.uriKey }}{{ else }}{{ .Values.database.uriKey }}{{ end }}}
 {{- with .Values.database.listenUriKey }}
 - {name: MUSTER_DATABASE_LISTEN_URL_FILE, value: /etc/muster/database/{{ . }}}
 {{- end }}

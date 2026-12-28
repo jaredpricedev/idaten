@@ -56,7 +56,7 @@ Deactivating an account ends its sessions, sockets and personal tokens, and swit
 
 ## Outbound requests
 
-Webhooks, slash commands and push go out through a client that checks the address at the moment it connects. Private, loopback, link-local and similar addresses are refused, in IPv4 and IPv6, after redirects and whatever DNS answered. Environment proxies are not used. Hosts in `MUSTER_ALLOWED_INTERNAL_HOSTS` skip the check, and **any team admin** can then call them and read the answer, so list as few as possible. By default anyone who is not a guest can create a team and so becomes an admin of it; set team creation to admins to narrow this.
+Webhooks, slash commands and push go out through a client that checks the address at the moment it connects. Private, loopback, link-local and similar addresses are refused, in IPv4 and IPv6, after redirects and whatever DNS answered. Environment proxies are not used. Hosts in `MUSTER_ALLOWED_INTERNAL_HOSTS` skip the check, and **any team admin** can then call them and read the answer, so list as few as possible. Only admins create teams by default. If you open team creation to members, whoever creates a team becomes its admin and gains this ability.
 
 Sites that use public ranges internally must list them in `MUSTER_BLOCKED_NETWORKS`; Muster cannot know them. A Kubernetes network policy is the second line of defence.
 
@@ -71,7 +71,7 @@ Message text and secrets are not written to the audit log or the server log.
 **Tampering.** The database refuses to change or truncate audit entries, and lets only the retention job delete them, never within the last 89 days. The server's own database role owns the table, so someone with that role could remove the guard or add false entries. Two measures close this:
 
 1. Ship standard output to your SIEM as it is written. This is the copy to rely on.
-2. Run `muster migrate` with an owner role, and give the server a role with only `SELECT, INSERT, DELETE` on `audit_log`.
+2. Run migrations with an owner role (`database.migrationUriKey` in the chart), and give the server a role with only `SELECT, INSERT, DELETE` on `audit_log`.
 
 If writing an audit entry fails, the action still completes. The failure is logged and counted in `muster_audit_failures_total`; alert on it.
 
@@ -90,9 +90,9 @@ If writing an audit entry fails, the action still completes. The failure is logg
 | `MUSTER_REQUESTS_PER_MINUTE` | `3000` | Per person and pod, over all routes. `0` turns it off. |
 | `MUSTER_PUSH_ID_ONLY` | `true` | Keeps names and text out of push messages and emails. |
 | `MUSTER_LINK_PREVIEWS`, `MUSTER_AI_BASE_URL` | off | AI sends message text to that service. Marked channels are excluded unless an admin allows them. |
-| Site settings: team and channel creation | members | Set to admins to control who can create webhooks and commands. |
+| Site settings: team creation, channel creation | admins, members | A team's creator can set up webhooks and commands for it. |
 
-With Helm, set variables that have no value of their own through `extraEnv`.
+The chart has a value for the common ones, including `tokenRequiresLoginWithin`, `sessionIdle` and `blockedNetworks`. Set the rest through `extraEnv`.
 
 ## Known limitations
 
