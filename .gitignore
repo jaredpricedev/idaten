@@ -1,5 +1,6 @@
 node_modules/
 web/dist/*
-!web/dist/index.html
+!web/dist/.gitkeep
 /bin/
+/muster
 *.log

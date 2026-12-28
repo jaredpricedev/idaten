@@ -1,0 +1,1 @@
+export const bytes = (n: number) => { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1000 && i < 4) { n /= 1000; i++ } return `${i && n < 10 ? n.toFixed(1) : Math.round(n)} ${u[i]}` }

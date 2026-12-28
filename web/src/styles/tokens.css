@@ -1,0 +1,37 @@
+/* One signal colour, one meaning: --flag marks what needs you, everywhere. Nothing else may use it. */
+:root {
+  --font: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, monospace;
+  --t-xs: 12px; --t-sm: 13px; --t-md: 15px; --t-lg: 18px; --t-xl: 23px; --t-2xl: 30px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
+  --r1: 4px; --r2: 7px; --r3: 12px;
+  --row: 32px; --msg-gap: 6px;
+  --ease: cubic-bezier(.2,.8,.2,1);
+
+  --ground: #e9eef1;        /* sidebar and app frame */
+  --surface: #ffffff;       /* reading surface */
+  --raised: #ffffff;        /* menus, dialogs */
+  --sunken: #f4f7f8;        /* inputs, code, quoted blocks */
+  --hover: #0b4a580f; --press: #0b4a581c; --selected: #d3e4e9;
+  --line: #d5dee2; --line-strong: #aebdc4;
+  --ink: #14242c; --ink-2: #475a64; --ink-3: #5f727c;
+  --accent: #0b5a6b; --accent-ink: #ffffff; --accent-soft: #dcecf0; --link: #0a5f86;
+  --flag: #ffc629; --flag-ink: #3a2a00; --flag-soft: #fff6d9;
+  --danger: #b3261e; --danger-soft: #fdeceb; --ok: #1f7a4d; --ok-soft: #e3f4ea; --warn: #8f5200; --warn-soft: #fdf0dc;
+  --todo: #5f727c; --doing: #1660a8; --done: #1f7a4d;
+  --shadow: 0 8px 28px #0b2b3626, 0 1px 3px #0b2b361f;
+  color-scheme: light;
+}
+[data-theme='dark'] {
+  --ground: #16262d; --surface: #1c2e36; --raised: #26394200; --raised: #263942; --sunken: #152329;
+  --hover: #ffffff0d; --press: #ffffff1a; --selected: #2c4a56;
+  --line: #31464f; --line-strong: #55707c;
+  --ink: #e8eff2; --ink-2: #b4c4cb; --ink-3: #93a7b0;
+  --accent: #6cc4d6; --accent-ink: #08262e; --accent-soft: #24454f; --link: #82cbe9;
+  --flag: #ffc629; --flag-ink: #3a2a00; --flag-soft: #40381f;
+  --danger: #ff9a92; --danger-soft: #47292a; --ok: #7fd6a5; --ok-soft: #1f4234; --warn: #f2bd72; --warn-soft: #44351f;
+  --todo: #93a7b0; --doing: #86bdf3; --done: #7fd6a5;
+  --shadow: 0 10px 32px #0008, 0 1px 3px #0006;
+  color-scheme: dark;
+}
+[data-density='compact'] { --row: 27px; --msg-gap: 2px; --t-md: 14px; }
