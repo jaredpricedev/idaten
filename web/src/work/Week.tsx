@@ -6,7 +6,7 @@ import { Link } from 'wouter'
 import type { Card, ID, JiraIssue, Board, Run, Team } from '@/api/types'
 import { openPanel } from '@/state/panel'
 import { displayName, need, useStore } from '@/state/store'
-import { Button, Input, Skeleton } from '@/ui'
+import { Button, Input, Skeleton, toast } from '@/ui'
 import { ErrorBox, copy, isoDay, shortDay, useLoad, useReloadOn, type Loaded } from './common'
 import { localCards, teamBoards, teamRuns } from './data'
 import { LinkJira } from './JiraControls'
@@ -19,6 +19,8 @@ const TITLES: Record<Section, string> = { working: 'Working on', completed: 'Com
 /** Monday 00:00 of the week `back` weeks ago. */
 export function weekStart(back = 0) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - back * 7); return d }
 const unordered = (jql: string) => jql.replace(/\s+ORDER\s+BY\s+.*$/i, '').trim()
+/** Unbalanced brackets would let the scope escape its own group and change the meaning of the whole search. */
+const balanced = (q: string) => { let d = 0; for (const c of q.replace(/"[^"]*"/g, '')) { if (c === '(') d++; if (c === ')' && --d < 0) return false } return d === 0 }
 const scoped = (scope: string, rest: string) => (scope ? `(${scope}) AND ${rest}` : rest)
 
 /** Finished issues by resolution date; a server without that field (or a workflow that sets none) is asked by last update. */
@@ -48,7 +50,9 @@ export function Week({ team }: { team: Team }) {
       done(scope, isoDay(start), back ? isoDay(end) : ''),
       searchIssues({ jql: scoped(scope, 'statusCategory = "To Do" ORDER BY priority DESC, duedate ASC'), limit: 25 }),
     ])
-    return { working, completed, planned }
+    // The columns go into a status report, so each issue is checked, not just trusted to the query.
+    const only = (l: JiraIssue[], c: JiraIssue['statusCategory']) => l.filter((i) => i.statusCategory === c)
+    return { working: only(working, 'in_progress'), completed: only(completed, 'done'), planned: only(planned, 'todo') }
   })
   useStore((s) => s.users)
   const name = (id: ID | null) => { if (!id) return ''; const u = useStore.getState().users[id]; if (!u) { need([id]); return '' } return displayName(u) }
@@ -79,7 +83,7 @@ export function Week({ team }: { team: Team }) {
       </span>
     </div>
     {st?.configured && !st.linked && <p className="wk-noprint">Jira issues are missing from this page. <LinkJira /></p>}
-    {st?.linked && <form className="wk-scope wk-noprint" onSubmit={(e) => { e.preventDefault(); const v = (new FormData(e.currentTarget).get('scope') as string).trim(); if (v === fromBoards) { localStorage.removeItem(storeKey); setOwn(null) } else { localStorage.setItem(storeKey, v); setOwn(v) } }}>
+    {st?.linked && <form className="wk-scope wk-noprint" onSubmit={(e) => { e.preventDefault(); const v = (new FormData(e.currentTarget).get('scope') as string).trim(); if (!balanced(v)) { toast('The search has an unmatched bracket. Fix it and apply again.', { error: true }); return } if (v === fromBoards) { localStorage.removeItem(storeKey); setOwn(null) } else { localStorage.setItem(storeKey, v); setOwn(v) } }}>
       <label htmlFor="wk-scope">Jira issues in</label><Input id="wk-scope" name="scope" key={scope} className="mono" defaultValue={scope} placeholder="Everything I can see. Narrow it with JQL, such as project = PLAT" /><Button type="submit" small>Apply</Button>
       {own !== null && fromBoards && <Button small kind="quiet" onClick={() => { localStorage.removeItem(storeKey); setOwn(null) }}>Use the boards' search</Button>}
     </form>}
