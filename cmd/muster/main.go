@@ -52,6 +52,7 @@ func main() {
 }
 
 func run(cmd string) error {
+	core.Version = version
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	switch cmd {
@@ -197,7 +198,10 @@ func serve(ctx context.Context, app *core.App, hub *ws.Hub) error {
 	app.Draining.Store(true)
 	sctx, cancel := context.WithTimeout(context.Background(), cfg.DrainTimeout)
 	defer cancel()
+	// Keep serving while load balancers notice the pod is going; closing the listener sooner would show people errors.
+	settle := time.After(min(6*time.Second, cfg.DrainTimeout/3))
 	hub.Drain(sctx)
+	<-settle
 	if err := main.Shutdown(sctx); err != nil && !errors.Is(err, context.DeadlineExceeded) {
 		log.Warn("shutdown", "err", err)
 	}

@@ -1,0 +1,80 @@
+{{- $name := include "muster.name" . -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "muster.labels" . | nindent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  selector: {{- include "muster.selector" . | nindent 4 }}
+  ports:
+    - {name: http, port: {{ .Values.service.port }}, targetPort: http, appProtocol: http}
+---
+# Metrics have their own service, so no route can expose them by accident.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-ops
+  labels: {{- include "muster.labels" . | nindent 4 }}
+    muster/ops: "true"
+spec:
+  clusterIP: None
+  selector: {{- include "muster.selector" . | nindent 4 }}
+  ports:
+    - {name: ops, port: 9090, targetPort: ops}
+{{- if .Values.serviceAccount.create }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "muster.sa" . }}
+  labels: {{- include "muster.labels" . | nindent 4 }}
+  {{- with .Values.serviceAccount.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+automountServiceAccountToken: false
+{{- end }}
+{{- if .Values.podDisruptionBudget.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels: {{- include "muster.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable }}
+  unhealthyPodEvictionPolicy: AlwaysAllow   # a broken pod must not block a node drain
+  selector: {matchLabels: {{ include "muster.selector" . | fromYaml | toJson }}}
+{{- end }}
+{{- if .Values.autoscaling.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $name }}
+  labels: {{- include "muster.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: {{ $name }}}
+  minReplicas: {{ .Values.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.autoscaling.maxReplicas }}
+  metrics: [{type: Resource, resource: {name: cpu, target: {type: Utilization, averageUtilization: {{ .Values.autoscaling.targetCPU }}}}}]
+  behavior: {scaleDown: {stabilizationWindowSeconds: 600, policies: [{type: Pods, value: 1, periodSeconds: 120}]}}   # each scale-down moves sockets
+{{- end }}
+{{- if and (eq .Values.storage.driver "disk") (not .Values.storage.disk.existingClaim) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "muster.pvc" . }}
+  labels: {{- include "muster.labels" . | nindent 4 }}
+  annotations: {helm.sh/resource-policy: keep}
+spec:
+  accessModes: {{- toYaml .Values.storage.disk.accessModes | nindent 4 }}
+  resources: {requests: {storage: {{ .Values.storage.disk.size }}}}
+  {{- with .Values.storage.disk.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+{{- end }}

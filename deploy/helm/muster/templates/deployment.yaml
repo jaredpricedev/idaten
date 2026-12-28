@@ -1,0 +1,105 @@
+{{- $name := include "muster.name" . -}}
+{{- $keys := dict "encryption-key" "MUSTER_ENCRYPTION_KEY" "oidc-client-secret" "MUSTER_OIDC_CLIENT_SECRET" "s3-access-key" "MUSTER_S3_ACCESS_KEY" "s3-secret-key" "MUSTER_S3_SECRET_KEY" "smtp-username" "MUSTER_SMTP_USERNAME" "smtp-password" "MUSTER_SMTP_PASSWORD" "jira-service-token" "MUSTER_JIRA_SERVICE_TOKEN" "jira-webhook-secret" "MUSTER_JIRA_WEBHOOK_SECRET" "ai-api-key" "MUSTER_AI_API_KEY" "vapid-private-key" "MUSTER_VAPID_PRIVATE_KEY" "turn-secret" "MUSTER_CALLS_TURN_SECRET" -}}
+{{- define "muster.secretEnv" -}}
+{{- $s := .secret -}}
+{{- range $k, $v := .keys }}
+- {name: {{ $v }}, valueFrom: {secretKeyRef: {name: {{ $s }}, key: {{ $k }}, optional: {{ ne $k "encryption-key" }}}}}
+{{- end }}
+{{- end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "muster.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {{- include "muster.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "muster.labels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/config.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}{{ toYaml . | nindent 8 }}{{ end }}
+    spec:
+      serviceAccountName: {{ include "muster.sa" . }}
+      automountServiceAccountToken: false   # the app never talks to the Kubernetes API
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 45
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      topologySpreadConstraints:
+        {{- range $k, $w := dict "topology.kubernetes.io/zone" .Values.topologySpread.zone "kubernetes.io/hostname" .Values.topologySpread.node }}
+        - maxSkew: 1
+          topologyKey: {{ $k }}
+          whenUnsatisfiable: {{ $w }}
+          matchLabelKeys: [pod-template-hash]
+          labelSelector: {matchLabels: {{ include "muster.selector" $ | fromYaml | toJson }}}
+        {{- end }}
+      initContainers:
+        # Migrations take a lock, run once, and are additive, so old and new pods can overlap during a rollout.
+        - name: migrate
+          image: {{ include "muster.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [migrate]
+          envFrom: [{configMapRef: {name: {{ $name }}}}]
+          env:
+            {{- include "muster.env" . | nindent 12 }}
+            {{- include "muster.secretEnv" (dict "secret" .Values.secret.existingSecret "keys" $keys) | nindent 12 }}
+          securityContext: &locked
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 256Mi}}
+          volumeMounts: {{- include "muster.mounts" . | nindent 12 }}
+      containers:
+        - name: muster
+          image: {{ include "muster.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [serve]
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: ops, containerPort: 9090}
+          envFrom: [{configMapRef: {name: {{ $name }}}}]
+          env:
+            {{- include "muster.env" . | nindent 12 }}
+            {{- include "muster.secretEnv" (dict "secret" .Values.secret.existingSecret "keys" $keys) | nindent 12 }}
+          startupProbe: {httpGet: {path: /healthz, port: ops}, periodSeconds: 2, failureThreshold: 30}
+          # Liveness ignores the database on purpose: restarting every pod does not fix a database outage.
+          livenessProbe: {httpGet: {path: /healthz, port: ops}, periodSeconds: 15, timeoutSeconds: 3, failureThreshold: 4}
+          readinessProbe: {httpGet: {path: /readyz, port: ops}, periodSeconds: 5, timeoutSeconds: 3, failureThreshold: 3}
+          securityContext: *locked
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts: {{- include "muster.mounts" . | nindent 12 }}
+      volumes:
+        - {name: tmp, emptyDir: {sizeLimit: 2Gi}}
+        - {name: database, secret: {secretName: {{ include "muster.dbSecret" . }}}}
+        {{- if eq .Values.storage.driver "disk" }}
+        - {name: files, persistentVolumeClaim: {claimName: {{ include "muster.pvc" . }}}}
+        {{- end }}
+        {{- if .Values.caBundle.configMap }}
+        - {name: ca, configMap: {name: {{ .Values.caBundle.configMap }}, items: [{key: {{ .Values.caBundle.key }}, path: private-ca.crt}]}}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}

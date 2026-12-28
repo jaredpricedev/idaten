@@ -1,0 +1,47 @@
+{{- $name := include "muster.name" . -}}
+{{- if .Values.vault.enabled }}
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultStaticSecret
+metadata:
+  name: {{ $name }}
+  labels: {{- include "muster.labels" . | nindent 4 }}
+spec:
+  {{- with .Values.vault.authRef }}
+  vaultAuthRef: {{ . }}
+  {{- end }}
+  type: kv-v2
+  mount: {{ .Values.vault.mount }}
+  path: {{ .Values.vault.path }}
+  refreshAfter: {{ .Values.vault.refreshAfter }}
+  hmacSecretData: true
+  destination: {name: {{ .Values.secret.existingSecret }}, create: true}
+  rolloutRestartTargets: [{kind: Deployment, name: {{ $name }}}]
+{{- end }}
+{{- if .Values.cnpg.enabled }}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ $name }}-db
+  labels: {{- include "muster.labels" . | nindent 4 }}
+  annotations: {helm.sh/resource-policy: keep}
+spec:
+  instances: {{ .Values.cnpg.instances }}
+  {{- with .Values.cnpg.imageName }}
+  imageName: {{ . }}
+  {{- end }}
+  primaryUpdateStrategy: unsupervised
+  bootstrap:
+    initdb:
+      database: muster
+      owner: muster
+      postInitApplicationSQL: ["CREATE EXTENSION IF NOT EXISTS pg_trgm"]
+  storage: {{- toYaml (omit .Values.cnpg.storage (ternary "" "storageClass" (ne .Values.cnpg.storage.storageClass ""))) | nindent 4 }}
+  walStorage: {{- toYaml (omit .Values.cnpg.walStorage (ternary "" "storageClass" (ne .Values.cnpg.walStorage.storageClass ""))) | nindent 4 }}
+  resources: {{- toYaml .Values.cnpg.resources | nindent 4 }}
+  postgresql: {parameters: {{ toJson .Values.cnpg.parameters }}}
+  affinity: {enablePodAntiAffinity: true, topologyKey: kubernetes.io/hostname}
+  {{- with .Values.cnpg.backup }}
+  backup: {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}

@@ -1,0 +1,191 @@
+package files
+
+import (
+	"bytes"
+	"encoding/binary"
+	"image"
+	"image/color"
+	_ "image/gif" // decoder
+	"image/jpeg"
+	"image/png"
+	"io"
+)
+
+const (
+	maxPixels = 40_000_000
+	thumbEdge = 480
+	avatarPx  = 256
+)
+
+// decodeSlots bounds how many large pictures a pod holds decoded at once (up to 160 MB each).
+var decodeSlots = make(chan struct{}, 2)
+
+// dimensions reads only the header of a picture. ok is false for types we cannot measure.
+func dimensions(r io.ReadSeeker, mime string) (w, h int, ok bool) {
+	if _, err := r.Seek(0, io.SeekStart); err != nil {
+		return 0, 0, false
+	}
+	switch mime {
+	case "image/jpeg", "image/png", "image/gif":
+		cfg, _, err := image.DecodeConfig(r)
+		if err != nil {
+			return 0, 0, false
+		}
+		w, h = cfg.Width, cfg.Height
+		if mime == "image/jpeg" && orientation(r) >= 5 { // rotated a quarter turn
+			w, h = h, w
+		}
+	case "image/webp":
+		var b [30]byte
+		if _, err := io.ReadFull(r, b[:]); err != nil {
+			return 0, 0, false
+		}
+		switch string(b[12:16]) {
+		case "VP8X":
+			w, h = 1+int(uint32(b[24])|uint32(b[25])<<8|uint32(b[26])<<16), 1+int(uint32(b[27])|uint32(b[28])<<8|uint32(b[29])<<16)
+		case "VP8 ":
+			w, h = int(binary.LittleEndian.Uint16(b[26:])&0x3fff), int(binary.LittleEndian.Uint16(b[28:])&0x3fff)
+		case "VP8L":
+			v := binary.LittleEndian.Uint32(b[21:])
+			w, h = 1+int(v&0x3fff), 1+int(v>>14&0x3fff)
+		}
+	}
+	return w, h, w > 0 && h > 0
+}
+
+// orientation returns the EXIF orientation of a JPEG, 1 when there is none.
+func orientation(r io.ReadSeeker) int {
+	if _, err := r.Seek(0, io.SeekStart); err != nil {
+		return 1
+	}
+	head := make([]byte, 128<<10)
+	n, _ := io.ReadFull(r, head)
+	b := head[:n]
+	if len(b) < 4 || b[0] != 0xff || b[1] != 0xd8 {
+		return 1
+	}
+	for i := 2; i+4 <= len(b) && b[i] == 0xff; {
+		marker, size := b[i+1], int(binary.BigEndian.Uint16(b[i+2:]))
+		if marker == 0xda || size < 2 || i+2+size > len(b) {
+			break
+		}
+		if seg := b[i+4 : i+2+size]; marker == 0xe1 && bytes.HasPrefix(seg, []byte("Exif\x00\x00")) {
+			return tiffOrientation(seg[6:])
+		}
+		i += 2 + size
+	}
+	return 1
+}
+
+func tiffOrientation(t []byte) int {
+	if len(t) < 8 {
+		return 1
+	}
+	var bo binary.ByteOrder = binary.BigEndian
+	if string(t[:2]) == "II" {
+		bo = binary.LittleEndian
+	}
+	off := int(bo.Uint32(t[4:]))
+	if off < 8 || off+2 > len(t) {
+		return 1
+	}
+	for i, e := 0, off+2; i < int(bo.Uint16(t[off:])) && e+12 <= len(t); i, e = i+1, e+12 {
+		if bo.Uint16(t[e:]) == 0x0112 {
+			if v := int(bo.Uint16(t[e+8:])); v >= 1 && v <= 8 {
+				return v
+			}
+			break
+		}
+	}
+	return 1
+}
+
+// render decodes a picture, turns it upright, scales it and encodes it afresh, which drops all metadata (including
+// EXIF location). With square it crops the centre to edge×edge; otherwise it fits within edge×edge without enlarging.
+// The caller has already checked the dimensions against maxPixels.
+func render(r io.ReadSeeker, mime string, edge int, square bool) ([]byte, string, error) {
+	decodeSlots <- struct{}{}
+	defer func() { <-decodeSlots }()
+	turn := 1
+	if mime == "image/jpeg" {
+		turn = orientation(r)
+	}
+	if _, err := r.Seek(0, io.SeekStart); err != nil {
+		return nil, "", err
+	}
+	src, _, err := image.Decode(r)
+	if err != nil {
+		return nil, "", err
+	}
+	b := src.Bounds()
+	sw, sh := b.Dx(), b.Dy()
+	x0, y0, cw, ch := b.Min.X, b.Min.Y, sw, sh
+	var dw, dh int
+	if square {
+		s := min(sw, sh)
+		x0, y0, cw, ch = x0+(sw-s)/2, y0+(sh-s)/2, s, s
+		dw, dh = edge, edge
+	} else {
+		dw, dh = sw, sh
+		if m := max(sw, sh); m > edge {
+			dw, dh = max(1, sw*edge/m), max(1, sh*edge/m)
+		}
+	}
+	// Scale in the stored orientation by averaging up to 4×4 samples per output pixel, then turn.
+	at := func(x, y int) color.RGBA64 {
+		r, g, b, a := src.At(x, y).RGBA()
+		return color.RGBA64{uint16(r), uint16(g), uint16(b), uint16(a)}
+	}
+	if fast, ok := src.(image.RGBA64Image); ok {
+		at = fast.RGBA64At
+	}
+	ow, oh := dw, dh
+	if turn >= 5 {
+		ow, oh = dh, dw
+	}
+	out := image.NewRGBA(image.Rect(0, 0, ow, oh))
+	opaque := true
+	for y := range dh {
+		top, bot := y0+y*ch/dh, y0+max((y+1)*ch/dh, y*ch/dh+1)
+		ny := min(4, bot-top)
+		for x := range dw {
+			left, right := x0+x*cw/dw, x0+max((x+1)*cw/dw, x*cw/dw+1)
+			nx := min(4, right-left)
+			var r, g, bl, a uint32
+			for j := range ny {
+				for i := range nx {
+					c := at(left+(2*i+1)*(right-left)/(2*nx), top+(2*j+1)*(bot-top)/(2*ny))
+					r, g, bl, a = r+uint32(c.R), g+uint32(c.G), bl+uint32(c.B), a+uint32(c.A)
+				}
+			}
+			n := uint32(nx*ny) << 8
+			c := color.RGBA{uint8(r / n), uint8(g / n), uint8(bl / n), uint8(a / n)}
+			opaque = opaque && c.A == 255
+			tx, ty := x, y
+			switch turn {
+			case 2:
+				tx = dw - 1 - x
+			case 3:
+				tx, ty = dw-1-x, dh-1-y
+			case 4:
+				ty = dh - 1 - y
+			case 5:
+				tx, ty = y, x
+			case 6:
+				tx, ty = dh-1-y, x
+			case 7:
+				tx, ty = dh-1-y, dw-1-x
+			case 8:
+				tx, ty = y, dw-1-x
+			}
+			out.SetRGBA(tx, ty, c)
+		}
+	}
+	var buf bytes.Buffer
+	if opaque {
+		err = jpeg.Encode(&buf, out, &jpeg.Options{Quality: 85})
+		return buf.Bytes(), "image/jpeg", err
+	}
+	err = png.Encode(&buf, out)
+	return buf.Bytes(), "image/png", err
+}

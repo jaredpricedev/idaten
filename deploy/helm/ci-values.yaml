@@ -1,0 +1,10 @@
+publicUrl: https://chat.example.mil
+oidc: {issuer: https://keycloak.example.mil/realms/platform}
+vault: {enabled: true}
+cnpg: {enabled: true}
+storage: {s3: {endpoint: https://s3.example.mil, bucket: muster}}
+httpRoute: {enabled: true, parentRefs: [{name: shared, namespace: gateway-system}]}
+ingress: {enabled: true, tlsSecret: chat-tls}
+networkPolicy: {flavor: cilium, egressFQDNs: [keycloak.example.mil], extraEgress: [{toEntities: [kube-apiserver]}]}
+autoscaling: {enabled: true}
+monitoring: {serviceMonitor: {enabled: true}, prometheusRule: {enabled: true}, dashboard: {enabled: true}}

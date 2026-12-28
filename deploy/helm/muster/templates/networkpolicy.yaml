@@ -1,0 +1,72 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := .Values.networkPolicy -}}
+{{- if eq $np.flavor "cilium" }}
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ include "muster.name" . }}
+  labels: {{- include "muster.labels" . | nindent 4 }}
+spec:
+  endpointSelector: {matchLabels: {{ include "muster.selector" . | fromYaml | toJson }}}
+  ingress:
+    - fromEntities: [ingress]          # Cilium's Gateway API and Ingress proxy
+      toPorts: [{ports: [{port: "8080", protocol: TCP}]}]
+    - fromEntities: [{{ if $np.metricsFrom }}host{{ else }}cluster{{ end }}]   # kubelet probes come from the host
+      toPorts: [{ports: [{port: "9090", protocol: TCP}]}]
+    {{- with $np.metricsFrom }}
+    - fromEndpoints: {{- toYaml . | nindent 8 }}
+      toPorts: [{ports: [{port: "9090", protocol: TCP}]}]
+    {{- end }}
+    {{- with $np.ingressFrom }}
+    - fromEndpoints: {{- toYaml . | nindent 8 }}
+      toPorts: [{ports: [{port: "8080", protocol: TCP}]}]
+    {{- end }}
+  egress:
+    - toEndpoints: [{matchLabels: {k8s:io.kubernetes.pod.namespace: kube-system, k8s-app: kube-dns}}]
+      toPorts: [{ports: [{port: "53", protocol: ANY}], rules: {dns: [{matchPattern: "*"}]}}]
+    - toEndpoints: [{matchLabels: {{ ternary (dict "cnpg.io/cluster" (printf "%s-db" (include "muster.name" .))) $np.databaseSelector .Values.cnpg.enabled | toJson }}}]
+      toPorts: [{ports: [{port: "5432", protocol: TCP}]}]
+    {{- with $np.egressFQDNs }}
+    - toFQDNs: {{- range . }}
+        - {matchName: {{ . | quote }}}
+        {{- end }}
+      toPorts: [{ports: [{port: "443", protocol: TCP}]}]
+    {{- end }}
+    {{- with $np.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- else }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "muster.name" . }}
+  labels: {{- include "muster.labels" . | nindent 4 }}
+spec:
+  podSelector: {matchLabels: {{ include "muster.selector" . | fromYaml | toJson }}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{port: 8080, protocol: TCP}]
+      {{- with $np.ingressFrom }}
+      from: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    - ports: [{port: 9090, protocol: TCP}]
+      {{- with $np.metricsFrom }}
+      from: {{- toYaml . | nindent 8 }}
+      {{- end }}
+  egress:
+    - ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    - ports: [{port: 5432, protocol: TCP}]
+      {{- with $np.databaseSelector }}
+      to: [{namespaceSelector: {}, podSelector: {matchLabels: {{ toJson . }}}}]
+      {{- end }}
+    - ports: [{port: 443, protocol: TCP}]   # Keycloak, S3, Jira
+    {{- with $np.egressCIDRs }}
+    - to: {{- range . }}
+        - ipBlock: {cidr: {{ . }}}
+        {{- end }}
+    {{- end }}
+    {{- with $np.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}
+{{- end }}

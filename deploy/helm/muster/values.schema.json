@@ -1,0 +1,77 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "type": "object",
+ "properties": {
+  "publicUrl": {
+   "type": "string",
+   "pattern": "^(https?://[^/]+(/.*)?)?$"
+  },
+  "replicas": {
+   "type": "integer",
+   "minimum": 1
+  },
+  "image": {
+   "type": "object",
+   "properties": {
+    "digest": {
+     "type": "string",
+     "pattern": "^(sha256:[a-f0-9]{64})?$"
+    }
+   }
+  },
+  "storage": {
+   "type": "object",
+   "properties": {
+    "driver": {
+     "enum": [
+      "s3",
+      "disk"
+     ]
+    }
+   }
+  },
+  "jira": {
+   "type": "object",
+   "properties": {
+    "flavor": {
+     "enum": [
+      "datacenter",
+      "cloud"
+     ]
+    }
+   }
+  },
+  "smtp": {
+   "type": "object",
+   "properties": {
+    "tls": {
+     "enum": [
+      "starttls",
+      "implicit",
+      "none"
+     ]
+    }
+   }
+  },
+  "networkPolicy": {
+   "type": "object",
+   "properties": {
+    "flavor": {
+     "enum": [
+      "kubernetes",
+      "cilium"
+     ]
+    }
+   }
+  },
+  "topologySpread": {
+   "type": "object",
+   "additionalProperties": {
+    "enum": [
+     "ScheduleAnyway",
+     "DoNotSchedule"
+    ]
+   }
+  }
+ }
+}

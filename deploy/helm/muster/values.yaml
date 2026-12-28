@@ -1,0 +1,102 @@
+# The only required values: publicUrl, secret.existingSecret (or vault), and a database.
+publicUrl: ""                      # https://chat.example.mil
+
+image:
+  repository: registry.example.mil/platform/muster
+  tag: ""                          # defaults to the chart's appVersion
+  digest: ""                       # sha256:…; wins over tag. Promote by digest.
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+replicas: 3                        # any pod can serve any client; there is no leader and no sticky session
+drainTimeout: 25s                  # clients move to other pods during this window on shutdown
+goMemLimit: 400MiB                 # keep near 80% of the memory limit
+resources:
+  requests: {cpu: 100m, memory: 192Mi}
+  limits: {memory: 512Mi}          # no CPU limit: throttling hurts delivery latency
+
+oidc:
+  issuer: ""                       # https://keycloak.example.mil/realms/platform
+  clientId: muster
+  internalUrl: ""                  # e.g. http://keycloak-service.keycloak.svc:8080/realms/platform
+  name: Keycloak
+  attributeClaims: []              # claims copied to user attributes for channel access rules, e.g. [clearance, program]
+  requiredGroups: []               # e.g. [/platform]; empty lets in everyone the realm lets in
+  autoRedirect: false
+  revalidateEvery: 5m
+localLogin: false                  # break-glass accounts; create one with: muster admin <username> <email>
+
+# Secret keys, each optional unless noted: encryption-key (required), oidc-client-secret, s3-access-key, s3-secret-key,
+# smtp-username, smtp-password, jira-service-token, jira-webhook-secret, ai-api-key, vapid-private-key, turn-secret
+secret:
+  existingSecret: muster
+vault:                             # or let the Vault Secrets Operator write that Secret
+  enabled: false
+  authRef: ""
+  mount: kv
+  path: muster
+  refreshAfter: 1m
+
+database:
+  existingSecret: ""               # secret holding a connection URI
+  uriKey: uri
+  listenUriKey: ""                 # set when uriKey points at a transaction pooler: LISTEN needs a direct connection
+  maxConns: 20                     # per pod
+cnpg:                              # or create a CloudNativePG cluster with this release
+  enabled: false
+  instances: 3
+  imageName: ""                    # your mirrored PostgreSQL 16+ image
+  storage: {size: 50Gi, storageClass: ""}
+  walStorage: {size: 10Gi, storageClass: ""}
+  resources: {requests: {cpu: 500m, memory: 1Gi}, limits: {memory: 2Gi}}
+  parameters: {shared_buffers: 512MB, max_connections: "200", random_page_cost: "1.1"}
+  backup: {}                       # CNPG backup stanza, passed through
+
+storage:
+  driver: s3                       # s3, or disk with a ReadWriteMany volume
+  s3: {endpoint: "", region: us-east-1, bucket: "", prefix: "", pathStyle: true}
+  disk: {existingClaim: "", size: 50Gi, storageClass: "", accessModes: [ReadWriteMany]}
+
+jira: {url: "", flavor: datacenter}
+smtp: {host: "", port: 587, from: "", tls: starttls}
+ai: {baseUrl: "", model: ""}       # any OpenAI-compatible endpoint, such as vLLM in the cluster; empty = off
+push: {vapidPublicKey: "", subject: "", idOnly: true}
+calls: {enabled: true, stun: [], turn: [], maxParticipants: 8}
+linkPreviews: false                # leave off where the server must not call out
+allowedInternalHosts: []           # hosts webhooks and slash commands may reach on private addresses
+trustedProxies: []                 # CIDRs whose X-Forwarded-For is believed, e.g. the pod CIDR of the gateway
+maxUploadMB: 100
+logLevel: info
+extraEnv: []
+caBundle: {configMap: "", key: ca-bundle.crt}   # your private CA; trust-manager works well here
+
+service: {type: ClusterIP, port: 80, annotations: {}}
+httpRoute:
+  enabled: false
+  parentRefs: []                   # - {name: shared-gateway, namespace: gateway-system, sectionName: https}
+  hostnames: []                    # defaults to the host in publicUrl
+ingress: {enabled: false, className: "", annotations: {}, tlsSecret: ""}
+
+networkPolicy:
+  enabled: true
+  flavor: kubernetes               # kubernetes or cilium
+  ingressFrom: []                  # kubernetes: extra peers allowed to reach :8080; empty allows the whole cluster
+  metricsFrom: []                  # peers allowed to reach :9090; empty allows the whole cluster
+  egressCIDRs: []                  # kubernetes: extra egress. Database, DNS and 443 are always allowed.
+  egressFQDNs: []                  # cilium: hosts on 443, e.g. [keycloak.example.mil, jira.example.mil, s3.example.mil]
+  extraEgress: []                  # raw rules in the chosen flavor, e.g. an in-cluster Keycloak on 8080 or MinIO on 9000
+  databaseSelector: {}             # pod labels of the database; empty allows 5432 anywhere
+
+podDisruptionBudget: {enabled: true, maxUnavailable: 1}
+autoscaling: {enabled: false, minReplicas: 3, maxReplicas: 8, targetCPU: 70}
+topologySpread: {zone: ScheduleAnyway, node: ScheduleAnyway}   # DoNotSchedule for a hard rule
+priorityClassName: ""
+nodeSelector: {}
+tolerations: []
+podAnnotations: {}
+serviceAccount: {create: true, name: "", annotations: {}}
+
+monitoring:
+  serviceMonitor: {enabled: false, interval: 30s, labels: {}}
+  prometheusRule: {enabled: false, labels: {}}
+  dashboard: {enabled: false, labels: {grafana_dashboard: "1"}, annotations: {}}
