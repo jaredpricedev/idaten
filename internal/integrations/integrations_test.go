@@ -121,7 +121,7 @@ func TestResolvedAlertUpdatesTheOriginal(t *testing.T) {
 	e.send(h, "application/json", fluxError)
 	e.send(h, "application/json", fluxError)
 	e.send(h, "application/json", strings.NewReplacer(`"error"`, `"info"`, "ArtifactFailed", "ReconciliationSucceeded").Replace(fluxError))
-	if e.count(q, e.open, "Recovered — Kustomization%") != 1 || e.count(q, e.open, "%") != 3 {
+	if e.count(q, e.open, "Recovered: Kustomization%") != 1 || e.count(q, e.open, "%") != 3 {
 		t.Fatal("flux recovery")
 	}
 }

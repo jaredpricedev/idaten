@@ -2,7 +2,7 @@
 import { create } from 'zustand'
 import { api, Failure } from '@/api/client'
 import type { Call, CallJoin, ID } from '@/api/types'
-import { channelTitle, get, need } from '@/state/store'
+import { channelTitle, get, need, useStore } from '@/state/store'
 import { on, send, useLink } from '@/state/socket'
 import { toast } from '@/ui'
 import { Peer, type Signal } from './peer'
@@ -30,6 +30,7 @@ const remember = (k: string, v: string) => { try { localStorage.setItem('muster.
 const idle = () => ({ phase: 'idle' as const, call: null, channelId: null, muted: false, talking: false, hand: false, camera: null, screen: null, micError: '', people: {}, speaking: {}, level: 0, expanded: false })
 export const useCall = create<CallState>(() => ({ ...idle(), max: 0, volume: {}, ringing: null, devices: { mics: [], cameras: [], speakers: [], mic: remembered('mic'), cam: remembered('cam'), speaker: remembered('speaker') } }))
 const st = useCall.getState, set = useCall.setState
+useCall.subscribe((s) => { const at = s.phase === 'in' ? s.channelId : null; if (get().myCall !== at) useStore.setState({ myCall: at }) }) // so the channel does not offer to join again
 
 let mic: MediaStreamTrack | null = null
 let micStream = new MediaStream()

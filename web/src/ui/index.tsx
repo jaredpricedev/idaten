@@ -9,6 +9,8 @@ import { create } from 'zustand'
 import type { Presence, User } from '@/api/types'
 import './ui.css'
 
+/** Room between a menu and the window's edge; the marking bars take some of it. */
+export const edge = () => (document.documentElement.hasAttribute('data-marked') ? 28 : 8)
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
 export { cx }
 
@@ -38,22 +40,31 @@ export function Tabs<K extends string>({ value, onChange, items, label }: { valu
   return <div className="tabs" role="tablist" aria-label={label}>{items.map((i) => <button key={i.id} type="button" role="tab" aria-selected={value === i.id} className="tab" onClick={() => onChange(i.id)}>{i.label}</button>)}</div>
 }
 
+// Most dialogs open from a menu, whose items are gone by the time the dialog closes. Remember the last real place of the focus.
+let lastFocus: HTMLElement | null = null
+if (typeof document !== 'undefined') document.addEventListener('focusin', (e) => { const t = e.target as HTMLElement; if (!t.closest?.('[role="menu"], [role="dialog"]')) lastFocus = t })
+const dialogOpen = () => !!document.querySelector('[role="dialog"]')
+/** For menus: a dialog that a menu item opened keeps the focus; without this it goes back to the menu's button. */
+export const keepDialogFocus = (e: Event) => { if (dialogOpen()) e.preventDefault() }
+/** After a dialog: back to where the person was, unless what they did has moved the focus on purpose. */
+export const focusBack = (e: Event) => { e.preventDefault(); setTimeout(() => { if (document.activeElement && document.activeElement !== document.body) return; const under = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1); (under ?? (lastFocus?.isConnected ? lastFocus : document.getElementById('main')))?.focus({ preventScroll: true }) }) }
+
 export function Dialog({ open, onClose, title, children, footer, width, onSubmit }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; width?: number; onSubmit?: () => void }) {
   const inner = <><div className="dialog-body scroll">{children}</div>{footer && <div className="dialog-foot">{footer}</div>}</>
-  return <D.Root open={open} onOpenChange={(o) => !o && onClose()}><D.Portal><D.Overlay className="overlay" /><D.Content className="dialog" aria-describedby={undefined} style={{ ['--w' as string]: width ? width + 'px' : undefined }}>
+  return <D.Root open={open} onOpenChange={(o) => !o && onClose()}><D.Portal><D.Overlay className="overlay" /><D.Content className="dialog" aria-describedby={undefined} onCloseAutoFocus={focusBack} style={{ ['--w' as string]: width ? width + 'px' : undefined }}>
     <div className="dialog-head"><D.Title asChild><h2>{title}</h2></D.Title><D.Close asChild><button className="icon-btn" aria-label="Close"><X size={18} /></button></D.Close></div>
     {onSubmit ? <form style={{ display: 'contents' }} onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); onSubmit() }}>{inner}</form> : inner}
   </D.Content></D.Portal></D.Root>
 }
 export interface MenuEntry { label: string; icon?: ReactNode; onSelect?: () => void; danger?: boolean; disabled?: boolean; shortcut?: string; checked?: boolean; hidden?: boolean }
 export function Menu({ trigger, items, align = 'start', side }: { trigger: ReactElement; items: (MenuEntry | 'sep' | { heading: string })[]; align?: 'start' | 'end'; side?: 'top' | 'bottom' | 'right' }) {
-  return <M.Root modal={false}><M.Trigger asChild>{trigger}</M.Trigger><M.Portal><M.Content className="menu" align={align} side={side} sideOffset={4} collisionPadding={8}>
+  return <M.Root modal={false}><M.Trigger asChild>{trigger}</M.Trigger><M.Portal><M.Content className="menu" align={align} side={side} sideOffset={4} collisionPadding={edge()} onCloseAutoFocus={keepDialogFocus}>
     {items.map((i, n) => i === 'sep' ? <M.Separator key={n} className="menu-sep" /> : 'heading' in i ? <M.Label key={n} className="menu-label">{i.heading}</M.Label> : i.hidden ? null :
       <M.Item key={n} className={cx('menu-item', i.danger && 'danger')} disabled={i.disabled} onSelect={i.onSelect}>{i.icon}<span className="grow">{i.label}</span>{i.checked && <span aria-label="selected">✓</span>}{i.shortcut && <kbd>{i.shortcut}</kbd>}</M.Item>)}
   </M.Content></M.Portal></M.Root>
 }
 export function Popover({ trigger, children, open, onOpenChange, align = 'start', side, className }: { trigger: ReactElement; children: ReactNode; open?: boolean; onOpenChange?: (o: boolean) => void; align?: 'start' | 'end' | 'center'; side?: 'top' | 'bottom' | 'left' | 'right'; className?: string }) {
-  return <P.Root open={open} onOpenChange={onOpenChange}><P.Trigger asChild>{trigger}</P.Trigger><P.Portal><P.Content className={cx('menu', className)} align={align} side={side} sideOffset={5} collisionPadding={8}>{children}</P.Content></P.Portal></P.Root>
+  return <P.Root open={open} onOpenChange={onOpenChange}><P.Trigger asChild>{trigger}</P.Trigger><P.Portal><P.Content className={cx('menu', className)} align={align} side={side} sideOffset={5} collisionPadding={edge()}>{children}</P.Content></P.Portal></P.Root>
 }
 
 const HUES = ['#0b6b7d', '#7a4fa3', '#a8483f', '#2f6db3', '#4d7a2c', '#a3591b', '#3d5a8a', '#96406f']

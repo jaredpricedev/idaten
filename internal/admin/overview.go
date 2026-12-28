@@ -147,7 +147,11 @@ func (s *service) health(ctx context.Context) []health {
 			if cfg.Jira.URL == "" {
 				return true, "Not configured"
 			}
-			return reach(ctx, cfg.Jira.CAFile, cfg.Jira.URL+"/status")
+			ok, detail := reach(ctx, cfg.Jira.CAFile, cfg.Jira.URL+"/status")
+			if !ok { // Jira Cloud and some proxies do not serve /status; the API itself always answers, if only to refuse
+				return reach(ctx, cfg.Jira.CAFile, cfg.Jira.URL+"/rest/api/2/myself")
+			}
+			return ok, detail
 		}},
 		{"Email", func(context.Context) (bool, string) {
 			if cfg.SMTP.Host == "" {

@@ -83,7 +83,7 @@ func (s *runs) remind(ctx context.Context) error {
 		s.post(ctx, bot, r.ChannelID, fmt.Sprintf("@%s a status update for **%s** is overdue.", r.Username, r.Title), map[string]any{"runId": r.RunID}, "")
 	}
 	for _, r := range tasks {
-		s.post(ctx, bot, r.ChannelID, fmt.Sprintf("@%s the task “%s” is due.", r.Username, r.Title), map[string]any{"runId": r.RunID}, "")
+		s.post(ctx, bot, r.ChannelID, fmt.Sprintf("@%s the task “%s” is due.", r.Username, r.Title), map[string]any{"runId": r.RunID, "taskId": r.TaskID}, "")
 	}
 	return nil
 }

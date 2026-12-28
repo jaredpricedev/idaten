@@ -80,18 +80,19 @@ export const searchPeople = async (q: string) => (await api.get<List<User>>('/us
 export const PeoplePicker = (p: { label: string; chosen: Pick[]; onChange: (l: Pick[]) => void; one?: boolean }) => <Picker {...p} search={searchPeople} placeholder="Search by name or username" />
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
+const allChannels = () => can('teams.manage') || can('compliance.manage')
 const mine = (c: MyChannel): Pick => ({ id: c.id, label: channelTitle(c) })
 export async function searchChannels(q: string): Promise<Pick[]> {
   const id = UUID.exec(q)?.[0]
   if (id) return [{ id, label: get().channels[id] ? mine(get().channels[id]).label : `Channel ${id}` }]
-  if (can('teams.manage')) {
+  if (allChannels()) {
     const r = await api.get<List<{ id: ID; name: string; teamId: ID }>>('/admin/channels', { q, limit: 8 })
     return r.items.map((c) => ({ id: c.id, label: get().teams[c.teamId] ? `${c.name} (${get().teams[c.teamId].name})` : c.name }))
   }
   return Object.values(get().channels).map(mine).filter((c) => c.label.toLowerCase().includes(q.toLowerCase())).slice(0, 8)
 }
 export const ChannelPicker = (p: { label: string; chosen: Pick[]; onChange: (l: Pick[]) => void; one?: boolean }) =>
-  <Picker {...p} search={searchChannels} placeholder={can('teams.manage') ? 'Search channels, or paste a channel link' : 'Your channels, or paste a channel link or ID'} />
+  <Picker {...p} search={searchChannels} placeholder={allChannels() ? 'Search channels, or paste a channel link' : 'Your channels, or paste a channel link or ID'} />
 
 export function More({ next, busy, onClick }: { next: string; busy: boolean; onClick: () => void }) {
   return next ? <div className="adm-more"><Button small busy={busy} onClick={onClick}>Load more</Button></div> : null

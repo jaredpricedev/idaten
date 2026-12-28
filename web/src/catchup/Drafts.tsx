@@ -15,7 +15,7 @@ import { strip } from './text'
 
 export function DraftsView() {
   const drafts = useStore((s) => s.drafts); const list = Object.values(drafts).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)); const box = useRef<HTMLDivElement>(null); useListKeys(box)
-  const l = useLoad((s) => api.get<List<Scheduled>>('/scheduled', undefined, s), []); const [tab, setTab] = useState<'drafts' | 'scheduled'>('drafts'); const [edit, setEdit] = useState<Scheduled | null>(null); const n = l.data?.items.length ?? 0
+  const l = useLoad((s) => api.get<List<Scheduled>>('/scheduled', undefined, s), []); const [picked, setTab] = useState<'drafts' | 'scheduled' | null>(null); const [edit, setEdit] = useState<Scheduled | null>(null); const n = l.data?.items.length ?? 0; const tab = picked ?? (!list.length && n ? 'scheduled' : 'drafts')
   const drop = (d: Draft) => { setDraft(d.channelId, d.rootId, ''); toast('Draft deleted.', { action: { label: 'Undo', run: () => setDraft(d.channelId, d.rootId, d.body) } }) }
   const without = (id: string) => l.setData((d) => d && { ...d, items: d.items.filter((x) => x.id !== id) })
   const cancel = async (x: Scheduled) => { without(x.id); try { await api.del('/scheduled/' + x.id); toast('Scheduled message deleted.', +new Date(x.sendAt) > Date.now() ? { action: { label: 'Undo', run: () => void api.post('/scheduled', { channelId: x.channelId, rootId: x.rootId, body: x.body, fileIds: x.fileIds, priority: x.priority, sendAt: x.sendAt }).then(l.reload).catch(fail) } } : {}) } catch (e) { l.reload(); fail(e) } }

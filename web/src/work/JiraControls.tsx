@@ -2,6 +2,7 @@
 import { ArrowDown, ArrowUp, Bug, CheckSquare, ChevronsDown, ChevronsUp, Equal, ExternalLink, Layers, Bookmark, CornerDownRight, CircleDot, Link2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { api } from '@/api/client'
+import { useStore } from '@/state/store'
 import type { JiraIssue, JiraIssueDetail } from '@/api/types'
 import { Button, Dialog, Field, Input, cx, toast } from '@/ui'
 import { ErrorBox, Picker, type Option } from './common'
@@ -64,7 +65,7 @@ export function LinkJira({ text = 'Link your Jira account' }: { text?: string })
   const url = useJira((s) => s.status?.url)
   const go = async () => {
     setBusy(true); setError(undefined)
-    try { await api.put('/jira/account', { token: token.trim() }); setToken(''); setOpen(false); await loadStatus(true); useJira.setState({ missing: {} }); requestCards(Object.keys(useJira.getState().issues), true); toast('Your Jira account is linked.') }
+    try { await api.put('/jira/account', { token: token.trim() }); setToken(''); setOpen(false); useStore.setState((s) => ({ me: { ...s.me!, jiraLinked: true } })); await loadStatus(true); useJira.setState({ missing: {} }); requestCards(Object.keys(useJira.getState().issues), true); toast('Your Jira account is linked.') }
     catch (e) { setError(e) } finally { setBusy(false) }
   }
   return <>

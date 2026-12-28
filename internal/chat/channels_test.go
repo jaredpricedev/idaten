@@ -359,6 +359,12 @@ func TestReadStateAndBootstrap(t *testing.T) {
 	if _, unread, mentions = get(w.mate); unread != 1 || mentions != 1 {
 		t.Errorf("mark unread: unread=%d mentions=%d", unread, mentions)
 	}
+	// Undoing a read moves the position back too, but leaves alone the mentions that were dealt with.
+	w.Must(204, w.mate, "POST", read, map[string]any{"seq": s4 + 1000}, nil)
+	w.Must(204, w.mate, "POST", read, map[string]any{"seq": s1, "keepCleared": true}, nil)
+	if _, unread, mentions = get(w.mate); unread != 1 || mentions != 0 {
+		t.Errorf("undo a read: unread=%d mentions=%d", unread, mentions)
+	}
 	for range 120 {
 		w.message(w.pub, w.owner, core.ID{}, "noise")
 	}

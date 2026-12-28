@@ -41,6 +41,10 @@ type adminChannel struct {
 func (a *adminChannel) dest() []any { return append(a.Dest(), &a.MemberCount) }
 
 func (s *service) listChannels(c *core.Ctx) error {
+	// A compliance officer places holds on, exports and reviews channels they are not in, so they must be able to find them.
+	if !c.User.Can("teams.manage") && !c.User.Can("compliance.manage") {
+		return core.Forbidden("Your account may not list all channels.")
+	}
 	limit := limitOf(c)
 	channels, err := collect(c.Context(), s.app.DB, (*adminChannel).dest, `SELECT `+core.ChannelCols+`,
 		(SELECT count(*) FROM channel_members m WHERE m.channel_id=c.id) FROM channels c

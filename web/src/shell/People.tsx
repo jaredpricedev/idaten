@@ -29,6 +29,6 @@ export function PeoplePicker({ value, onChange, label, query, max = 50, exclude 
     {hint && <div id={id + 'h'} className="hint">{hint}</div>}{err && <div className="error" role="alert">{err}</div>}
     {(open || autoFocus) && <div id={id + 'l'} role="listbox" aria-label="People" className="sh-people-list scroll">
       {list.map((u, i) => <div key={u.id} id={id + u.id} role="option" aria-selected={i === at} className={cx('sh-pick', i === at && 'on')} onMouseMove={() => i !== at && setAt(i)} onMouseDown={(e) => { e.preventDefault(); add(u) }}><Avatar user={u} size={26} presence={u.presence} /><span className="grow truncate">{displayName(u)} <span className="muted small">@{u.username}</span></span>{u.isGuest && <span className="small muted">Guest</span>}{u.kind === 'bot' && <span className="small muted">Bot</span>}</div>)}
-      {!list.length && !err && dq === done && <p className="side-none">{q ? `Nobody matches “${q}”.` : 'Everyone here is already included.'}</p>}
+      {!list.length && !err && dq === done && <p className="side-none">{q ? `Nobody matches “${q}”.` : 'Nobody else to add.'}</p>}
     </div>}</div>
 }

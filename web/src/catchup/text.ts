@@ -1,9 +1,12 @@
 import type { Message } from '@/api/types'
+import { displayName, get } from '@/state/store'
+/** People read by name in lists, as they do in the messages themselves. */
+export const named = (t: string) => (t.includes('@') ? t.replace(/(^|[^\w@./-])@([\w.-]*\w)/g, (all, before: string, name: string) => { const u = Object.values(get().users).find((x) => x.username === name.toLowerCase()); return u ? before + '@' + displayName(u) : all }) : t)
 /** One line of readable text from a message, for lists and notifications. Never rendered as HTML. */
 export function plain(m: Pick<Message, 'body' | 'props' | 'files'> & Partial<Pick<Message, 'burned' | 'deletedAt'>>): string {
   if (m.deletedAt) return 'This message was deleted.'
   if (m.burned) return 'A message that disappears after reading.'
-  const t = strip(m.body); if (t) return t
+  const t = strip(m.body); if (t) return named(t)
   const a = m.props?.attachments?.[0]; const s = a && strip([a.pretext, a.title, a.text].filter(Boolean).join(' ') || a.fallback || ''); if (s) return s
   return m.files?.length ? m.files.map((f) => f.name).join(', ') : ''
 }

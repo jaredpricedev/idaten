@@ -267,9 +267,9 @@ func parseAlerts(body []byte) *incoming {
 		if summary == "" {
 			summary = a.Labels["alertname"]
 		}
-		mark := "🔴"
-		if a.Status == "resolved" {
-			mark = "✅"
+		mark := "" // the title and colour give the state of the group; only a mixed group needs it on each alert
+		if a.Status == "resolved" && !resolved {
+			mark = "Resolved: "
 		}
 		var where []string
 		for _, k := range slices.Sorted(maps.Keys(a.Labels)) {
@@ -279,9 +279,9 @@ func parseAlerts(body []byte) *incoming {
 				}
 			}
 		}
-		line := mark + " **" + summary + "**"
+		line := mark + "**" + summary + "**"
 		if len(where) > 0 {
-			line += " — " + strings.Join(where, ", ")
+			line += " (" + strings.Join(where, ", ") + ")"
 		}
 		if d := a.Annotations["description"]; d != "" {
 			line += "\n" + clip(d, 500)
@@ -296,7 +296,7 @@ func parseAlerts(body []byte) *incoming {
 			}
 		}
 		if len(links) > 0 {
-			line += "\n" + strings.Join(links, " · ")
+			line += "\n" + strings.Join(links, ", ")
 		}
 		lines = append(lines, line)
 	}

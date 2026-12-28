@@ -18,7 +18,7 @@ export function Settings({ tab }: { tab: string }) {
   const at = tabs.some(([id]) => id === tab) ? tab : 'site'
   const q = useLoad(() => api.get<AdminSettings>('/admin/settings'), [])
   return <Section title="Settings">
-    <nav className="tabs adm-tabs" aria-label="Settings sections">{tabs.map(([id, label]) => <button key={id} type="button" className="tab" aria-current={at === id ? 'page' : undefined} aria-selected={at === id} onClick={() => go('/admin/settings/' + id)}>{label}</button>)}</nav>
+    <nav className="tabs adm-tabs" aria-label="Settings sections">{tabs.map(([id, label]) => <button key={id} type="button" className="tab" aria-current={at === id ? 'page' : undefined} onClick={() => go('/admin/settings/' + id)}>{label}</button>)}</nav>
     {!can('settings.manage') && <ReadOnly>You can read these settings but not change them.</ReadOnly>}
     {at === 'terms' ? <Terms /> : <Load from={q}>{(s) => {
       const p = { saved: s, onSaved: (n: AdminSettings) => q.setData(n) }

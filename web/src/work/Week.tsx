@@ -93,7 +93,7 @@ export function Week({ team }: { team: Team }) {
       {items[s].length ? <ul>{items[s].map((i) => <li key={i.id}>
         <div>{i.issue ? <button type="button" className="wk-textbtn" onClick={() => openPanel({ kind: 'jira', key: i.key! })}><span className="wk-key">{i.key}</span> {i.title}</button> : <Link href={i.href!}>{i.key && <span className="wk-key">{i.key} </span>}{i.title}</Link>}</div>
         <div className="muted small wk-weekmeta">{i.who && <span>{i.who}</span>}<span>{i.note}</span></div>
-      </li>)}</ul> : <p className="muted">{s === 'working' ? 'Nothing is in progress.' : s === 'completed' ? 'Nothing was finished in this week.' : 'Nothing is waiting to start.'}</p>}
+      </li>)}</ul> : <p className="muted">{s === 'working' ? 'Nothing is in progress.' : s === 'completed' ? (back ? 'Nothing was finished that week.' : 'Nothing is finished yet.') : 'Nothing is waiting to start.'}</p>}
     </section>)}</div>}
   </div>
 }

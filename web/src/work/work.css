@@ -259,3 +259,9 @@ a.wk-rowmain:hover { text-decoration: none; }
   .main { border: 0; overflow: visible; } .wk .view-body { overflow: visible; } .view-body.scroll { overflow: visible; }
   .wk-weekcols { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); }
 }
+
+.wk .empty h2 { padding: 0; border: 0; font-size: var(--t-lg); }
+.wk-boardbar .wk-back { align-self: center; }
+.wk-bcard > .icon-btn { position: absolute; top: 3px; right: 3px; } .wk-bcard-main { padding-right: 5px; } .wk-bcard-title { padding-right: 24px; }
+.wk-card-meta > span:not(.wk-chip) { padding-inline: 6px; }
+@media (hover: none) { .wk-keys kbd, .wk-foot-hint kbd { display: none; } .wk-keys { display: none; } .wk-foot-hint:has(kbd) { visibility: hidden; } }

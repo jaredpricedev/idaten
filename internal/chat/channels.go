@@ -566,7 +566,10 @@ func markRead(c *core.Ctx) error {
 	if err != nil {
 		return err
 	}
-	var in struct{ Seq *int64 }
+	var in struct {
+		Seq         *int64
+		KeepCleared bool // leave mentions already dealt with as they are; undoing a read uses this
+	}
 	if err := c.Bind(&in); err != nil {
 		return err
 	}
@@ -580,9 +583,16 @@ func markRead(c *core.Ctx) error {
 	err = lockedTx(ctx, app, func(tx *core.Tx) error {
 		var seq int64
 		var mentions, unread int
+		// Marking unread from an older message puts its mentions back, so the badge and the catch-up list agree.
+		if !in.KeepCleared {
+			if _, err := tx.Exec(ctx, `UPDATE mentions n SET done_at=NULL FROM messages g, channel_members m WHERE g.id=n.message_id AND n.user_id=$2 AND n.done_at IS NOT NULL
+				AND m.channel_id=$1 AND m.user_id=$2 AND n.seq>$3 AND n.seq<=m.last_read_seq AND g.channel_id=$1 AND g.deleted_at IS NULL AND (g.root_id IS NULL OR g.props ? 'broadcast')`, ch, u.ID, *in.Seq); err != nil {
+				return err
+			}
+		}
 		err := tx.QueryRow(ctx, `UPDATE channel_members m SET last_read_seq=LEAST($3, c.last_seq),
 			mention_count=(SELECT count(*) FROM mentions n JOIN messages g ON g.id=n.message_id
-			  WHERE n.user_id=$2 AND n.seq>LEAST($3, c.last_seq) AND g.channel_id=$1 AND g.deleted_at IS NULL AND (g.root_id IS NULL OR g.props ? 'broadcast')
+			  WHERE n.user_id=$2 AND n.done_at IS NULL AND n.seq>LEAST($3, c.last_seq) AND g.channel_id=$1 AND g.deleted_at IS NULL AND (g.root_id IS NULL OR g.props ? 'broadcast')
 			  AND n.reason<>'thread' AND NOT (m.muted AND n.reason IN ('channel','here')))
 			FROM channels c WHERE c.id=m.channel_id AND m.channel_id=$1 AND m.user_id=$2 RETURNING m.last_read_seq, m.mention_count`, ch, u.ID, *in.Seq).Scan(&seq, &mentions)
 		if core.IsNoRows(err) {

@@ -13,8 +13,8 @@
 .adm-intro { max-width: 70ch; }
 .adm-tabs { overflow-x: auto; flex: none; } .adm-tabs .tab { white-space: nowrap; }
 .adm-filters { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: flex-end; }
-.adm-filters > .input { width: auto; flex: 0 1 260px; }
-.adm-filter { display: grid; gap: 3px; font-size: var(--t-xs); font-weight: 600; flex: 0 1 150px; }
+.adm-filters > .input { width: auto; flex: 0 1 260px; } .adm-filter .input[type=date] { width: 132px; }
+.adm-filter { display: grid; gap: 3px; font-size: var(--t-xs); font-weight: 600; flex: 0 1 132px; }
 .adm-filters .input, .adm-check .input { min-height: 32px; padding-block: 3px; font-size: var(--t-sm); font-weight: 400; }
 .adm-table { overflow-x: auto; max-width: 100%; flex: none; }
 .adm-table .table th { white-space: nowrap; position: static; background: none; }
@@ -85,3 +85,4 @@
   .adm-nav { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--line); padding: var(--s2); overflow-x: auto; }
   .adm-section { padding: var(--s3) var(--s3) var(--s7); }
 }
+@media (max-width: 760px) { .adm-table .table td:first-child { min-width: 130px; } .adm-table .adm-audit td:first-child { min-width: 0; } }

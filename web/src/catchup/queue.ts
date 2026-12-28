@@ -25,7 +25,7 @@ const HOLD = 10000 // how long a cleared entry stays hidden while the server's l
 export function rowsOf(c: CatchUp | null, gone: Record<string, number>, channels: Record<ID, MyChannel>, now = Date.now()): Row[] {
   if (!c) return []; const hidden = (s: string) => s in gone && gone[s] > now - HOLD; const out: Row[] = []
   for (const item of c.items) { const sig = sigOf(item); if (!hidden(sig)) out.push({ kind: 'item', key: keyOf(item), sig, item }) }
-  for (const x of c.channels) { const sig = chSig(x), mine = channels[x.channelId]; if (!hidden(sig) && mine && (mine.unread > 0 || mine.lastReadSeq < (x.latest?.seq ?? 0))) out.push({ kind: 'channel', key: 'c' + x.channelId, sig, ...x }) }
+  for (const x of c.channels) { const sig = chSig(x), mine = channels[x.channelId]; if (!hidden(sig) && mine && !(x.latest?.kind === 'system' && !mine.unread) && (mine.unread > 0 || mine.lastReadSeq < (x.latest?.seq ?? 0))) out.push({ kind: 'channel', key: 'c' + x.channelId, sig, ...x }) }
   return out
 }
 export const currentRows = () => rowsOf(get().catchUp, useQueue.getState().gone, get().channels)
@@ -49,7 +49,7 @@ async function commit(rows: Row[], label: string, work: () => Promise<() => Prom
 }
 export async function undo(u?: Undo) { const l = useQueue.getState().undo; const x = u ?? l.at(-1); if (!x || !l.includes(x)) return void (u || toast('Nothing to undo.')); useQueue.setState({ undo: l.filter((y) => y !== x) }); try { await x.run() } catch (e) { fail(e) } }
 
-const readTo = (ch: ID, seq: number) => api.post(`/channels/${ch}/read`, { seq })
+const readTo = (ch: ID, seq: number) => api.post(`/channels/${ch}/read`, { seq, keepCleared: true })
 /** Clearing a direct message also reads it; so does clearing the only unread message of a channel. */
 function readsChannel(m: Message, k: string): number | null { const c = get().channels[m.channelId]; if (!c || m.rootId || c.lastReadSeq >= m.seq) return null; return direct(k) || (c.unread <= 1 && c.lastSeq === m.seq) ? c.lastReadSeq : null }
 

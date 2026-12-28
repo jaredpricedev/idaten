@@ -47,7 +47,7 @@ export function BoardForm({ teamId, board, onClose, onSaved }: { teamId: ID; boa
     try { const b = board ? await api.patch<Board>('/boards/' + board.id, body) : await api.post<Board>(`/teams/${teamId}/boards`, body); onSaved(b); onClose() }
     catch (e) { setError(e as Failure) } finally { setBusy(false) }
   }
-  return <Dialog open onClose={onClose} title={board ? 'Board settings' : 'New board'} width={640} onSubmit={submit}
+  return <Dialog open onClose={onClose} title={board ? 'Board settings' : 'New board'} width={760} onSubmit={submit}
     footer={<><Button onClick={onClose}>Cancel</Button><Button type="submit" kind="primary" busy={busy} disabled={!name.trim() || !columns.length}>{board ? 'Save' : 'Create board'}</Button></>}>
     {error && <ErrorBox error={error} />}
     <Field label="Name" error={error?.fields.name}>{(a) => <Input {...a} autoFocus required value={name} onChange={(e) => setName(e.target.value)} />}</Field>

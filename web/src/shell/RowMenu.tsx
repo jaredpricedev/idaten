@@ -1,3 +1,4 @@
+import { edge } from '@/ui'
 // One menu for every channel row, opened at the pointer or by the menu key, so 300 rows do not carry 300 menus.
 import * as M from '@radix-ui/react-dropdown-menu'
 import { ChevronRight } from 'lucide-react'
@@ -21,9 +22,9 @@ export function RowMenu() {
   const close = () => useRow.setState({ at: null }); const inSec = sections.find((x) => x.channelIds.includes(c.id)); const direct = isDirect(c)
   const move = (dir: -1 | 1) => { if (!team || !inSec) return; const vis = buildLayout(get(), team, useNav.getState()).find((x) => x.key === inSec.id)?.ids ?? []; void saveSections(team, nudge(sections, c.id, dir, vis)) }
   const item = (label: string, run: () => void, o: { danger?: boolean; checked?: boolean } = {}) => <M.Item className={'menu-item' + (o.danger ? ' danger' : '')} onSelect={run}><span className="grow">{label}</span>{o.checked && <span aria-label="selected">✓</span>}</M.Item>
-  const sub = (label: string, children: ReactNode) => <M.Sub><M.SubTrigger className="menu-item"><span className="grow">{label}</span><ChevronRight size={15} /></M.SubTrigger><M.Portal><M.SubContent className="menu" collisionPadding={8}>{children}</M.SubContent></M.Portal></M.Sub>
+  const sub = (label: string, children: ReactNode) => <M.Sub><M.SubTrigger className="menu-item"><span className="grow">{label}</span><ChevronRight size={15} /></M.SubTrigger><M.Portal><M.SubContent className="menu" collisionPadding={edge()}>{children}</M.SubContent></M.Portal></M.Sub>
   return <M.Root open modal={false} onOpenChange={(o) => !o && close()}><M.Trigger asChild><span key={at.id + at.x + at.y} className="menu-point" style={{ left: at.x, top: at.y }} aria-hidden /></M.Trigger><M.Portal>
-    <M.Content className="menu" align="start" sideOffset={2} collisionPadding={8} aria-label="Channel options" onCloseAutoFocus={(e) => { e.preventDefault(); setTimeout(() => { if (!document.querySelector('[role="dialog"]')) document.querySelector<HTMLElement>(`a[data-row="${at.id}"]`)?.focus({ preventScroll: true }) }) }}>
+    <M.Content className="menu" align="start" sideOffset={2} collisionPadding={edge()} aria-label="Channel options" onCloseAutoFocus={(e) => { e.preventDefault(); setTimeout(() => { if (!document.querySelector('[role="dialog"]')) document.querySelector<HTMLElement>(`a[data-row="${at.id}"]`)?.focus({ preventScroll: true }) }) }}>
       {(c.unread > 0 || c.mentionCount > 0) && item('Mark as read', () => void markChannelRead(c.id))}
       {item(c.muted ? 'Unmute' : 'Mute', () => void setMine(c.id, { muted: !c.muted }))}
       {sub('Notify me about', LEVELS.map((l) => <M.Item key={l.id} className="menu-item" onSelect={() => void setMine(c.id, { notify: l.id })}><span className="grow">{l.name}</span>{c.notify === l.id && <span aria-label="selected">✓</span>}</M.Item>))}

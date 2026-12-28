@@ -234,14 +234,14 @@ func (s *service) post(v *invocation, in core.PostInput) error {
 func (s *service) cmdHelp(v *invocation) error {
 	var b strings.Builder
 	for _, x := range builtins {
-		fmt.Fprintf(&b, "`/%s%s` — %s\n", x.trigger, pad(x.hint), x.description)
+		fmt.Fprintf(&b, "- `/%s%s` %s\n", x.trigger, pad(x.hint), x.description)
 	}
 	rows, err := s.app.DB.Query(v.c.Context(), `SELECT trigger,hint,description FROM slash_commands WHERE team_id=$1 ORDER BY trigger`, v.x.Channel.TeamID)
 	if err != nil {
 		return err
 	}
 	var t, h, d string
-	_, err = pgx.ForEachRow(rows, []any{&t, &h, &d}, func() error { fmt.Fprintf(&b, "`/%s%s` — %s\n", t, pad(h), d); return nil })
+	_, err = pgx.ForEachRow(rows, []any{&t, &h, &d}, func() error { fmt.Fprintf(&b, "- `/%s%s` %s\n", t, pad(h), d); return nil })
 	v.reply.Ephemeral = strings.TrimSpace(b.String())
 	return err
 }

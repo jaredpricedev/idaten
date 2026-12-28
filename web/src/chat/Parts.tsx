@@ -1,5 +1,5 @@
 // The pieces under a message's text.
-import { Check, Eye, Flame, Phone, SmilePlus, Workflow } from 'lucide-react'
+import { Check, Eye, Flame, Phone, SmilePlus, ListChecks } from 'lucide-react'
 import { Component, Suspense, lazy, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { api, Failure } from '@/api/client'
 import type { Attachment, ChannelMember, Message, MessageProps } from '@/api/types'
@@ -23,13 +23,13 @@ export function Cards({ m }: { m: Message }) {
   return <>
     {!!p.jiraKeys?.length && <Slot><JiraCards keys={p.jiraKeys} /></Slot>}
     {p.pageId && <Slot><PageCard pageId={p.pageId} /></Slot>}
-    {p.runId && <Button small onClick={() => openPanel({ kind: 'run', runId: p.runId! })}><Workflow size={15} aria-hidden />Open run</Button>}
-    {p.suggestPlaybookId && <Button small onClick={() => openDialog({ kind: 'run-start', playbookId: p.suggestPlaybookId, messageId: m.rootId ?? m.id })}><Workflow size={15} aria-hidden />Start this run</Button>}
+    {p.runId && <Button small onClick={() => openPanel({ kind: 'run', runId: p.runId! })}><ListChecks size={15} aria-hidden />Open run</Button>}
+    {p.suggestPlaybookId && <Button small onClick={() => openDialog({ kind: 'run-start', playbookId: p.suggestPlaybookId, messageId: m.rootId ?? m.id })}><ListChecks size={15} aria-hidden />Start this run</Button>}
   </>
 }
 export function CallNote({ m }: { m: Message }) {
-  const live = useStore((s) => !!m.props.callId && s.channels[m.channelId]?.liveCallId === m.props.callId); const { endedAt, durationSeconds: d } = m.props as { endedAt?: string; durationSeconds?: number }
-  return <div className="msg-call"><Phone size={18} aria-hidden /><div className="grow"><strong>{live ? 'Call in progress' : 'Call ended'}</strong>{endedAt && d !== undefined && <div className="muted small num">Lasted {d < 60 ? `${d} s` : d < 3600 ? `${Math.round(d / 60)} min` : `${Math.floor(d / 3600)} h ${Math.round((d % 3600) / 60)} min`}</div>}</div>{live && <Button small kind="primary" onClick={() => void startCall(m.channelId)}>Join</Button>}</div>
+  const mine = useStore((s) => s.myCall === m.channelId), live = useStore((s) => !!m.props.callId && s.channels[m.channelId]?.liveCallId === m.props.callId); const { endedAt, durationSeconds: d } = m.props as { endedAt?: string; durationSeconds?: number }
+  return <div className="msg-call"><Phone size={18} aria-hidden /><div className="grow"><strong>{live ? 'Call in progress' : 'Call ended'}</strong>{endedAt && d !== undefined && <div className="muted small num">Lasted {d < 60 ? `${d} s` : d < 3600 ? `${Math.round(d / 60)} min` : `${Math.floor(d / 3600)} h ${Math.round((d % 3600) / 60)} min`}</div>}</div>{live && (mine ? <span className="muted small">You are in it</span> : <Button small kind="primary" onClick={() => void startCall(m.channelId)}>Join</Button>)}</div>
 }
 
 const NAMED: Record<string, string> = { good: 'var(--ok)', warning: 'var(--warn)', danger: 'var(--danger)' }

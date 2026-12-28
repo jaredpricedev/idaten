@@ -15,7 +15,7 @@ export function Compliance({ tab, arg }: { tab: string; arg?: string }) {
   const [, go] = useLocation()
   const at = COMPLIANCE.some(([id]) => id === tab) ? tab : 'holds'
   return <Section title="Compliance">
-    <nav className="tabs adm-tabs" aria-label="Compliance sections">{COMPLIANCE.map(([id, label]) => <button key={id} type="button" className="tab" aria-current={at === id ? 'page' : undefined} aria-selected={at === id} onClick={() => go('/admin/compliance/' + id)}>{label}</button>)}</nav>
+    <nav className="tabs adm-tabs" aria-label="Compliance sections">{COMPLIANCE.map(([id, label]) => <button key={id} type="button" className="tab" aria-current={at === id ? 'page' : undefined} onClick={() => go('/admin/compliance/' + id)}>{label}</button>)}</nav>
     {at === 'holds' ? <Holds /> : at === 'exports' ? <Exports /> : at === 'review' ? <Review /> : <Spillage key={arg ?? ''} initial={arg ?? ''} />}
   </Section>
 }
@@ -66,7 +66,8 @@ function NewHold({ onClose, onDone }: { onClose: () => void; onDone: () => void 
 
 function Exports() {
   const q = useLoad(() => api.get<List<ComplianceExport>>('/admin/exports').then((r) => r.items), [])
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState(false); const pending = q.data?.some((e) => e.status === 'queued' || e.status === 'running')
+  useEffect(() => { if (!pending) return; const t = setTimeout(q.reload, 3000); return () => clearTimeout(t) }, [pending, q.data, q.reload]) // only while one is being made
   const status = { queued: 'Queued', running: 'Running', done: 'Ready', failed: 'Failed' }
   return <>
     <div className="adm-head sub"><p className="muted small">An export is a zip of messages with a manifest of checksums. Creating and downloading are audited.</p>

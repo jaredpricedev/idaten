@@ -5,8 +5,10 @@ import type { CatchUpItem, Channel, ID } from '@/api/types'
 import { Avatar, Button, cx, IconButton } from '@/ui'
 import { channelTitle, displayName, get, refreshCatchUp, useShared, useStore } from '@/state/store'
 import { ago, clock, dayName, daysAgo, full, stamp } from '@/lib/time'
+import { openDialog } from '@/state/panel'
 import { fail, Failed, typing, useLoad, useMedia, Wait } from '@/shell/hooks'
 import { go } from '@/shell/nav'
+import { FirstRun, useFirstRun } from '@/shell/FirstRun'
 import { Context, type Around } from './Context'
 import { acknowledge, clearFrom, currentRows, done, hasMessage, move, rowsOf, select, undo, useQueue, type Row } from './queue'
 import { plain } from './text'
@@ -19,7 +21,7 @@ export function CatchUpView() {
   const load = useLoad(() => refreshCatchUp(), []); const wide = useMedia(WIDE); const [open, setOpen] = useOpen(wide); void channels
   const rows = rowsOf(data, gone, get().channels); const items = rows.filter((r) => r.kind === 'item'), chans = rows.filter((r) => r.kind === 'channel'); const cur = rows.find((r) => r.key === at) ?? rows[0]
   useEffect(() => { if (cur && cur.key !== at) select(cur.key); if (!rows.length && open) setOpen(false) }, [cur?.key, at, rows.length]) // eslint-disable-line react-hooks/exhaustive-deps
-  const list = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null); const first = useFirstRun(), hasUndo = useQueueHasUndo()
   useEffect(() => { list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }) }, [cur?.key])
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
@@ -33,9 +35,10 @@ export function CatchUpView() {
   }, [wide, setOpen])
   const back = () => { (document.activeElement as HTMLElement | null)?.blur?.(); list.current?.focus({ preventScroll: true }) }
   const n = items.length
+  if (first && data && !n) return <><header className="view-head"><h1 className="grow">Get started</h1></header><FirstRun /></>
   return <div className="cu" data-open={(open && !wide) || undefined} data-clear={(!!data && !rows.length) || undefined}>
     <div className="cu-left">
-      <header className="view-head"><h1 className="grow">Catch up</h1>{useQueueHasUndo() && <Button small kind="quiet" onClick={() => void undo()}><Undo2 size={15} aria-hidden />Undo</Button>}{n > 1 && <Button small kind="quiet" title="Shift+E clears from the selected entry down" onClick={() => void clearFrom(rows[0].key)}>Clear all</Button>}</header>
+      <header className="view-head"><h1 className="grow">Catch up</h1>{hasUndo && <Button small kind="quiet" onClick={() => void undo()}><Undo2 size={15} aria-hidden />Undo</Button>}{n > 1 && <Button small kind="quiet" title="Shift+E clears from the selected entry down" onClick={() => void clearFrom(rows[0].key)}>Clear all</Button>}</header>
       <div ref={list} className="cu-list scroll" tabIndex={-1}>
         {!data ? load.error ? <Failed error={load.error} retry={load.reload} /> : <Wait lines={8} /> : <>
           {n > 0 ? <ul aria-label={`${n} waiting on you`}>{items.map((r) => <Entry key={r.key} r={r} on={cur?.key === r.key} pick={() => { select(r.key); if (!wide) setOpen(true) }} />)}</ul> : <Clear rest={chans.length} />}
@@ -68,12 +71,13 @@ const REASON: Record<string, string> = { direct: 'mentioned you', channel: 'told
 const due = (t: string | null, day = false) => { if (!t) return 'No due time'; const d = new Date(day ? t + 'T23:59:59' : t), n = daysAgo(d), late = +d < Date.now(); return day ? (late ? `Was due ${dayName(d)}` : n === 0 ? 'Due today' : `Due ${dayName(d).replace(/^T/, 't')}`) : late ? `Overdue by ${ago(d).replace(' ago', '')}` : `Due ${n === 0 ? 'at ' + clock(d) : stamp(d)}` }
 /** Who, what they want, where, and the words themselves. */
 function describe(r: Row): { who: string; does: string; where?: ReactNode; text: string; at: string; userId?: ID } {
-  if (r.kind === 'channel') { const c = get().channels[r.channelId], m = r.latest; return { who: c ? channelTitle(c) : 'Channel', does: '', text: m ? `${m.props?.overrideName || displayName(get().users[m.userId])}: ${plain(m)}` : '', at: m?.createdAt ?? '' } }
+  if (r.kind === 'channel') { const c = get().channels[r.channelId], m = r.latest; return { who: c ? channelTitle(c) : 'Channel', does: '', text: m ? m.kind === 'system' ? plain(m) : `${m.props?.overrideName || displayName(get().users[m.userId])}: ${plain(m)}` : '', at: m?.createdAt ?? '' } }
   const i: CatchUpItem = r.item
   if (i.type === 'task') return { who: i.title, does: '', where: i.runName, text: due(i.dueAt), at: '' }
   if (i.type === 'card') return { who: i.title, does: '', where: i.boardName, text: due(i.dueOn, true), at: '' }
   const m = i.message, who = m.props?.overrideName || displayName(get().users[m.userId])
-  return { who, does: i.type === 'ack' ? 'asks you to acknowledge' : i.type === 'reminder' ? 'wrote this, and you asked to be reminded' : i.count > 1 ? (i.reason === 'thread' ? `and others, ${i.count} new replies` : i.reason === 'dm' ? `wrote ${i.count} messages` : `mentioned you, ${i.count} messages`) : REASON[i.reason], where: i.channel.kind === 'dm' ? undefined : <><ChannelIcon kind={i.channel.kind} size={13} />{placeName(i.channel)}{m.rootId && ', in a thread'}</>, text: plain(m), at: i.at, userId: m.userId }
+  const mine = m.userId === get().me?.id
+  return { who: i.type === 'reminder' ? 'Your reminder' : who, does: i.type === 'ack' ? 'asks you to acknowledge' : i.type === 'reminder' ? (mine ? 'about your own message' : `about a message from ${who}`) : i.count > 1 ? (i.reason === 'thread' ? `and others, ${i.count} new replies` : i.reason === 'dm' ? `wrote ${i.count} messages` : `mentioned you, ${i.count} messages`) : REASON[i.reason], where: i.channel.kind === 'dm' ? undefined : <><ChannelIcon kind={i.channel.kind} size={13} />{placeName(i.channel)}{m.rootId && ', in a thread'}</>, text: plain(m), at: i.at, userId: m.userId }
 }
 
 function Entry({ r, on, pick }: { r: Row; on: boolean; pick: () => void }) {
@@ -92,7 +96,8 @@ function Entry({ r, on, pick }: { r: Row; on: boolean; pick: () => void }) {
 
 /** Zero. The mast stands, the flag is down. */
 function Clear({ rest }: { rest: number }) {
-  return <div className="cu-clear"><svg viewBox="0 0 64 96" width="56" height="84" aria-hidden><circle cx="16" cy="5" r="3" /><path d="M16 9v79M6 88h52" /><path className="cu-folded" d="M24 82V58l26 24z" /></svg><div><h2>Nothing is waiting on you</h2><p className="muted">{rest ? 'There is more to read below when you have time.' : 'You have read everything.'}</p></div></div>
+  const fresh = useStore((s) => !s.me?.isGuest && Object.values(s.channels).filter((c) => c.teamId).length < 2)
+  return <div className="cu-clear"><svg viewBox="0 0 64 96" width="56" height="84" aria-hidden><circle cx="16" cy="5" r="3" /><path d="M16 9v79M6 88h52" /><path className="cu-folded" d="M24 82V58l26 24z" /></svg><div><h2>Nothing is waiting on you</h2><p className="muted">{rest ? 'There is more to read below when you have time.' : 'You have read everything.'}</p>{fresh && <Button onClick={() => openDialog({ kind: 'channel-browse' })}>Browse channels</Button>}</div></div>
 }
 
 function Detail({ r, back, onEscape }: { r: Row; back?: () => void; onEscape: () => void }) {

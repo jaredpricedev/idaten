@@ -2,6 +2,7 @@
 import { useEffect } from 'react'
 import { Link, Redirect, Route, Switch, useLocation } from 'wouter'
 import { openDialog, type AppDialog } from '@/state/panel'
+import { useStore } from '@/state/store'
 import { Button, Empty, Select } from '@/ui'
 import { useTeam } from './common'
 import { Boards } from './Boards'
@@ -29,7 +30,7 @@ export function WorkDialogs({ dialog, onClose }: { dialog: AppDialog | null; onC
 const TABS = [['/work', 'My work'], ['/work/week', 'This week'], ['/work/jira', 'Jira'], ['/work/boards', 'Boards'], ['/work/playbooks', 'Playbooks'], ['/work/runs', 'Runs']] as const
 
 export function WorkRoutes() {
-  const [path] = useLocation()
+  const [path] = useLocation(); const guest = useStore((s) => !!s.me?.isGuest)
   const [team, setTeam, teams] = useTeam()
   const here = TABS.slice(1).find(([to]) => path === to || path.startsWith(to + '/'))?.[0] ?? '/work'
   const title = TABS.find(([to]) => to === here)![1]
@@ -38,7 +39,7 @@ export function WorkRoutes() {
   return <div className="wk">
     <header className="view-head wk-head">
       <h1>Work</h1>
-      <nav aria-label="Work">{TABS.map(([to, label]) => <Link key={to} href={to} aria-current={here === to ? 'page' : undefined}>{label}</Link>)}</nav>
+      <nav aria-label="Work">{TABS.filter(([to]) => !guest || to !== '/work/playbooks').map(([to, label]) => <Link key={to} href={to} aria-current={here === to ? 'page' : undefined}>{label}</Link>)}</nav>
       <span className="wk-headend">
         {needTeam && teams.length > 1 && <Select aria-label="Team" value={team?.id ?? ''} onChange={(e) => setTeam(e.target.value)}>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select>}
         <Button small onClick={() => openDialog({ kind: 'jira-create' })}>New issue</Button>

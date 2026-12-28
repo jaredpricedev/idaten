@@ -38,3 +38,17 @@ func TestCatchUpUndo(t *testing.T) {
 		t.Fatalf("badge after undo: %d", n)
 	}
 }
+
+// Clearing an older reply after answering must not make my own answer unread.
+func TestThreadReadNeverMovesBack(t *testing.T) {
+	w := newMsgWorld(t)
+	root := w.send(w.carol, w.town, "topic")
+	theirs := w.send(w.bob, w.town, "answer", m{"rootId": root.ID})
+	w.send(w.carol, w.town, "my answer", m{"rootId": root.ID})
+	w.Must(204, w.carol, "POST", "/messages/"+root.ID.String()+"/thread/read", m{"seq": theirs.Seq}, nil)
+	var unread struct{ Items []struct{ Root core.Message } }
+	w.Must(200, w.carol, "GET", "/threads?filter=unread", nil, &unread)
+	if len(unread.Items) != 0 {
+		t.Error("my own answer made the thread unread")
+	}
+}

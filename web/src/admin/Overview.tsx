@@ -18,7 +18,8 @@ export function Overview() {
       <ul className="adm-health">{[...o.health].sort((a, b) => Number(a.ok) - Number(b.ok)).map((h) => <li key={h.name} className={h.ok ? 'ok' : 'bad'}>
         {h.ok ? <CircleCheck size={16} aria-hidden /> : <CircleAlert size={16} aria-hidden />}<strong>{h.name}</strong><span className="sr">{h.ok ? 'healthy' : 'problem'}</span><span>{!h.ok && 'Problem: '}{h.detail}</span></li>)}</ul>
 
-      <h3>Pods</h3>
+      <h3>Pods in use</h3>
+      <p className="muted small">A pod is listed while people are connected to it.</p>
       <Table label="Pods" head={['Pod', 'People connected', 'Last report']} empty={!o.pods.length && 'No pod has reported yet.'}>
         {o.pods.map((p) => <tr key={p.name}><td className="mono">{p.name}</td><td className="num">{num(p.users)}</td><td title={full(p.updatedAt)}>{ago(p.updatedAt)}</td></tr>)}
       </Table>

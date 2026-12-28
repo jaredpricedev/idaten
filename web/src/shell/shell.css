@@ -100,3 +100,10 @@
   :root .toasts { bottom: calc(126px + var(--mark-h)); } .input, .sh-people-box input { font-size: 16px; } .sh-switcher { margin-top: 12px; max-height: calc(100dvh - 90px); } .gate { padding: 9vh 20px 40px; }
   .sh-rule { grid-template-columns: minmax(0, 1fr) 118px 32px; } .sh-rule > :nth-child(3) { grid-row: 2; grid-column: 1 / 3; } .set-row { flex-wrap: wrap; gap: 6px var(--s3); } .sh-list-tabs { padding-inline: var(--s4); } .sh-list-row { padding-inline: var(--s4) var(--s2); }
 }
+
+/* first run */
+.first { display: grid; gap: var(--s4); max-width: 640px; margin: 0; padding: var(--s6) var(--s6) var(--s7); } .first > h2 { font-size: var(--t-xl); } .first > * > p { max-width: 56ch; }
+.first-list { display: grid; } .first-list li { display: flex; align-items: center; gap: var(--s4); padding: 12px 0; border-top: 1px solid var(--line); } .first-list li:last-child { border-bottom: 1px solid var(--line); } .first-list b { font-weight: 620; }
+.first-steps { display: grid; } .first-steps > li { display: grid; gap: var(--s3); padding: var(--s4) 0 var(--s5); border-top: 1px solid var(--line); } .first-steps h3 { font-size: var(--t-md); } .first-steps form { display: grid; gap: var(--s3); }
+.first-done { display: flex; align-items: center; gap: var(--s2); font-size: var(--t-sm); color: var(--ok); } .first-in { display: flex; gap: var(--s2); } .first-in .btn { height: 36px; }
+@media (max-width: 760px) { .first { padding: var(--s5) var(--s4) var(--s6); } }

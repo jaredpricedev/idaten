@@ -106,10 +106,11 @@ func (s *messages) pendingItems(ctx context.Context, u *core.User, ids []core.ID
 		return nil, err
 	}
 
+	// A reminder about a run task names the task in props; the task is on the list itself, so the reminder is left out.
 	// Mentions, grouped by thread, or by conversation for direct messages. Rows come newest first.
 	rows, err = db.Query(ctx, `SELECT m.id,m.root_id,m.channel_id,n.reason,m.created_at,c.kind IN ('dm','group'),m.priority='urgent' FROM mentions n
 		JOIN messages m ON m.id=n.message_id JOIN channels c ON c.id=m.channel_id
-		WHERE n.user_id=$1 AND n.done_at IS NULL AND m.deleted_at IS NULL AND m.channel_id=ANY($2) ORDER BY n.seq DESC LIMIT 500`, u.ID, ids)
+		WHERE n.user_id=$1 AND n.done_at IS NULL AND m.deleted_at IS NULL AND m.channel_id=ANY($2) AND NOT m.props ? 'taskId' ORDER BY n.seq DESC LIMIT 500`, u.ID, ids)
 	if err != nil {
 		return nil, err
 	}

@@ -14,6 +14,7 @@ import { SignIn, Terms } from './SignIn'
 import { PHONE, useMedia, Wait } from './hooks'
 import { closeDrawer, go, openDrawer, step, switchTeam, useNav, visited } from './nav'
 import { startNotifications } from './notify'
+import { recover } from './recover'
 import './shell.css'
 
 const part = <T extends Record<string, unknown>>(f: () => Promise<T>, k: keyof T) => lazy(() => f().then((m) => ({ default: m[k] as ComponentType<any> })))
@@ -93,7 +94,7 @@ class Safe extends Component<{ children: ReactNode; quiet?: boolean }, { error: 
   componentWillUnmount() { removeEventListener('popstate', this.off); removeEventListener('pushState', this.off); removeEventListener('replaceState', this.off) }
   render() {
     const e = this.state.error; if (!e) return this.props.children; if (this.props.quiet) return null
-    const old = /dynamically imported|module script|Failed to fetch/i.test(e.message)
+    const old = /dynamically imported|module script|preload CSS|Failed to fetch/i.test(e.message); if (old && recover()) return <Wait />
     return <Empty title={old ? 'This part needs a reload' : 'This part stopped working'} action={<Button kind="primary" onClick={() => location.reload()}>Reload</Button>}>{old ? 'A newer version was installed, or the connection dropped while it was loading.' : 'Your messages are safe. Reload to continue. If it happens again, tell an administrator what you were doing.'}</Empty>
   }
 }
@@ -121,8 +122,8 @@ function usePhoneHistory(phone: boolean) {
     else if (!panel && had.current) { had.current = false; if (history.state?.panel) history.back() }
   }, [panel, phone])
   useEffect(() => { // leaving for another screen closes the panel that covers it
-    if (!phone) return; let at = location.pathname; const f = () => { if (location.pathname !== at) { at = location.pathname; if (had.current) { had.current = false; openPanel(null) } } }
-    addEventListener('pushState', f); return () => removeEventListener('pushState', f)
+    if (!phone) return; let at = location.pathname; const f = () => { if (location.pathname !== at) { at = location.pathname; if (had.current) { had.current = false; openPanel(null) } } }, see = () => { at = location.pathname } // the drawer replaces the address instead of adding one
+    addEventListener('pushState', f); addEventListener('replaceState', f); addEventListener('popstate', see); return () => { removeEventListener('pushState', f); removeEventListener('replaceState', f); removeEventListener('popstate', see) }
   }, [phone])
 }
 

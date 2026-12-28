@@ -35,7 +35,7 @@ Times are RFC 3339 UTC. PATCH changes only the fields sent.
 | `POST /channels/{id}/join` · `/leave` · `/archive` · `/unarchive` |
 | `GET /channels/{id}/members?q&cursor` → `ChannelMember` (the first page without `q` adds `total`) · `POST` `{userIds}` · `PATCH /channels/{id}/members/{userId}` `{role}` · `DELETE` |
 | `PATCH /channels/{id}/me` `{notify,muted,hidden}` |
-| `POST /channels/{id}/read` `{seq}` | marks read up to seq (may move backwards: "mark unread from here"); clears mention rows at or below it |
+| `POST /channels/{id}/read` `{seq}` | marks read up to seq (may move backwards: "mark unread from here"); clears mention rows at or below it. Moving backwards puts back mentions after it unless `keepCleared` is true |
 | `GET /channels/{id}/bookmarks` · `POST` · `PATCH /bookmarks/{id}` · `DELETE /bookmarks/{id}` |
 | `GET /channels/{id}/files?q&cursor` · `GET /channels/{id}/export?format=jsonl\|csv` (channel admin; audited) |
 | `GET /users?q&teamId&channelId&notInChannelId&limit` → items `User` (trigram search) · `GET /users/by-ids?ids=a,b` · `GET /users/{id}` |
@@ -123,7 +123,7 @@ Calls.
 | `GET /admin/users?q&filter=active\|deactivated\|guests\|admins&cursor` → items `AdminUser` [users.read] · `PATCH /admin/users/{id}` `{roles,isGuest,deactivated,attributes}` [users.manage; only system_admin may grant roles] · `POST /admin/users/{id}/sign-out` |
 | `GET\|POST /admin/roles`, `PUT\|DELETE /admin/roles/{name}` [roles.manage] · `GET /admin/permissions` items `{key,label}` |
 | `GET\|POST /admin/groups`, `PATCH\|DELETE /admin/groups/{id}`, `PUT /admin/groups/{id}/members` `{userIds}`, `GET\|POST /admin/groups/{id}/links`, `DELETE /admin/group-links/{id}` [groups.manage] |
-| `GET /admin/teams` `GET /admin/channels?q&cursor` [teams.manage] |
+| `GET /admin/teams` [teams.manage] · `GET /admin/channels?q&cursor` [teams.manage or compliance.manage] |
 | `GET /admin/audit?q&actor&action&outcome&from&to&cursor` → `AuditEntry` [audit.read] · `GET /admin/audit/export?format=csv\|jsonl` |
 | `GET\|POST /admin/legal-holds`, `POST /admin/legal-holds/{id}/release` · `GET\|POST /admin/exports`, `GET /admin/exports/{id}/download` · `GET /admin/review/channels/{id}/messages` (audited each time) · `POST /admin/spillage/{messageId}/remove` [compliance.manage] |
 | `GET\|POST /admin/terms` [settings.manage] · `GET /admin/retention/preview` → `{messages,files,held}` [compliance.manage] |

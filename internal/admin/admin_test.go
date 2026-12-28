@@ -98,7 +98,7 @@ func TestPermissionsOnEveryRoute(t *testing.T) {
 		{"GET", "/admin/roles", "roles.manage"}, {"POST", "/admin/roles", "roles.manage"}, {"PUT", "/admin/roles/x", "roles.manage"}, {"DELETE", "/admin/roles/x", "roles.manage"}, {"GET", "/admin/permissions", "roles.manage"},
 		{"GET", "/admin/groups", "groups.manage"}, {"POST", "/admin/groups", "groups.manage"}, {"PATCH", "/admin/groups/" + id, "groups.manage"}, {"DELETE", "/admin/groups/" + id, "groups.manage"},
 		{"PUT", "/admin/groups/" + id + "/members", "groups.manage"}, {"GET", "/admin/groups/" + id + "/links", "groups.manage"}, {"POST", "/admin/groups/" + id + "/links", "groups.manage"}, {"DELETE", "/admin/group-links/" + id, "groups.manage"},
-		{"GET", "/admin/teams", "teams.manage"}, {"GET", "/admin/channels", "teams.manage"},
+		{"GET", "/admin/teams", "teams.manage"},
 		{"GET", "/admin/audit", "audit.read"}, {"GET", "/admin/audit/export", "audit.read"},
 		{"GET", "/admin/legal-holds", "compliance.manage"}, {"POST", "/admin/legal-holds", "compliance.manage"}, {"POST", "/admin/legal-holds/" + id + "/release", "compliance.manage"},
 		{"GET", "/admin/exports", "compliance.manage"}, {"POST", "/admin/exports", "compliance.manage"}, {"GET", "/admin/exports/" + id + "/download", "compliance.manage"},
@@ -130,6 +130,12 @@ func TestPermissionsOnEveryRoute(t *testing.T) {
 			if allowed := u.Can(r.perm); allowed && (got == 403 || got >= 500) || !allowed && got != 403 {
 				t.Errorf("%s %s %s: %d, holds %s: %v", u.Username, r.method, r.path, got, r.perm, allowed)
 			}
+		}
+	}
+	// Two permissions open the list of channels: managing teams, and compliance work on channels one is not in.
+	for u, want := range map[*core.User]int{nil: 401, plain: 403, viewer: 403, officer: 200, root: 200} {
+		if got := status(u, "GET", "/admin/channels"); got != want {
+			t.Errorf("GET /admin/channels: %d, want %d", got, want)
 		}
 	}
 	if got := status(nil, "GET", "/public"); got != 200 {

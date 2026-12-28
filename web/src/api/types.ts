@@ -20,7 +20,7 @@ export interface Prefs {
   notifyDesktop?: 'all' | 'mentions' | 'none'; notifyEmail?: 'immediate' | 'hourly' | 'never'; notifyPush?: 'all' | 'mentions' | 'none'
   keywords?: string[]; sound?: boolean; enterSends?: boolean; threadFollowOnReply?: boolean
   quietHours?: { enabled: boolean; from: string; to: string; days: number[] } // "22:00", 0 = Sunday
-  lastTeamId?: ID; showJoinMessages?: boolean; timezoneChosen?: boolean /* set by a person or taken from their first device */; sendReadReceiptsForAcks?: boolean
+  lastTeamId?: ID; setupTeam?: ID | null /* the first team, while its setup steps are still shown */; showJoinMessages?: boolean; timezoneChosen?: boolean /* set by a person or taken from their first device */; sendReadReceiptsForAcks?: boolean
 }
 export interface Team { id: ID; slug: string; name: string; description: string; open: boolean; role: 'member' | 'admin' | null; memberCount: number; retentionDays: number | null; archivedAt: Time | null }
 export interface AccessRule { attr: string; op: 'in' | 'not_in' | 'has_all'; values: string[] }

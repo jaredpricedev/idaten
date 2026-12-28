@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { FileInfo } from '@/api/types'
 import { bytes } from '@/lib/bytes'
 import { Markdown } from '@/lib/markdown'
-import { Button, Spinner, cx } from '@/ui'
+import { Button, Spinner, cx, focusBack } from '@/ui'
 
 export const fileUrl = (f: Pick<FileInfo, 'id'>) => '/api/v1/files/' + f.id
 const TEXT = /\.(txt|log|md|csv|tsv|json|ya?ml|toml|ini|conf|cfg|env|sh|bash|go|py|js|ts|tsx|jsx|rs|java|c|h|cpp|rb|sql|xml|html|css|diff|patch|tf|hcl|rego|properties|service|dockerfile|crt|pem|csr)$/i
@@ -39,7 +39,7 @@ function Viewer({ files, at, go, close }: { files: FileInfo[]; at: number; go: (
   useEffect(() => setZoom(false), [at])
   const step = (d: number) => go((at + d + files.length) % files.length)
   const key = (e: KeyboardEvent) => { if (!many || (e.target as HTMLElement).closest('pre')) return; if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1) }
-  return <D.Root open onOpenChange={(o) => !o && close()}><D.Portal><D.Overlay className="viewer-back" /><D.Content className="viewer" aria-describedby={undefined} onKeyDown={key}>
+  return <D.Root open onOpenChange={(o) => !o && close()}><D.Portal><D.Overlay className="viewer-back" /><D.Content className="viewer" aria-describedby={undefined} onCloseAutoFocus={focusBack} onKeyDown={key}>
     <header className="viewer-head"><D.Title className="truncate grow">{f.name}</D.Title><span className="num viewer-note">{many ? `${at + 1} of ${files.length}, ` : ''}{bytes(f.size)}</span>
       <a className="icon-btn" href={fileUrl(f)} target="_blank" rel="noopener" aria-label="Open in a new tab"><ExternalLink size={18} /></a><a className="icon-btn" href={fileUrl(f)} download={f.name} aria-label="Download"><Download size={18} /></a><D.Close asChild><button className="icon-btn" aria-label="Close"><X size={20} /></button></D.Close></header>
     <div className={cx('viewer-stage', zoom && 'zoom')} onClick={(e) => e.target === e.currentTarget && close()}>

@@ -10,7 +10,7 @@ import { toMarkdown } from '@/lib/markdown'
 import { clock, dayName } from '@/lib/time'
 import { openDialog } from '@/state/panel'
 import { displayName, followThread, get, useStore, type LocalMessage } from '@/state/store'
-import { Button, Dialog, Field, Input, Spinner, toast } from '@/ui'
+import { Button, Dialog, Field, Input, Spinner, toast, edge } from '@/ui'
 import { HostCtx, type Host } from './Row'
 import { canDelete, canEdit, copyBody, copyLink, fail, isWaiting, localInput, openThread, remind, remindTimes, remove, togglePin, toggleReaction, toggleSaved, unreadFrom, whenText } from './actions'
 
@@ -56,12 +56,12 @@ export function MessageHost({ place, editing, setEditing, toComposer, children }
   const after = (f: () => void) => () => { next.current = f }
   return <HostCtx.Provider value={host}><C.Root onOpenChange={(o) => { if (!o) setTimeout(() => setMenu(null), 150) }}>
     <C.Trigger asChild><div className="host" ref={root} onContextMenuCapture={context} onPointerDownCapture={touch} onKeyDown={keys} onCopy={copySelection}>{children}</div></C.Trigger>
-    <C.Portal><C.Content className="menu" collisionPadding={8} onCloseAutoFocus={(e) => { e.preventDefault(); const f = next.current; next.current = null; if (f) f(); else if (document.activeElement === document.body) focusRow(item(back.current)) }}>{m && <>
+    <C.Portal><C.Content className="menu" collisionPadding={edge()} onCloseAutoFocus={(e) => { e.preventDefault(); const f = next.current; next.current = null; if (f) f(); else if (document.activeElement === document.body) focusRow(item(back.current)) }}>{m && <>
       <I icon={<SmilePlus size={16} />} label="React" keyHint="E" run={after(() => host.pick(m.id, item(m.id)?.querySelector<HTMLElement>('.msg-main') ?? root.current!))} />
       {place === 'channel' && <I icon={<MessageSquareReply size={16} />} label="Reply in thread" keyHint="R" run={() => openThread(m)} />}
       <I icon={<Forward size={16} />} label="Forward" run={after(() => openDialog({ kind: 'forward', messageId: m.id }))} />
       <I icon={m.saved ? <BookmarkMinus size={16} /> : <Bookmark size={16} />} label={m.saved ? 'Remove from saved' : 'Save for later'} keyHint="S" run={() => void toggleSaved(m)} />
-      <C.Sub><C.SubTrigger className="menu-item"><AlarmClock size={16} /><span className="grow">Remind me</span><span aria-hidden>›</span></C.SubTrigger><C.Portal><C.SubContent className="menu" collisionPadding={8}>
+      <C.Sub><C.SubTrigger className="menu-item"><AlarmClock size={16} /><span className="grow">Remind me</span><span aria-hidden>›</span></C.SubTrigger><C.Portal><C.SubContent className="menu" collisionPadding={edge()}>
         {remindTimes().map(([l, d]) => <C.Item key={l} className="menu-item" onSelect={() => void remind(m, d)}>{l}</C.Item>)}<C.Item className="menu-item" onSelect={after(() => setLater(m.id))}>Choose a time</C.Item></C.SubContent></C.Portal></C.Sub>
       {place === 'channel' && <I icon={<MailOpen size={16} />} label="Mark unread from here" keyHint="M" run={() => void unreadFrom(m)} />}
       <I icon={following ? <BellOff size={16} /> : <Bell size={16} />} label={following ? 'Stop following the thread' : 'Follow the thread'} run={() => { followThread(m.rootId ?? m.id, !following).then(() => toast(following ? 'You no longer follow this thread.' : 'You follow this thread now.'), fail) }} />
@@ -76,7 +76,7 @@ export function MessageHost({ place, editing, setEditing, toComposer, children }
       {m.editedAt && (m.userId === s.me?.id || s.channels[m.channelId]?.canManage) && <I icon={<History size={16} />} label="View edit history" run={after(() => openDialog({ kind: 'revisions', messageId: m.id }))} />}
       {canDelete(m, s.channels[m.channelId]) && <I icon={<Trash2 size={16} />} label="Delete" danger run={after(() => void remove(m))} />}
     </>}</C.Content></C.Portal></C.Root>
-    <P.Root open={!!pick} onOpenChange={(o) => !o && setPick(null)}><P.Anchor virtualRef={anchor} /><P.Portal><P.Content className="menu" side="bottom" align="end" sideOffset={5} collisionPadding={8} aria-label="Choose a reaction" onCloseAutoFocus={(e) => { e.preventDefault(); if (!editing) focusRow(item(back.current)) }}><EmojiPicker onPick={(n) => { const id = pick!; setPick(null); toggleReaction(id, n) }} /></P.Content></P.Portal></P.Root>
+    <P.Root open={!!pick} onOpenChange={(o) => !o && setPick(null)}><P.Anchor virtualRef={anchor} /><P.Portal><P.Content className="menu" side="bottom" align="end" sideOffset={5} collisionPadding={edge()} aria-label="Choose a reaction" onCloseAutoFocus={(e) => { e.preventDefault(); if (!editing) focusRow(item(back.current)) }}><EmojiPicker onPick={(n) => { const id = pick!; setPick(null); toggleReaction(id, n) }} /></P.Content></P.Portal></P.Root>
     {later && <When title="Remind me" action="Set reminder" onClose={() => setLater(null)} onPick={(d) => { const x = get().messages[later]; setLater(null); if (x) void remind(x, d) }} />}
     {run && <AddToRun m={get().messages[run]} onClose={() => setRun(null)} />}
   </HostCtx.Provider>

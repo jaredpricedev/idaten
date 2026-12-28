@@ -42,7 +42,7 @@ func TestPayloadsFromRealTools(t *testing.T) {
 	am := parse(t, "application/json", alertmanagerFiring)
 	a := am.Attachments[0]
 	if am.Key == "" || am.Resolved || a.Title != "[FIRING 1] KubePodCrashLooping" || a.Color != "#d32f2f" ||
-		!strings.Contains(a.Text, "Pod is crash looping** — pod=api-7f9") || !strings.Contains(a.Text, "[Runbook](https://runbooks.example/crash)") {
+		!strings.Contains(a.Text, "Pod is crash looping** (pod=api-7f9)") || !strings.Contains(a.Text, "[Runbook](https://runbooks.example/crash)") {
 		t.Errorf("alertmanager: %+v", a)
 	}
 	res := parse(t, "application/json", strings.ReplaceAll(alertmanagerFiring, `"status":"firing"`, `"status":"resolved"`))

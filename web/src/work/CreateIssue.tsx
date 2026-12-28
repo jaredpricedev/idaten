@@ -1,6 +1,7 @@
 // Make a Jira issue out of what is being said, or add the thread to one that exists.
 import { useEffect, useState } from 'react'
 import { api, Failure, type List } from '@/api/client'
+import { named } from '@/catchup/text'
 import type { ID, JiraField, JiraIssue, Message } from '@/api/types'
 import { plainText } from '@/lib/markdown'
 import { openPanel } from '@/state/panel'
@@ -16,7 +17,7 @@ const remember = (k: string, v?: string) => (v === undefined ? localStorage.getI
 const OWN = new Set(['summary', 'description', 'project', 'issuetype', 'reporter'])
 
 /** First line of a message as a title, without Markdown marks. */
-const titleOf = (body: string) => (plainText(body).split('\n').find((l) => l.trim()) ?? '').trim().slice(0, 200)
+const titleOf = (body: string) => named(plainText(body).split('\n').find((l) => l.trim()) ?? '').trim().slice(0, 200)
 
 export function CreateIssue({ messageId, summary, onClose }: { messageId?: ID; channelId?: ID; summary?: string; onClose: () => void }) {
   const st = useJiraStatus()
@@ -27,8 +28,8 @@ export function CreateIssue({ messageId, summary, onClose }: { messageId?: ID; c
   const pkey = projects.data?.some((p) => p.key === project) ? project : projects.data?.[0]?.key ?? ''
   const types = useLoad(pkey || null, async () => (await api.get<List<IssueType>>(`/jira/projects/${pkey}/types`)).items)
   const [typeName, setType] = useState('')
-  const type = types.data?.find((t) => t.name === typeName) ?? types.data?.find((t) => t.name === remember('type.' + pkey)) ?? types.data?.[0]
-  const [title, setTitle] = useState(summary ?? ''); const [desc, setDesc] = useState(''); const [values, setValues] = useState<Values>({}); const [link, setLink] = useState(true)
+  const type = types.data?.find((t) => t.name === typeName) ?? types.data?.find((t) => t.name === remember('type.' + pkey)) ?? types.data?.find((t) => t.name === 'Task') ?? types.data?.find((t) => !/^epic$|sub-?task/i.test(t.name)) ?? types.data?.[0]
+  const [title, setTitle] = useState(() => summary ?? ''); const [desc, setDesc] = useState(''); const [values, setValues] = useState<Values>({}); const [link, setLink] = useState(true)
   const [existing, setExisting] = useState('')
   const [busy, setBusy] = useState(false); const [error, setError] = useState<Failure>()
   useEffect(() => {
@@ -41,6 +42,7 @@ export function CreateIssue({ messageId, summary, onClose }: { messageId?: ID; c
   const required = fields.filter((f) => f.required), optional = fields.filter((f) => !f.required && f.type !== 'unsupported')
   const blocked = required.some((f) => f.type === 'unsupported')
   const ready = mode === 'add' ? keyRe.test(existing) : !!(type && title.trim()) && !blocked && !required.some((f) => isEmpty(values[f.id]))
+  const missing = mode === 'new' && type && title.trim() && !blocked ? required.filter((f) => isEmpty(values[f.id])).map((f) => f.name) : []
   const go = async () => {
     if (!ready || busy) return
     setBusy(true); setError(undefined)
@@ -57,7 +59,7 @@ export function CreateIssue({ messageId, summary, onClose }: { messageId?: ID; c
   }
   const keys = (e: React.KeyboardEvent) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void go() } }
   return <Dialog open onClose={onClose} title={mode === 'add' ? 'Add the thread to an issue' : 'Create a Jira issue'} width={620} onSubmit={go}
-    footer={st?.linked ? <><span className="muted small wk-foot-hint"><kbd>Ctrl</kbd> <kbd>Enter</kbd></span><Button onClick={onClose}>Cancel</Button><Button type="submit" kind="primary" busy={busy} disabled={!ready}>{mode === 'add' ? 'Add thread' : 'Create issue'}</Button></> : <Button onClick={onClose}>Close</Button>}>
+    footer={st?.linked ? <><span className="muted small wk-foot-hint" role="status">{missing.length ? `Still needed: ${missing.join(', ')}` : <><kbd>Ctrl</kbd> <kbd>Enter</kbd> to send</>}</span><Button onClick={onClose}>Cancel</Button><Button type="submit" kind="primary" busy={busy} disabled={!ready}>{mode === 'add' ? 'Add thread' : 'Create issue'}</Button></> : <Button onClick={onClose}>Close</Button>}>
     {!st ? <Skeleton lines={4} /> : !st.configured ? <p>Jira is not set up on this server.</p> : !st.linked ? <><p>Link your Jira account so the issue is created in your name.</p><div><LinkJira /></div></> : <div className="col wk-form" onKeyDown={keys}>
       {messageId && <Tabs label="What to do" value={mode} onChange={(m) => { setMode(m); setError(undefined) }} items={[{ id: 'new', label: 'New issue' }, { id: 'add', label: 'Add to existing' }]} />}
       {error && <ErrorBox error={error} />}

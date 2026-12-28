@@ -3,8 +3,8 @@ import * as M from '@radix-ui/react-dropdown-menu'
 import { Bell, Bookmark, ChevronDown, ChevronRight, Ellipsis, Hash, KanbanSquare, Lock, LogOut, Keyboard, MessagesSquare, PencilLine, Phone, Plus, Search, Settings, Shield, Smile, FilePenLine, ListChecks, Check } from 'lucide-react'
 import { useLocation } from 'wouter'
 import type { ID } from '@/api/types'
-import { ask, Avatar, Button, cx, Dialog, Field, Flag, Input, Menu, toast, Tip } from '@/ui'
-import { channelTitle, displayName, get, useMe, useShared, useStore } from '@/state/store'
+import { ask, Avatar, keepDialogFocus, Button, cx, Dialog, Field, Flag, Input, Menu, toast, Tip, edge } from '@/ui'
+import { can, channelTitle, displayName, get, useMe, useShared, useStore } from '@/state/store'
 import { openDialog } from '@/state/panel'
 import { useLink } from '@/state/socket'
 import { closeDrawer, currentTeam, foldDefault, go, goChannel, mod, saveSections, sortDefault, switchTeam, useNav, useTeamId } from './nav'
@@ -40,11 +40,11 @@ function Top() {
     <div className="side-top">
       <M.Root modal={false}><M.Trigger asChild><button className="side-team" aria-label={`Team: ${teams[team ?? '']?.name ?? 'none'}.${n ? ` ${n} mentions in other teams.` : unread ? ' Unread messages in other teams.' : ''} Switch team`}>
         {n > 0 && <span className="sh-edge"><Flag count={n} label={`${n} mentions in other teams`} /></span>}<span className="truncate">{teams[team ?? '']?.name ?? 'No team'}</span><ChevronDown size={16} aria-hidden />{!n && unread && <span className="side-dot" />}</button></M.Trigger>
-        <M.Portal><M.Content className="menu" align="start" sideOffset={4} collisionPadding={8}>
+        <M.Portal><M.Content className="menu" align="start" sideOffset={4} collisionPadding={edge()} onCloseAutoFocus={keepDialogFocus}>
           {mine.map((t) => { const x = by.get(t.id); return <M.Item key={t.id} className="menu-item" onSelect={() => { switchTeam(t.id); if (location.pathname.startsWith('/c/')) go('/catch-up') }}><span className="team-flag">{!!x?.n && <Flag count={x.n} label={`${x.n} mentions`} />}</span><span className={cx('grow truncate', x?.u && 'sh-strong')}>{t.name}</span>{t.id === team ? <Check size={16} aria-label="Current team" /> : x?.u && !x.n ? <span className="small muted">Unread</span> : null}</M.Item> })}
-          {mine.length > 0 && <M.Separator className="menu-sep" />}
+          {!mine.length && guest && <M.Label className="menu-label">You are not in a team yet.</M.Label>}{mine.length > 0 && !guest && <M.Separator className="menu-sep" />}
           {!guest && <M.Item className="menu-item" onSelect={() => openDialog({ kind: 'team-create' })}><Plus size={16} /><span className="grow">Join or create a team</span></M.Item>}
-          {team && <M.Item className="menu-item" onSelect={() => openDialog({ kind: 'invite', teamId: team })}><Plus size={16} /><span className="grow">Add people to {teams[team]?.name}</span></M.Item>}
+          {team && (teams[team]?.role === 'admin' || can('teams.manage')) && <M.Item className="menu-item" onSelect={() => openDialog({ kind: 'invite', teamId: team })}><Plus size={16} /><span className="grow">Add people to {teams[team]?.name}</span></M.Item>}
         </M.Content></M.Portal></M.Root>
       <Menu align="end" trigger={<button className="icon-btn" aria-label="New"><Plus size={18} /></button>} items={[
         { label: 'New message', icon: <MessagesSquare size={16} />, onSelect: () => openDialog({ kind: 'direct' }) }, { label: 'New channel', icon: <Hash size={16} />, hidden: guest || !team, onSelect: () => openDialog({ kind: 'channel-create' }) }, { label: 'Browse channels', icon: <Search size={16} />, hidden: guest || !team, onSelect: () => openDialog({ kind: 'channel-browse' }) },
@@ -91,19 +91,19 @@ function Channels() {
 }
 
 const Section = memo(function Section({ s, here, tab, team, quiet }: { s: LayoutSection; here: ID | null; tab: string; team: ID | null; quiet: boolean }) {
-  if (quiet) return null
+  const guest = useStore((s) => !!s.me?.isGuest); if (quiet) return null
   const fold = () => { if (!s.custom) foldDefault(s.key, !s.folded); else if (team) void saveSections(team, (get().sections[team] ?? []).map((x) => (x.id === s.key ? { ...x, collapsed: !s.folded } : x))) }
   const sort = (v: LayoutSection['sort']) => { if (!s.custom) sortDefault(s.key, v); else if (team) void saveSections(team, (get().sections[team] ?? []).map((x) => (x.id === s.key ? { ...x, sort: v } : x))) }
   return <section className="side-sec" data-sec={s.key} aria-label={s.name}>
     <div className="side-head"><button className="side-fold" data-stop tabIndex={tab === 's:' + s.key ? 0 : -1} aria-expanded={!s.folded} onFocus={() => useNav.setState({ stop: 's:' + s.key })} onClick={fold}><ChevronRight size={14} aria-hidden /><span className="truncate">{s.name}</span></button>
-      {!s.custom && <button className="icon-btn sm side-more" aria-label={s.key === 'direct' ? 'New message' : 'Browse or create channels'} onClick={() => openDialog({ kind: s.key === 'direct' ? 'direct' : 'channel-browse' })}><Plus size={15} /></button>}
+      {!s.custom && (s.key === 'direct' || (team && !guest)) && <button className="icon-btn sm side-more" aria-label={s.key === 'direct' ? 'New message' : 'Browse or create channels'} onClick={() => openDialog({ kind: s.key === 'direct' ? 'direct' : 'channel-browse' })}><Plus size={15} /></button>}
       <Menu align="end" trigger={<button className="icon-btn sm side-more" aria-label={`Options for ${s.name}`}><Ellipsis size={15} /></button>} items={[
         { heading: 'Order' }, { label: 'As I arrange them', hidden: !s.custom, checked: s.sort === 'manual', onSelect: () => sort('manual') }, { label: 'By name', checked: s.sort === 'alpha', onSelect: () => sort('alpha') }, { label: 'Most recent first', checked: s.sort === 'recent', onSelect: () => sort('recent') }, 'sep',
         { label: 'Mark all as read', onSelect: () => void markSection(s) },
         { label: 'Rename section', hidden: !s.custom, onSelect: () => renameSection(s.key) }, { label: 'Move section up', hidden: !s.custom, onSelect: () => team && void saveSections(team, moveSection(get().sections[team] ?? [], s.key, -1)) }, { label: 'Move section down', hidden: !s.custom, onSelect: () => team && void saveSections(team, moveSection(get().sections[team] ?? [], s.key, 1)) },
-        { label: 'New section', onSelect: () => newSection() }, { label: 'Delete section', danger: true, hidden: !s.custom, onSelect: () => void deleteSection(s) }]} /></div>
+        { label: 'New section', hidden: !team, onSelect: () => newSection() }, { label: 'Delete section', danger: true, hidden: !s.custom, onSelect: () => void deleteSection(s) }]} /></div>
     {s.ids.map((id) => <Row key={id} id={id} here={here === id} stop={tab === id} />)}
-    {!s.total && !s.folded && <p className="side-none">{s.custom ? 'Drag channels here, or use Move to section.' : s.key === 'direct' ? 'No conversations yet.' : 'You are in no channels yet.'}</p>}
+    {!s.total && !s.folded && <p className="side-none">{s.custom ? 'Drag channels here, or use Move to section.' : s.key === 'direct' ? 'No conversations yet.' : team ? 'You are in no channels yet.' : 'Channels appear here once you are in a team.'}</p>}
   </section>
 })
 

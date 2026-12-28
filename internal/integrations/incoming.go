@@ -397,7 +397,7 @@ func (s *service) postAlert(ctx context.Context, bot *core.User, h *incomingHook
 		at := in.Attachments
 		if strings.HasPrefix(in.Key, "flux:") {
 			if in.Resolved {
-				at[0].Title = "Recovered — " + at[0].Title
+				at[0].Title = "Recovered: " + at[0].Title
 			} else {
 				count++
 				at[0].Fields = append(at[0].Fields, field{"Failures", itoa(count), true})

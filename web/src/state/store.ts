@@ -19,10 +19,11 @@ export interface State {
   threadUnread: number; catchUpCount: number; catchUp: CatchUp | null // last loaded list
   typing: Record<string, Record<ID, number>> // channelId[:rootId] → userId → expiry
   threadInfo: Record<ID, ThreadInfo> // root id → my place in that thread
+  myCall: ID | null // channel whose call I am in, from this tab
   viewing: ID | null // channel on screen
   newFrom: Record<ID, number> // channelId → seq the "New" line sits after, fixed while the channel stays open
 }
-export const useStore = create<State>(() => ({ phase: 'loading', error: '', settings: null, me: null, teams: {}, channels: {}, sections: {}, users: {}, groups: {}, emoji: {}, drafts: {}, messages: {}, timelines: {}, threads: {}, threadUnread: 0, catchUpCount: 0, catchUp: null, typing: {}, threadInfo: {}, viewing: null, newFrom: {} }))
+export const useStore = create<State>(() => ({ phase: 'loading', error: '', settings: null, me: null, teams: {}, channels: {}, sections: {}, users: {}, groups: {}, emoji: {}, drafts: {}, messages: {}, timelines: {}, threads: {}, threadUnread: 0, catchUpCount: 0, catchUp: null, typing: {}, threadInfo: {}, myCall: null, viewing: null, newFrom: {} }))
 export const useShared = <T,>(f: (s: State) => T) => useStore(useShallow(f))
 export const get = useStore.getState
 export const set = useStore.setState
@@ -125,6 +126,7 @@ export async function sendMessage(o: Outgoing, retryId?: string): Promise<void> 
   }
 }
 const outbox = new Map<string, Outgoing>()
+export const hasUnsent = () => outbox.size > 0
 export const retrySend = (id: ID) => { const o = outbox.get(id); if (o) void sendMessage(o, id) }
 export function discardFailed(id: ID) { outbox.delete(id); const m = get().messages[id]; if (m) drop(m) }
 function place(m: LocalMessage) {
@@ -185,6 +187,8 @@ export function saveDrafts(leaving = false) {
 }
 on('hello', () => saveDrafts())
 if (typeof window !== 'undefined') addEventListener('pagehide', () => saveDrafts(true))
+// A message still waiting for the network lives only in this tab, so the browser asks before closing it.
+if (typeof window !== 'undefined') addEventListener('beforeunload', (e) => { if (outbox.size) e.preventDefault() })
 
 // ───── channels
 export const putChannel = (c: MyChannel) => set((s) => ({ channels: { ...s.channels, [c.id]: c } }))

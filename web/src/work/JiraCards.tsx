@@ -21,7 +21,7 @@ export function JiraCards({ keys }: { keys: string[] }) {
   return <div className="wk-cards">
     {shown.map((i) => <JiraCard key={i.key} issue={i} />)}
     {down && <div className="wk-note" role="status">{error.message} <Button small kind="quiet" onClick={() => requestCards(unique, true)}>Try again</Button></div>}
-    {notLinked && <LinkJira />}
+    {notLinked && !shown.length && <LinkJira />}
   </div>
 }
 

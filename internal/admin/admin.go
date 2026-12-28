@@ -56,7 +56,7 @@ func Register(app *core.App) {
 	h("DELETE /api/v1/admin/group-links/{id}", "groups.manage", s.deleteLink)
 
 	h("GET /api/v1/admin/teams", "teams.manage", s.listTeams)
-	h("GET /api/v1/admin/channels", "teams.manage", s.listChannels)
+	app.Handle("GET /api/v1/admin/channels", s.listChannels) // team managers and compliance officers; checked inside
 
 	h("GET /api/v1/admin/audit", "audit.read", s.searchAudit)
 	h("GET /api/v1/admin/audit/export", "audit.read", s.exportAudit)
