@@ -427,7 +427,7 @@ func TestTeamAndChannelCreation(t *testing.T) {
 	if w.count(`SELECT count(*) FROM channels WHERE slug='x'`) != 0 {
 		t.Error("a refused create left a channel behind")
 	}
-	w.Exec(`INSERT INTO settings(key,value) VALUES('site','{"teamCreation":"admins","privateChannelCreation":"admins"}')`)
+	w.Exec(`INSERT INTO settings(key,value) VALUES('site','{"teamCreation":"admins","privateChannelCreation":"admins"}') ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`)
 	w.App.DropSettings()
 	w.Must(403, w.mate, "POST", "/teams", map[string]any{"name": "No", "slug": "no"}, nil)
 	w.Must(403, w.mate, "POST", channels, map[string]any{"name": "y", "kind": "private"}, nil)
