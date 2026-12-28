@@ -1,0 +1,29 @@
+.call { position: fixed; z-index: 40; left: 8px; bottom: 8px; width: 256px; max-height: calc(100dvh - 16px); display: flex; flex-direction: column; border: 1px solid var(--line-strong); border-radius: var(--r3); background: var(--raised); box-shadow: var(--shadow); }
+.call.open { width: min(440px, calc(100vw - 16px)); }
+.call-head { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s2) var(--s1) var(--s3); }
+.call-title { font-weight: 650; font-size: var(--t-sm); }
+.call-bar { display: flex; align-items: center; gap: 2px; padding: var(--s2); border-top: 1px solid var(--line); flex: none; }
+.call-problem { margin: 0 var(--s2) var(--s2); padding: var(--s2) var(--s3); border-radius: var(--r2); background: var(--danger-soft); color: var(--danger); font-size: var(--t-sm); }
+.call-problem .btn { display: flex; margin-top: var(--s2); }
+.call-note { display: flex; align-items: center; gap: 6px; padding: 0 var(--s3) var(--s2); color: var(--ink-2); }
+.call-body { min-height: 0; padding: var(--s2) var(--s3) var(--s3); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--s3); }
+.call-screen { margin: 0; }
+.call-screen video { width: 100%; max-height: 40dvh; object-fit: contain; background: var(--sunken); border-radius: var(--r2); }
+.call-person { display: flex; align-items: center; gap: var(--s2); padding: 5px var(--s2); border-radius: var(--r2); border: 2px solid transparent; font-size: var(--t-sm); }
+.call-person.speaking { border-color: var(--ok); }
+.call-person video { width: 112px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--r1); background: var(--sunken); flex: none; }
+.call-person video.mirrored { transform: scaleX(-1); }
+.call-person input[type='range'] { width: 90px; accent-color: var(--accent); }
+.call-marks { display: flex; align-items: center; gap: 5px; }
+.call-devices { display: grid; gap: var(--s2); }
+.call-meter { height: 6px; border-radius: 3px; background: var(--sunken); border: 1px solid var(--line); overflow: hidden; }
+.call-meter span { display: block; height: 100%; background: var(--ok); }
+.call-ring { position: fixed; z-index: 75; top: 12px; left: 50%; translate: -50% 0; width: min(440px, calc(100vw - 24px)); display: flex; align-items: center; gap: var(--s3); padding: var(--s3); border: 2px solid var(--accent); border-radius: var(--r3); background: var(--raised); box-shadow: var(--shadow); }
+.call-ring-name { font-weight: 650; }
+.call-unblock { position: fixed; z-index: 75; left: 50%; bottom: 70px; translate: -50% 0; }
+/* Keep the bottom of the sidebar reachable under the compact dock. */
+@media (min-width: 761px) { :root[data-in-call] .side { padding-bottom: 108px; } }
+@media (max-width: 760px) {
+  /* Across the top, under the view header, clear of the composer. */
+  .call, .call.open { left: 6px; right: 6px; width: auto; top: 56px; bottom: auto; max-height: calc(100dvh - 64px); }
+}

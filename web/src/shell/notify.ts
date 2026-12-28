@@ -1,0 +1,93 @@
+// Desktop notifications, sound, and the count in the tab title and icon.
+import { navigate } from 'wouter/use-browser-location'
+import { api } from '@/api/client'
+import type { ID, Message, User } from '@/api/types'
+import { addUsers, channelTitle, displayName, get, useStore } from '@/state/store'
+import { usePanel } from '@/state/panel'
+import { on } from '@/state/socket'
+import { plain } from '@/catchup/text'
+
+export const canNotify = () => 'Notification' in window && Notification.permission === 'granted'
+/** Quiet hours in the person's own clock; a range may cross midnight and then belongs to the day it starts on. */
+export function isQuiet(q: { enabled: boolean; from: string; to: string; days: number[] } | undefined, now = new Date()): boolean {
+  if (!q?.enabled || !q.from || !q.to || q.from === q.to) return false
+  const min = (s: string) => { const [h, m] = s.split(':').map(Number); return h * 60 + (m || 0) }; const t = now.getHours() * 60 + now.getMinutes(), a = min(q.from), b = min(q.to), day = now.getDay()
+  const on = (d: number) => !q.days?.length || q.days.includes((d + 7) % 7)
+  return a < b ? on(day) && t >= a && t < b : (t >= a && on(day)) || (t < b && on(day - 1))
+}
+const looking = (channelId: ID, rootId: ID | null) => { if (document.hidden || !document.hasFocus()) return false; const p = usePanel.getState().panel; return rootId ? p?.kind === 'thread' && p.rootId === rootId : get().viewing === channelId }
+
+/** One tab speaks for all. A tab that already shows the message answers first and stays silent. */
+async function claim(id: string, silent: boolean): Promise<boolean> {
+  if (!navigator.locks) return !silent
+  if (!silent) await new Promise((r) => setTimeout(r, 200 + Math.random() * 80))
+  return new Promise((ok) => { void navigator.locks.request('muster-notify-' + id, { ifAvailable: true }, async (l) => { ok(!!l && !silent); if (l) await new Promise((r) => setTimeout(r, 4000)) }) })
+}
+
+let audio: AudioContext | null = null
+export function chime() {
+  try {
+    audio ??= new AudioContext(); const t = audio.currentTime
+    for (const [f, at] of [[660, 0], [880, 0.09]]) { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(0.09, t + at + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.22); o.connect(g).connect(audio.destination); o.start(t + at); o.stop(t + at + 0.24) }
+  } catch { /* no audio device */ }
+}
+
+export function openMessage(id: ID) { window.focus(); if (location.pathname !== '/m/' + id) navigate('/m/' + id) }
+async function show(title: string, body: string, tag: string, open: () => void, url: string, stay: boolean) {
+  const o: NotificationOptions = { body, tag, icon: '/icon.svg', data: { url }, silent: true, requireInteraction: stay }
+  const sw = await navigator.serviceWorker?.getRegistration().catch(() => undefined)
+  if (sw?.active) return void sw.showNotification(title, o)
+  try { const n = new Notification(title, o); n.onclick = () => { n.close(); window.focus(); open() } } catch { /* some mobile browsers only allow the service worker */ }
+}
+
+async function announce(m: Message, reason: string) {
+  const s = get(), me = s.me, c = s.channels[m.channelId]; if (!me || m.userId === me.id) return
+  const p = me.prefs; const pressing = m.priority === 'urgent' || m.persistent
+  if (!(await claim(m.id, looking(m.channelId, m.rootId)))) return
+  if (c?.muted && !pressing) return
+  if (c?.notify === 'none' || (p.notifyDesktop ?? 'mentions') === 'none' || me.presence === 'dnd' || isQuiet(p.quietHours)) return
+  if (p.sound) chime()
+  if (!canNotify()) return
+  let u: User | undefined = s.users[m.userId]; if (!u) try { u = await api.get<User>('/users/' + m.userId); addUsers([u]) } catch { /* named below */ }
+  const who = m.props?.overrideName || displayName(u); const where = !c || c.kind === 'dm' ? '' : channelTitle(c)
+  await show(where ? `${who} in ${where}` : who, m.burned ? 'Sent a message that disappears after reading.' : plain(m).slice(0, 220) || (reason === 'reminder' ? 'Reminder' : 'Sent a file.'), 'm-' + m.id, () => openMessage(m.id), '/m/' + m.id, m.persistent)
+}
+
+let icon: HTMLImageElement | null = null, drawn = -1
+function badge(n: number) {
+  if (n === drawn) return; drawn = n
+  const nav = navigator as Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> }; void (n ? nav.setAppBadge?.(n) : nav.clearAppBadge?.())?.catch(() => {})
+  const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]'); if (!link) return
+  if (!n) { link.type = 'image/svg+xml'; link.href = '/icon.svg'; return }
+  const draw = () => { const k = document.createElement('canvas'); k.width = k.height = 64; const x = k.getContext('2d'); if (!x || drawn !== n) return; const css = getComputedStyle(document.documentElement), t = n > 99 ? '99' : String(n)
+    x.drawImage(icon!, 0, 0, 64, 64); x.fillStyle = css.getPropertyValue('--flag').trim(); x.fillRect(0, 20, 64, 44); x.fillStyle = css.getPropertyValue('--flag-ink').trim(); x.font = '700 42px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, 32, 44); link.type = 'image/png'; link.href = k.toDataURL('image/png') }
+  if (icon?.complete) draw(); else { icon ??= new Image(); icon.onload = draw; icon.src = '/icon.svg' }
+}
+const VIEWS: Record<string, string> = { '/catch-up': 'Catch up', '/threads': 'Threads', '/saved': 'Saved', '/drafts': 'Drafts', '/search': 'Search', '/settings': 'Settings', '/admin': 'Administration', '/work': 'Work' }
+function title() {
+  const s = get(); if (!s.me) return; const p = location.pathname; const c = p.startsWith('/c/') ? s.channels[p.split('/')[2]] : null; const at = c ? channelTitle(c) : VIEWS['/' + p.split('/')[1]]; const n = s.catchUpCount
+  const t = (n ? `(${n > 99 ? '99+' : n}) ` : '') + (at ? at + ' – ' : '') + (s.settings?.siteName || 'Muster'); if (document.title !== t) document.title = t; badge(n)
+}
+
+/** Starts everything above; returns the stop function. */
+export function startNotifications() {
+  let threads = 0
+  const countThreads = () => { clearTimeout(threads); threads = window.setTimeout(async () => { try { const r = await api.get<{ items: unknown[] }>('/threads', { filter: 'unread' }); useStore.setState({ threadUnread: r.items.length }) } catch { /* the next event tries again */ } }, 600) }
+  const early = new Map<ID, Message>() // 'mention' may arrive just before or after 'message.new'
+  const offs = [
+    on('message.new', ({ message: m }: { message: Message }) => {
+      early.set(m.id, m); if (early.size > 50) early.delete(early.keys().next().value!)
+      const s = get(), c = s.channels[m.channelId]; if (!c || m.rootId || m.kind === 'system') return
+      const level = c.notify === 'default' ? (s.me?.prefs.notifyDesktop ?? 'mentions') : c.notify; if (level === 'all') void announce(m, 'all')
+    }),
+    on('mention', async (d: { messageId: ID; reason: string }) => { if (d.reason === 'thread') countThreads(); try { void announce(early.get(d.messageId) ?? get().messages[d.messageId] ?? (await api.get<Message>('/messages/' + d.messageId)), d.reason) } catch { /* removed already, or no access any more */ } }),
+    on('reminder', (d: { message: Message }) => void announceReminder(d.message)),
+    on('thread.read', countThreads), on('hello', countThreads),
+    useStore.subscribe((a, b) => { if (a.catchUpCount !== b.catchUpCount || a.settings !== b.settings || a.channels !== b.channels) title() }),
+  ]
+  for (const e of ['popstate', 'pushState', 'replaceState']) addEventListener(e, title)
+  const sw = (e: MessageEvent) => { if (e.data?.type === 'open' && typeof e.data.url === 'string' && /^\/(?!\/)/.test(e.data.url)) navigate(e.data.url) }
+  navigator.serviceWorker?.addEventListener('message', sw); title()
+  return () => { offs.forEach((f) => f()); for (const e of ['popstate', 'pushState', 'replaceState']) removeEventListener(e, title); navigator.serviceWorker?.removeEventListener('message', sw); badge(0) }
+}
+async function announceReminder(m: Message) { const s = get(); if (!(await claim('r-' + m.id, false))) return; if (s.me?.prefs.sound) chime(); if (canNotify()) await show('Reminder', plain(m).slice(0, 220), 'r-' + m.id, () => openMessage(m.id), '/m/' + m.id, true) }

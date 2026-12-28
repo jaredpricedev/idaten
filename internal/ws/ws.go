@@ -22,7 +22,8 @@ type Hub struct {
 	app      *core.App
 	mu       sync.RWMutex
 	users    map[core.ID]*member
-	last     atomic.Int64 // last event id delivered on this pod
+	last     atomic.Int64 // newest event id this pod has started to deliver
+	started  bool         // last has been initialised; only the listener touches it
 	ready    atomic.Bool
 	handlers map[string]core.SocketHandler
 	wake     chan struct{}
@@ -31,6 +32,7 @@ type member struct {
 	user            *core.User
 	channels, teams map[core.ID]bool
 	conns           map[*conn]bool
+	load            sync.Mutex // one membership read at a time, so an older answer never replaces a newer one
 }
 type conn struct {
 	id      string
@@ -42,8 +44,10 @@ type conn struct {
 	active  atomic.Bool
 	mu      sync.Mutex
 	viewing core.ID
-	hold    []frame
-	live    bool // events that arrive while the resume backlog is being sent
+	hold    []frame // events that arrive while the resume backlog is being sent
+	live    bool
+	dead    bool  // revoked: nothing more may be queued
+	floor   int64 // events up to here were already sent by resume
 }
 type frame struct {
 	id int64
@@ -60,6 +64,7 @@ type Frame struct {
 func Register(app *core.App) *Hub {
 	h := &Hub{app: app, users: map[core.ID]*member{}, handlers: map[string]core.SocketHandler{}, wake: make(chan struct{}, 1)}
 	app.OnSocket = func(t string, fn core.SocketHandler) { h.handlers[t] = fn }
+	app.ListenerReady = h.Ready
 	app.Handle("GET /api/v1/ws", h.serve, core.Rate(60))
 	app.Metrics.Collect(func(set func(string, float64, ...string)) {
 		h.mu.RLock()
@@ -86,7 +91,13 @@ func Register(app *core.App) *Hub {
 // Ready reports whether the listener is attached; readiness fails without it.
 func (h *Hub) Ready() bool { return h.ready.Load() }
 
-// Ephemeral sends a small frame that is not stored: typing, presence, cursors. Payload must stay under 7 KB.
+// ToConn addresses one socket, on whichever pod holds it. Only Ephemeral accepts it.
+func ToConn(id core.ID) core.Audience { return core.Audience{Kind: "conn", Target: id} }
+
+const notifyMax, partSize, ephMax = 7800, 5400, 256 << 10
+
+// Ephemeral sends a frame that is not stored: typing, presence, cursors, call signalling.
+// Frames too large for one NOTIFY are split and put back together by each listener.
 func Ephemeral(ctx context.Context, app *core.App, to core.Audience, typ string, data any) error {
 	d, err := json.Marshal(data)
 	if err != nil {
@@ -96,11 +107,34 @@ func Ephemeral(ctx context.Context, app *core.App, to core.Audience, typ string,
 	if err != nil {
 		return err
 	}
-	if len(b) > 7800 {
+	if len(b) <= notifyMax {
+		_, err = app.DB.Exec(ctx, `SELECT pg_notify('muster_eph', $1)`, string(b))
+		return err
+	}
+	if len(b) > ephMax {
 		return fmt.Errorf("ephemeral payload too large (%d bytes)", len(b))
 	}
-	_, err = app.DB.Exec(ctx, `SELECT pg_notify('muster_eph', $1)`, string(b))
-	return err
+	// Notifications of one transaction arrive together and in order, so the listener needs one buffer.
+	id, n := core.NewID(), (len(b)+partSize-1)/partSize
+	return pgx.BeginFunc(ctx, app.DB, func(tx pgx.Tx) error {
+		for i := range n {
+			p, err := json.Marshal(part{id, i, n, b[i*partSize : min(len(b), (i+1)*partSize)]})
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `SELECT pg_notify('muster_eph', $1)`, string(p)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+type part struct {
+	P core.ID `json:"p"`
+	I int     `json:"i"`
+	N int     `json:"n"`
+	B []byte  `json:"b"`
 }
 
 type eph struct {
@@ -138,15 +172,19 @@ func (h *Hub) listen(ctx context.Context) error {
 	if _, err = c.Exec(ctx, `LISTEN muster_ev; LISTEN muster_eph`); err != nil {
 		return err
 	}
-	if h.last.Load() == 0 {
+	if !h.started {
 		var n int64
 		if err := c.QueryRow(ctx, `SELECT COALESCE(max(id),0) FROM events`).Scan(&n); err != nil {
 			return err
 		}
 		h.last.Store(n)
+		h.started = true
 	}
 	h.ready.Store(true)
 	h.poke()
+	var partID core.ID
+	var parts []byte
+	next := 0
 	for {
 		wctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		n, err := c.WaitForNotification(wctx)
@@ -168,8 +206,23 @@ func (h *Hub) listen(ctx context.Context) error {
 			h.poke()
 			continue
 		}
+		payload := []byte(n.Payload)
+		var p part
+		if json.Unmarshal(payload, &p) == nil && p.N > 0 {
+			if p.I == 0 {
+				partID, parts, next = p.P, parts[:0], 0
+			}
+			if p.P != partID || p.I != next {
+				continue
+			}
+			parts, next = append(parts, p.B...), next+1
+			if next < p.N {
+				continue
+			}
+			payload = parts
+		}
 		var e eph
-		if json.Unmarshal([]byte(n.Payload), &e) == nil {
+		if json.Unmarshal(payload, &e) == nil {
 			b, _ := json.Marshal(Frame{T: e.T, D: e.D})
 			h.fanout(core.Audience{Kind: e.K, Target: e.G, Except: e.X}, frame{0, b})
 		}
@@ -241,8 +294,9 @@ func (h *Hub) batch(ctx context.Context) (int, error) {
 			h.revoke(e.to.Target, d.SessionID)
 		}
 		b, _ := json.Marshal(Frame{ID: e.id, T: e.t, D: e.d})
-		h.fanout(e.to, frame{e.id, b})
+		// Store before fanning out: a socket that registers in between then replays this event instead of missing it.
 		h.last.Store(e.id)
+		h.fanout(e.to, frame{e.id, b})
 		h.app.Metrics.Observe("muster_event_delivery_seconds", max(0, time.Since(e.at).Seconds()))
 	}
 	return len(evs), nil
@@ -280,6 +334,15 @@ func (h *Hub) fanout(to core.Audience, f frame) {
 				each(m)
 			}
 		}
+	case "conn":
+		id := to.Target.String()
+		for _, m := range h.users {
+			for c := range m.conns {
+				if c.id == id {
+					c.send(f)
+				}
+			}
+		}
 	}
 }
 
@@ -287,8 +350,15 @@ func (h *Hub) fanout(to core.Audience, f frame) {
 func (c *conn) send(f frame) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.dead || (f.id > 0 && f.id <= c.floor) {
+		return
+	}
 	if !c.live {
 		if f.id > 0 {
+			if len(c.hold) >= 4096 {
+				c.cancel()
+				return
+			}
 			c.hold = append(c.hold, f)
 		}
 		return
@@ -325,6 +395,8 @@ func (h *Hub) reload(ctx context.Context, u core.ID) error {
 	if m == nil {
 		return nil
 	}
+	m.load.Lock()
+	defer m.load.Unlock()
 	ch, tm, err := h.memberships(ctx, u)
 	if err != nil {
 		return err
@@ -340,6 +412,9 @@ func (h *Hub) revoke(u, sid core.ID) {
 	if m := h.users[u]; m != nil {
 		for c := range m.conns {
 			if sid.IsZero() || c.session == sid {
+				c.mu.Lock()
+				c.dead = true
+				c.mu.Unlock()
 				go c.ws.Close(4401, "signed out")
 			}
 		}
@@ -383,6 +458,12 @@ func (h *Hub) serve(c *core.Ctx) error {
 		h.touch(context.WithoutCancel(ctx), c.User.ID)
 		ws.CloseNow()
 	}()
+	// A revocation committed before this socket registered has no event left to close it, so look once.
+	var ok bool
+	if err := h.app.DB.QueryRow(ctx, `SELECT deactivated_at IS NULL AND ($2::uuid IS NULL OR EXISTS(SELECT 1 FROM sessions WHERE id=$2)) FROM users WHERE id=$1`, c.User.ID, cn.session).Scan(&ok); err != nil || !ok {
+		ws.Close(4401, "signed out")
+		return nil
+	}
 	if err := h.reload(ctx, c.User.ID); err != nil {
 		return nil
 	}
@@ -430,19 +511,35 @@ func (h *Hub) serve(c *core.Ctx) error {
 		}
 	}
 }
+
+// resume writes hello, the missed events and anything that arrived meanwhile straight to the socket, then
+// switches the connection to live delivery. Writing directly means a long backlog cannot overflow the queue.
 func (h *Hub) resume(ctx context.Context, c *conn, since int64) error {
 	upto := h.last.Load()
-	resumed := false
-	if since > 0 && since <= upto {
-		var oldest *int64
-		if err := h.app.DB.QueryRow(ctx, `SELECT min(id) FROM events`).Scan(&oldest); err != nil {
+	sent, resumed := upto, false
+	if since > 0 {
+		var oldest, newest *int64
+		if err := h.app.DB.QueryRow(ctx, `SELECT min(id),max(id) FROM events`).Scan(&oldest, &newest); err != nil {
 			return err
 		}
-		resumed = since == upto || (oldest != nil && since >= *oldest-1)
+		switch {
+		case since == upto:
+			resumed = true
+		case since < upto:
+			resumed = oldest != nil && since >= *oldest-1
+		case newest != nil && since <= *newest: // the client came from a pod that is a little ahead of this one
+			resumed, sent = true, since
+		}
 	}
-	hello, _ := json.Marshal(Frame{T: "hello", D: map[string]any{"lastId": upto, "resumed": resumed, "connId": c.id, "pod": h.app.Cfg.PodName}})
-	c.out <- hello
-	sent := upto
+	write := func(b []byte) error {
+		wctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		return c.ws.Write(wctx, websocket.MessageText, b)
+	}
+	hello, _ := json.Marshal(Frame{T: "hello", D: map[string]any{"lastId": sent, "resumed": resumed, "connId": c.id, "pod": h.app.Cfg.PodName}})
+	if err := write(hello); err != nil {
+		return err
+	}
 	if resumed && since < upto {
 		// Cap the replay: a client this far behind is better served by refetching.
 		rows, err := h.app.DB.Query(ctx, `SELECT e.id,e.type,e.data FROM events e WHERE e.id>$1 AND e.id<=$2 AND e.except_user IS DISTINCT FROM $3 AND (
@@ -464,27 +561,31 @@ func (h *Hub) resume(ctx context.Context, c *conn, since int64) error {
 			fs = [][]byte{b}
 		}
 		for _, b := range fs {
-			select {
-			case c.out <- b:
-			default:
-				return fmt.Errorf("backlog overflow")
+			if err := write(b); err != nil {
+				return err
 			}
 		}
 		h.app.Metrics.Inc("muster_websocket_resumes_total")
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	for _, f := range c.hold {
-		if f.id > sent {
-			select {
-			case c.out <- f.b:
-			default:
-				return fmt.Errorf("backlog overflow")
+	for {
+		c.mu.Lock()
+		held := c.hold
+		c.hold = nil
+		if len(held) == 0 {
+			c.live, c.floor = true, sent
+			c.mu.Unlock()
+			return nil
+		}
+		c.mu.Unlock()
+		for _, f := range held {
+			if f.id > sent {
+				if err := write(f.b); err != nil {
+					return err
+				}
+				sent = f.id
 			}
 		}
 	}
-	c.hold, c.live = nil, true
-	return nil
 }
 func (h *Hub) write(ctx context.Context, c *conn) {
 	t := time.NewTicker(25 * time.Second)

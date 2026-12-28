@@ -1,0 +1,105 @@
+// One message, in the channel or in a thread.
+import { Bookmark, CornerDownRight, Ellipsis, MessageSquareReply, Pin, Siren, SmilePlus, TriangleAlert } from 'lucide-react'
+import { createContext, memo, useContext, useState, type FocusEvent, type PointerEvent } from 'react'
+import type { ID, Message } from '@/api/types'
+import { Emoji, recentEmoji } from '@/lib/emoji'
+import { Markdown, plainText } from '@/lib/markdown'
+import { clock, daysAgo, dayName, full } from '@/lib/time'
+import { openDialog, openPanel } from '@/state/panel'
+import { discardFailed, displayName, retrySend, useStore, type LocalMessage } from '@/state/store'
+import { Avatar, Button, IconButton, cx } from '@/ui'
+import { Files } from './Files'
+import { Ack, Attachments, Burning, CallNote, Cards, Previews, Reactions, Replies, Sealed, useOwed } from './Parts'
+import { EditBox } from './EditBox'
+import { isWaiting, openThread, toggleReaction, toggleSaved } from './actions'
+
+export interface Host { place: 'channel' | 'thread'; pick(id: ID, el: HTMLElement): void; edit(id: ID | null): void; menu(id: ID, el: HTMLElement): void }
+export const HostCtx = createContext<Host>(null!)
+
+const GAP = 5 * 60000
+const quiet = (m?: Message) => m?.kind === 'system'
+/** Does this message continue the one above it, and does it start a new day? */
+export function follows(a: Message | undefined, b: Message): { same: boolean; day: boolean } {
+  const day = !a || new Date(a.createdAt).toDateString() !== new Date(b.createdAt).toDateString()
+  return { day, same: !day && !!a && a.userId === b.userId && a.kind === b.kind && !quiet(b) && !a.deletedAt && !b.priority && !b.ackRequested && (a.props.overrideName ?? '') === (b.props.overrideName ?? '') && !!a.props.broadcast === !!b.props.broadcast && !b.props.broadcast && +new Date(b.createdAt) - +new Date(a.createdAt) < GAP }
+}
+const LINES = 30
+/** Rough height from the text alone, so a long message is folded before it is drawn and nothing jumps. */
+export const isLong = (t: string) => t.length > LINES * 40 && t.split('\n').reduce((n, l) => n + 1 + Math.floor(l.length / 110), 0) > LINES
+
+function Time({ m, short }: { m: LocalMessage; short?: boolean }) {
+  if (m.pending) return <span className="msg-time sending">Sending</span>
+  return <a className="msg-time num" href={'/m/' + m.id} title={full(m.createdAt)} onClick={(e) => e.preventDefault()} tabIndex={-1}>{short ? clock(m.createdAt).replace(/\s?[AP]M$/i, '') : clock(m.createdAt)}</a>
+}
+export function DayLine({ at }: { at: string }) { const n = daysAgo(at); return <div className="day" role="separator" aria-label={dayName(at)}><span>{dayName(at)}{n < 2 && n >= 0 && <span className="day-date"> {new Date(at).toLocaleDateString([], { month: 'long', day: 'numeric' })}</span>}</span></div> }
+
+export const MessageItem = memo(function MessageItem({ id, prev, isNew, editing }: { id: ID; prev?: ID; isNew?: boolean; editing?: boolean }) {
+  const m = useStore((s) => s.messages[id]), host = useContext(HostCtx)
+  const code = useStore((s) => { const b = s.messages[id]; if (!b) return 0; const f = follows(prev ? s.messages[prev] : undefined, b); return (f.same ? 1 : 0) + (f.day ? 2 : 0) })
+  const [hot, setHot] = useState(false)
+  if (!m) return <div data-mid={id} hidden />
+  const day = host.place === 'channel' && !!(code & 2), same = !!(code & 1) && !isNew
+  const over = (e: PointerEvent) => { if (e.pointerType === 'mouse' && !e.buttons && document.getSelection()?.isCollapsed !== false) setHot(true) }
+  const blur = (e: FocusEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setHot(false) }
+  return <div className="item" data-mid={id} data-hot={hot ? '' : undefined} onPointerEnter={over} onPointerMove={hot ? undefined : over} onPointerLeave={(e) => { if (!e.currentTarget.querySelector(':focus-visible')) setHot(false) }} onFocus={() => { if (!hot && document.activeElement?.matches(':focus-visible')) setHot(true) }} onBlur={blur}>
+    {day && <DayLine at={m.createdAt} />}
+    {isNew && <div className="newline" role="separator" aria-label="New messages"><span>New</span></div>}
+    {quiet(m) ? <SystemRow m={m} /> : <Row m={m} same={same} editing={!!editing} hot={hot && !editing && !isWaiting(m) && !m.deletedAt} />}
+  </div>
+})
+
+function SystemRow({ m }: { m: Message }) { return <div className="msg sys" role="article" tabIndex={-1} data-row aria-label={plainText(m.body)}><span className="msg-gutter" /><div className="sys-body"><Markdown text={m.body} /><Time m={m} /></div></div> }
+
+function Row({ m, same, editing, hot }: { m: LocalMessage; same: boolean; editing: boolean; hot: boolean }) {
+  const host = useContext(HostCtx), user = useStore((s) => s.users[m.userId]), owed = useOwed(m)
+  const name = m.props.overrideName || displayName(user), gone = !!m.deletedAt || !!m.props.dataRemoved
+  const person = () => openPanel({ kind: 'user', userId: m.userId })
+  return <article className={cx('msg', same && 'same', m.pending && 'pending', m.failed && 'failed', m.pinnedAt && 'pinned', owed && 'owed')} tabIndex={-1} data-row aria-label={`${name}, ${clock(m.createdAt)}`}>
+    <div className="msg-gutter">{same ? <Time m={m} short /> : <button type="button" className="msg-face" onClick={person} tabIndex={-1} aria-hidden><Avatar user={m.props.overrideName ? { id: m.props.overrideName, username: m.props.overrideName, displayName: m.props.overrideName, avatarFileId: null } : user} src={m.props.overrideIcon?.startsWith('/') ? m.props.overrideIcon : undefined} size={36} /></button>}</div>
+    <div className="msg-main">
+      {(!same || !!m.pinnedAt || m.saved) && <div className="msg-head">
+        {!same && <><button type="button" className="msg-name" onClick={person}>{name}</button>{(user?.kind === 'bot' || m.props.overrideName) && <span className="msg-tag">Bot</span>}{user?.isGuest && <span className="msg-tag">Guest</span>}{user?.statusEmoji && <span title={user.statusText}><Emoji name={user.statusEmoji} size={14} /></span>}<Time m={m} /></>}
+        {m.priority && <span className={cx('msg-prio', m.priority)}>{m.priority === 'urgent' ? <Siren size={14} aria-hidden /> : <TriangleAlert size={14} aria-hidden />}{m.priority === 'urgent' ? 'Urgent' : 'Important'}</span>}
+        {m.pinnedAt && <span className="msg-mark"><Pin size={13} aria-hidden />Pinned</span>}{m.saved && <span className="msg-mark"><Bookmark size={13} aria-hidden fill="currentColor" />Saved</span>}
+      </div>}
+      {m.props.broadcast && m.rootId && host.place === 'channel' && <Context m={m} />}
+      {gone ? <p className="tomb">{m.props.dataRemoved ? 'This message was removed by an administrator.' : 'This message was deleted.'}</p>
+        : m.burned ? <Sealed m={m} />
+        : <>
+          {editing ? <EditBox m={m} done={() => host.edit(null)} /> : m.kind === 'call' ? <CallNote m={m} /> : m.body && <Body m={m} />}
+          {m.burnSeconds && m.expiresAt && !m.pending && <Burning m={m} />}
+          <Files files={m.files} />
+          {!!m.props.attachments?.length && <Attachments list={m.props.attachments} />}
+          {!!m.props.previews?.length && <Previews list={m.props.previews} />}
+          <Cards m={m} />
+          {m.props.mentionsSuppressed && <p className="msg-note">Nobody was notified as a group: this channel has {m.props.mentionsSuppressed.members} people and the limit is {m.props.mentionsSuppressed.limit}.</p>}
+          {m.ackRequested && !isWaiting(m) && <Ack m={m} />}
+          <Reactions m={m} pick={(el) => host.pick(m.id, el)} />
+        </>}
+      {host.place === 'channel' && !m.rootId && <Replies m={m} open={() => openThread(m)} />}
+      {m.failed && <div className="msg-failed" role="alert"><span>Not sent. {m.failed}</span><Button small onClick={() => retrySend(m.id)}>Try again</Button><Button small kind="quiet" onClick={() => discardFailed(m.id)}>Discard</Button></div>}
+    </div>
+    {hot && <Toolbar m={m} />}
+  </article>
+}
+
+function Body({ m }: { m: Message }) {
+  const long = isLong(m.body), history = useStore((s) => m.userId === s.me!.id || !!s.channels[m.channelId]?.canManage); const [open, setOpen] = useState(false)
+  return <div className="msg-body"><div className={cx(long && !open && 'folded')} data-src={m.id}><Markdown text={m.body} /></div>
+    {long && <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show the whole message'}</button>}
+    {m.editedAt && (!history ? <span className="edited" title={`Edited ${full(m.editedAt)}`}>edited</span> : <button type="button" className="edited" title={`Edited ${full(m.editedAt)}`} onClick={() => openDialog({ kind: 'revisions', messageId: m.id })}>edited</button>)}</div>
+}
+function Context({ m }: { m: Message }) {
+  const root = useStore((s) => s.messages[m.rootId!]), who = useStore((s) => (root ? displayName(s.users[root.userId]) : ''))
+  return <button type="button" className="msg-context" onClick={() => openThread(m, m.id)}><CornerDownRight size={14} aria-hidden /><span className="truncate">{root && !root.deletedAt && !root.burnSeconds ? <>Replied to {who}: {plainText(root.body).split('\n')[0] || 'a file'}</> : 'Replied in a thread'}</span></button>
+}
+function Toolbar({ m }: { m: Message }) {
+  const host = useContext(HostCtx); const [recent] = useState(() => recentEmoji(3)); const thread = host.place === 'thread'
+  return <div className="bar-hot" role="toolbar" aria-label="Message actions">
+    {!thread && recent.map((e) => <button key={e} type="button" className="icon-btn sm bar-em" aria-label={`React with ${e.replaceAll('_', ' ')}`} title={`:${e}:`} onClick={() => toggleReaction(m.id, e)}><Emoji name={e} size={16} /></button>)}
+    <IconButton small label="React" shortcut="E" onClick={(e) => host.pick(m.id, e.currentTarget)}><SmilePlus size={17} /></IconButton>
+    {!thread && <IconButton small label="Reply in thread" shortcut="R" onClick={() => openThread(m)}><MessageSquareReply size={17} /></IconButton>}
+    <IconButton small label={m.saved ? 'Remove from saved' : 'Save for later'} shortcut="S" aria-pressed={m.saved} onClick={() => void toggleSaved(m)}><Bookmark size={17} fill={m.saved ? 'currentColor' : 'none'} /></IconButton>
+    <IconButton small label="More" aria-haspopup="menu" onClick={(e) => host.menu(m.id, e.currentTarget)}><Ellipsis size={17} /></IconButton>
+  </div>
+}

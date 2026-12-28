@@ -1,0 +1,312 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"muster/internal/core"
+
+	"github.com/jackc/pgx/v5"
+)
+
+const sessionLabel = "sessions.refresh"
+
+func errEnded() error {
+	return &core.Error{Status: 401, Code: "unauthenticated", Msg: "Your session has ended. Sign in again."}
+}
+
+// authenticate resolves the caller from a bearer token or the session cookie.
+func (s *service) authenticate(r *http.Request) (*core.User, *core.Session, error) {
+	if h := r.Header.Get("Authorization"); len(h) > 7 && strings.EqualFold(h[:7], "bearer ") {
+		u, err := s.tokenUser(r.Context(), strings.TrimSpace(h[7:]))
+		return u, nil, err
+	}
+	raw := s.cookie(r, "muster_session")
+	if raw == "" {
+		return nil, nil, core.ErrUnauthenticated
+	}
+	ctx := r.Context()
+	hash := core.HashToken(raw)
+	sess, checked, seen, refreshable, err := s.loadSession(ctx, hash)
+	if err != nil {
+		return nil, nil, err
+	}
+	if every := s.app.Cfg.OIDC.RevalidateEvery; s.idp != nil && every > 0 && refreshable && time.Since(checked) > every {
+		s.revalidate(context.WithoutCancel(ctx), sess.ID)
+		if sess, _, seen, _, err = s.loadSession(ctx, hash); err != nil {
+			return nil, nil, err
+		}
+	}
+	touch := time.Minute
+	if idle := s.app.Cfg.SessionIdle; idle > 0 {
+		touch = min(touch, idle/4)
+	}
+	if time.Since(seen) > touch {
+		if _, err := s.app.DB.Exec(ctx, `UPDATE sessions SET last_seen_at=now() WHERE id=$1 AND last_seen_at < now() - make_interval(secs=>$2::float8)`, sess.ID, touch.Seconds()); err != nil {
+			return nil, nil, err
+		}
+	}
+	u, err := s.app.UserByID(ctx, sess.UserID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return u, sess, nil
+}
+
+func (s *service) loadSession(ctx context.Context, hash []byte) (sess *core.Session, checked, seen time.Time, refreshable bool, err error) {
+	sess = &core.Session{}
+	err = s.app.DB.QueryRow(ctx, `SELECT s.id,s.user_id,s.expires_at,s.checked_at,s.last_seen_at,s.refresh_enc IS NOT NULL FROM sessions s JOIN users u ON u.id=s.user_id
+		WHERE s.token_hash=$1 AND s.expires_at>now() AND u.deactivated_at IS NULL AND ($2::float8<=0 OR s.last_seen_at>now()-make_interval(secs=>$2::float8))`,
+		hash, s.app.Cfg.SessionIdle.Seconds()).Scan(&sess.ID, &sess.UserID, &sess.ExpiresAt, &checked, &seen, &refreshable)
+	if core.IsNoRows(err) {
+		err = errEnded()
+	}
+	return
+}
+
+func (s *service) tokenUser(ctx context.Context, token string) (*core.User, error) {
+	bad := &core.Error{Status: 401, Code: "unauthenticated", Msg: "That access token is not valid. It may have expired or been deleted."}
+	if !strings.HasPrefix(token, "mst_") {
+		return nil, bad
+	}
+	var id, uid core.ID
+	var used *time.Time
+	var source string
+	err := s.app.DB.QueryRow(ctx, `SELECT t.id,t.user_id,t.last_used_at,u.auth_source FROM access_tokens t JOIN users u ON u.id=t.user_id
+		WHERE t.token_hash=$1 AND (t.expires_at IS NULL OR t.expires_at>now()) AND u.deactivated_at IS NULL`, core.HashToken(token)).Scan(&id, &uid, &used, &source)
+	if core.IsNoRows(err) {
+		return nil, bad
+	}
+	if err != nil {
+		return nil, err
+	}
+	// The required-group rule applies to tokens too, using the groups recorded at the last sign-in.
+	if req := s.app.Cfg.OIDC.RequiredGroups; source == "oidc" && len(req) > 0 {
+		var groups []string
+		if err := s.app.DB.QueryRow(ctx, `SELECT COALESCE(array_agg(g.external_id),'{}') FROM group_members m JOIN groups g ON g.id=m.group_id WHERE m.user_id=$1 AND g.source='oidc'`, uid).Scan(&groups); err != nil {
+			return nil, err
+		}
+		if !s.allowedIn(groups) {
+			return nil, bad
+		}
+	}
+	if used == nil || time.Since(*used) > time.Minute {
+		if _, err := s.app.DB.Exec(ctx, `UPDATE access_tokens SET last_used_at=now() WHERE id=$1`, id); err != nil {
+			return nil, err
+		}
+	}
+	return s.app.UserByID(ctx, uid)
+}
+
+// newSession signs the browser in. The cookie is always new, and any session it replaces is ended.
+func (s *service) newSession(c *core.Ctx, uid core.ID, sid, idToken, refresh string) error {
+	ctx := c.Context()
+	secret, hash := core.Token("")
+	id := core.NewID()
+	var sealed []byte
+	if refresh != "" {
+		sealed = s.app.Seal(sessionLabel, refresh)
+	}
+	var sidArg, idtArg any
+	if sid != "" {
+		sidArg = sid
+	}
+	if idToken != "" {
+		idtArg = idToken
+	}
+	err := s.app.Tx(ctx, func(tx *core.Tx) error {
+		if old := s.cookie(c.R, "muster_session"); old != "" {
+			rows, err := tx.Query(ctx, `DELETE FROM sessions WHERE token_hash=$1 RETURNING id,user_id`, core.HashToken(old))
+			if err != nil {
+				return err
+			}
+			if err := emitRevoked(ctx, tx, rows); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO sessions(id,token_hash,user_id,oidc_sid,id_token,refresh_enc,user_agent,ip,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+make_interval(secs=>$9::float8))`,
+			id, hash, uid, sidArg, idtArg, sealed, core.Truncate(c.R.UserAgent(), 300), c.IP(), s.app.Cfg.SessionTTL.Seconds())
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	s.setCookie(c, "muster_session", secret, s.app.Cfg.SessionTTL)
+	if c.User, err = s.app.UserByID(ctx, uid); err != nil {
+		return err
+	}
+	c.Session = &core.Session{ID: id, UserID: uid}
+	method := "local"
+	if refresh != "" || idToken != "" {
+		method = "oidc"
+	}
+	s.app.Audit(c, "login", "user", uid.String(), map[string]any{"method": method}, "success")
+	s.app.Metrics.Inc("muster_auth_logins_total", "method", method, "outcome", "success")
+	return nil
+}
+
+// revalidate asks the provider whether a session is still good and applies what it now says about the person.
+// The claim on the row makes this single-flight across pods without holding a transaction over the network call.
+func (s *service) revalidate(ctx context.Context, sessionID core.ID) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	var uid core.ID
+	var sealed []byte
+	err := s.app.DB.QueryRow(ctx, `UPDATE sessions SET checking_until=now()+interval '30 seconds' WHERE id=$1 AND refresh_enc IS NOT NULL
+		AND checked_at < now()-make_interval(secs=>$2::float8) AND (checking_until IS NULL OR checking_until<now()) RETURNING user_id,refresh_enc`,
+		sessionID, s.app.Cfg.OIDC.RevalidateEvery.Seconds()).Scan(&uid, &sealed)
+	if err != nil {
+		if !core.IsNoRows(err) {
+			s.app.Log.Error("revalidation claim failed", "err", err)
+		}
+		return
+	}
+	end := func(reason string) {
+		err := s.app.Tx(ctx, func(tx *core.Tx) error {
+			if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE id=$1`, sessionID); err != nil {
+				return err
+			}
+			return revoked(ctx, tx, uid, sessionID)
+		})
+		if err != nil {
+			s.app.Log.Error("could not end session", "err", err)
+			return
+		}
+		s.app.Audit(nil, "session.ended", "user", uid.String(), map[string]any{"reason": reason}, "success")
+	}
+	refresh, err := s.app.Open(sessionLabel, sealed)
+	if err != nil {
+		end("stored refresh token cannot be read; the encryption key may have changed")
+		return
+	}
+	// Anything short of a clear refusal keeps the session until its lifetime ends; try again in 30 seconds.
+	later := func(err error) { s.app.Log.Warn("session revalidation postponed", "err", err) }
+	tok, err := s.idp.token(ctx, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}})
+	var oe *oauthError
+	if errors.As(err, &oe) && oe.Code == "invalid_grant" {
+		end("the sign-in service says this session is over")
+		return
+	}
+	if err != nil {
+		later(err)
+		return
+	}
+	if tok.Refresh != "" { // save the rotated token before anything else can fail
+		if _, err := s.app.DB.Exec(ctx, `UPDATE sessions SET refresh_enc=$2 WHERE id=$1`, sessionID, s.app.Seal(sessionLabel, tok.Refresh)); err != nil {
+			later(err)
+			return
+		}
+	}
+	idt, err := s.idp.verify(ctx, tok.ID)
+	if err == nil {
+		err = idt.checkID(s.app.Cfg.OIDC.Issuer, s.app.Cfg.OIDC.ClientID, "", tok.Access, time.Now())
+	}
+	if err != nil {
+		later(err)
+		return
+	}
+	var subject string
+	if err := s.app.DB.QueryRow(ctx, `SELECT COALESCE(oidc_subject,'') FROM users WHERE id=$1`, uid).Scan(&subject); err != nil {
+		later(err)
+		return
+	}
+	if subject != idt.claims.str("sub") {
+		end("the refreshed token names a different person")
+		return
+	}
+	who := s.identity(ctx, idt, tok.Access)
+	if !s.allowedIn(who.groups) {
+		// Record the loss too, so that access tokens stop working.
+		if err := s.app.Tx(ctx, func(tx *core.Tx) error { return syncGroupClaim(ctx, tx, uid, who.groups) }); err != nil {
+			later(err)
+			return
+		}
+		end("no longer in a required group")
+		return
+	}
+	if _, err := s.provision(ctx, who); err != nil {
+		var ce *core.Error
+		if errors.As(err, &ce) {
+			end(ce.Msg)
+			return
+		}
+		later(err)
+		return
+	}
+	if _, err := s.app.DB.Exec(ctx, `UPDATE sessions SET checked_at=now(), checking_until=NULL, id_token=$2 WHERE id=$1`, sessionID, tok.ID); err != nil {
+		later(err)
+	}
+}
+
+// revalidateConnected covers people who have the app open but are sending no requests, so that disabling an account
+// in the provider also stops their live updates.
+func (s *service) revalidateConnected(ctx context.Context) error {
+	rows, err := s.app.DB.Query(ctx, `SELECT id FROM sessions s WHERE refresh_enc IS NOT NULL AND expires_at>now() AND checked_at < now()-make_interval(secs=>$1::float8)
+		AND EXISTS(SELECT 1 FROM connections c WHERE c.user_id=s.user_id AND c.updated_at>now()-interval '75 seconds') ORDER BY checked_at LIMIT 500`, s.app.Cfg.OIDC.RevalidateEvery.Seconds())
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[core.ID])
+	if err != nil {
+		return err
+	}
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 4)
+	deadline := time.Now().Add(45 * time.Second) // a slow provider must not hold the job; the rest go next time
+	for _, id := range ids {
+		if ctx.Err() != nil || time.Now().After(deadline) {
+			break
+		}
+		slots <- struct{}{}
+		wg.Add(1)
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			s.revalidate(ctx, id)
+		}()
+	}
+	wg.Wait()
+	return nil
+}
+
+// revoked tells every pod to close the sockets of one session, or of all of a person's sessions when session is zero.
+func revoked(ctx context.Context, tx *core.Tx, user, session core.ID) error {
+	return tx.Emit(ctx, core.ToUser(user), "session.revoked", map[string]any{"sessionId": session})
+}
+
+func countRevoked(ctx context.Context, tx *core.Tx, rows pgx.Rows) (int, error) {
+	type pair struct{ s, u core.ID }
+	gone, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (p pair, err error) { err = r.Scan(&p.s, &p.u); return })
+	if err != nil {
+		return 0, err
+	}
+	for _, p := range gone {
+		if err := revoked(ctx, tx, p.u, p.s); err != nil {
+			return 0, err
+		}
+	}
+	return len(gone), nil
+}
+
+func emitRevoked(ctx context.Context, tx *core.Tx, rows pgx.Rows) error {
+	_, err := countRevoked(ctx, tx, rows)
+	return err
+}
+
+// RevokeUser signs a person out everywhere: their sessions end, their sockets close on every pod and their personal
+// access tokens are deleted. Bot tokens are kept (a deactivated bot's tokens are refused anyway).
+func RevokeUser(ctx context.Context, app *core.App, userID core.ID) error {
+	return app.Tx(ctx, func(tx *core.Tx) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, userID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM access_tokens t USING users u WHERE u.id=t.user_id AND u.kind='person' AND t.user_id=$1`, userID); err != nil {
+			return err
+		}
+		return revoked(ctx, tx, userID, core.ID{})
+	})
+}

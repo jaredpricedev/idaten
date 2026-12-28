@@ -33,7 +33,7 @@ Times are RFC 3339 UTC. PATCH changes only the fields sent.
 | `POST /direct` `{userIds}` → `MyChannel` (dm for 1 other, group for 2–7) |
 | `GET /channels/{id}` → `MyChannel` · `PATCH /channels/{id}` `{name,purpose,header,posting,classification,accessPolicy,kind,retentionDays}` |
 | `POST /channels/{id}/join` · `/leave` · `/archive` · `/unarchive` |
-| `GET /channels/{id}/members?q&cursor` → `ChannelMember` · `POST` `{userIds}` · `PATCH /channels/{id}/members/{userId}` `{role}` · `DELETE` |
+| `GET /channels/{id}/members?q&cursor` → `ChannelMember` (the first page without `q` adds `total`) · `POST` `{userIds}` · `PATCH /channels/{id}/members/{userId}` `{role}` · `DELETE` |
 | `PATCH /channels/{id}/me` `{notify,muted,hidden}` |
 | `POST /channels/{id}/read` `{seq}` | marks read up to seq (may move backwards: "mark unread from here"); clears mention rows at or below it |
 | `GET /channels/{id}/bookmarks` · `POST` · `PATCH /bookmarks/{id}` · `DELETE /bookmarks/{id}` |
@@ -52,7 +52,7 @@ Times are RFC 3339 UTC. PATCH changes only the fields sent.
 | `POST /messages/{id}/forward` `{channelId, comment}` · `PUT\|DELETE /messages/{id}/saved` `{remindAt}` |
 | `GET /channels/{id}/pins` → items `Message` · `GET /saved` → items `Saved` |
 | `GET /threads?filter=unread\|all&cursor` → items `ThreadSummary` · `PUT /messages/{id}/follow` `{following}` · `POST /messages/{id}/thread/read` `{seq}` |
-| `GET /catch-up` → `CatchUp` · `POST /catch-up/done` `{messageIds}` or `{all:true}` |
+| `GET /catch-up` → `CatchUp` · `POST /catch-up/done` `{messageIds}` or `{all:true}`; `{messageIds, undo:true}` puts back what the call that cleared them cleared |
 | `PUT /drafts` `{channelId,rootId,body,props}` (empty body deletes; syncs to my other devices) |
 | `GET /scheduled` · `POST /scheduled` `{channelId,rootId,body,fileIds,priority,sendAt}` · `PATCH /scheduled/{id}` · `DELETE /scheduled/{id}` · `POST /scheduled/{id}/send` |
 | `GET /search?q&teamId&cursor` → `SearchResult` | operators: `from:user` `in:channel` `before:2026-01-31` `after:` `on:` `has:file\|link\|pin\|reaction` `is:thread\|saved\|unread` `"exact phrase"` `-word`; partial words match |

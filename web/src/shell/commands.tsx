@@ -1,0 +1,23 @@
+import { Bell, Bookmark, CircleUser, FilePenLine, Hash, KanbanSquare, Keyboard, ListChecks, LogOut, MessagesSquare, Moon, Plus, Search, Settings, Shield, Smile, SquareCheck, Users } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { get, savePrefs, signOut } from '@/state/store'
+import { openDialog } from '@/state/panel'
+import { currentTeam, go, mod, useNav } from './nav'
+import { fail } from './hooks'
+
+export interface Command { id: string; name: string; words?: string; icon: ReactNode; keys?: string; run: () => void }
+export function commands(): Command[] {
+  const s = get(), me = s.me!; const team = currentTeam(), g = me.isGuest, i = 17; const dark = document.documentElement.dataset.theme === 'dark'
+  const l: (Command | false)[] = [
+    { id: 'catch-up', name: 'Catch up', words: 'inbox mentions', icon: <Bell size={i} />, run: () => go('/catch-up') }, { id: 'threads', name: 'Threads', icon: <MessagesSquare size={i} />, run: () => go('/threads') }, { id: 'saved', name: 'Saved', words: 'bookmarks reminders later', icon: <Bookmark size={i} />, run: () => go('/saved') }, { id: 'drafts', name: 'Drafts and scheduled', icon: <FilePenLine size={i} />, run: () => go('/drafts') }, { id: 'work', name: 'Work', words: 'boards jira playbooks runs tasks', icon: <KanbanSquare size={i} />, run: () => go('/work') },
+    { id: 'search', name: 'Search messages', icon: <Search size={i} />, keys: mod + 'Shift+F', run: () => go('/search') },
+    { id: 'direct', name: 'New message', words: 'direct dm group', icon: <Plus size={i} />, run: () => openDialog({ kind: 'direct' }) },
+    !g && !!team && { id: 'channel', name: 'New channel', words: 'create', icon: <Hash size={i} />, run: () => openDialog({ kind: 'channel-create' }) }, !g && !!team && { id: 'browse', name: 'Browse channels', words: 'join find', icon: <Hash size={i} />, run: () => openDialog({ kind: 'channel-browse' }) },
+    !!s.settings?.jiraEnabled && { id: 'jira', name: 'New Jira issue', words: 'create ticket', icon: <SquareCheck size={i} />, run: () => openDialog({ kind: 'jira-create' }) }, !g && !!team && { id: 'run', name: 'Start a run', words: 'incident playbook checklist', icon: <ListChecks size={i} />, run: () => openDialog({ kind: 'run-start' }) },
+    { id: 'status', name: 'Set a status', words: 'away busy', icon: <Smile size={i} />, run: () => openDialog({ kind: 'status' }) }, !g && { id: 'team', name: 'Join or create a team', icon: <Users size={i} />, run: () => openDialog({ kind: 'team-create' }) },
+    { id: 'theme', name: dark ? 'Use the light theme' : 'Use the dark theme', words: 'appearance mode', icon: <Moon size={i} />, run: () => void savePrefs({ theme: dark ? 'light' : 'dark' }).catch(fail) }, { id: 'unread', name: useNav.getState().unreadOnly ? 'Show all channels' : 'Show unread channels only', icon: <Hash size={i} />, run: () => useNav.setState((n) => ({ unreadOnly: !n.unreadOnly })) },
+    { id: 'settings', name: 'Settings', words: 'preferences', icon: <Settings size={i} />, run: () => go('/settings') }, { id: 'notifications', name: 'Notification settings', words: 'quiet hours push email', icon: <Bell size={i} />, run: () => go('/settings/notifications') }, { id: 'profile', name: 'Edit my profile', words: 'avatar photo', icon: <CircleUser size={i} />, run: () => go('/settings/profile') },
+    me.permissions.length > 0 && { id: 'admin', name: 'Administration', words: 'system console users audit', icon: <Shield size={i} />, run: () => go('/admin') }, { id: 'keys', name: 'Keyboard shortcuts', icon: <Keyboard size={i} />, keys: mod + '/', run: () => openDialog({ kind: 'shortcuts' }) }, { id: 'out', name: 'Sign out', words: 'log out logout', icon: <LogOut size={i} />, run: () => void signOut() },
+  ]
+  return l.filter((x): x is Command => !!x)
+}

@@ -1,0 +1,21 @@
+.md { overflow-wrap: anywhere; min-width: 0; }
+.md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
+.md p, .md ul, .md ol, .md blockquote, .md-code, .md-table { margin: 0 0 var(--s2); }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { margin: var(--s3) 0 var(--s1); font-size: var(--t-md); } .md h1 { font-size: 20px; } .md h2 { font-size: var(--t-lg); }
+.md ul, .md ol { padding-left: 22px; } .md ul { list-style: disc; } .md ol { list-style: decimal; } .md ul ul, .md ul ol, .md ol ul, .md ol ol { margin: 0; } .md li::marker { color: var(--ink-2); } .md li > p { margin: 0; }
+.md li.md-task { list-style: none; margin-left: -20px; } .md-check { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; border: 1.5px solid var(--line-strong); border-radius: 3px; } .md-check.on { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 2.5px var(--surface); }
+.md blockquote { padding: 1px 0 1px var(--s3); border-left: 3px solid var(--line-strong); color: var(--ink-2); } .md blockquote > :last-child { margin-bottom: 0; }
+.md hr { height: 1px; border: 0; margin: var(--s3) 0; background: var(--line); }
+.md :not(pre) > code { padding: 1px 5px; border: 1px solid var(--line); border-radius: var(--r1); background: var(--sunken); font-size: .9em; }
+.md-img { display: block; max-width: min(100%, 420px); max-height: 320px; border-radius: var(--r2); }
+.md-at { padding: 0 3px; border-radius: var(--r1); background: var(--accent-soft); color: var(--accent); font-weight: 550; } [data-theme='dark'] .md-at { color: var(--link); } .md-at[role] { cursor: pointer; } .md-at[role]:hover { text-decoration: underline; }
+.md-at.me, [data-theme='dark'] .md-at.me { background: var(--flag-soft); color: var(--ink); box-shadow: inset 0 -2px 0 var(--flag); }
+.md-ch { font-weight: 550; }
+.md .emoji { font-size: 1.2em; } .md .md-emoji { width: 1.45em; height: 1.45em; } .md.jumbo .emoji { font-size: 32px; } .md.jumbo .md-emoji { width: 40px; height: 40px; }
+.md-code { border: 1px solid var(--line); border-radius: var(--r2); background: var(--sunken); overflow: hidden; max-width: 100%; }
+.md-code-head { display: flex; align-items: center; gap: var(--s1); padding: 2px 4px 2px 10px; color: var(--ink-2); font-size: var(--t-xs); user-select: none; } .md-code-head span { flex: 1; }
+.md-code-head button { min-height: 24px; padding: 0 8px; border: 0; border-radius: var(--r1); background: none; color: var(--ink-2); font-size: var(--t-xs); } .md-code-head button:hover { background: var(--hover); color: var(--ink); } .md-code-head button[aria-pressed='true'] { background: var(--selected); color: var(--ink); }
+.md pre { margin: 0; padding: 4px 12px 10px; overflow: auto; max-height: 460px; font-size: 13px; line-height: 1.5; tab-size: 4; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; } .md pre code { font-size: inherit; overflow-wrap: normal; } .md pre:focus-visible { outline-offset: -2px; } .md-code.wrap pre { white-space: pre-wrap; } .md-code.wrap pre code { overflow-wrap: anywhere; }
+.md-table { overflow-x: auto; max-width: 100%; scrollbar-width: thin; } .md table { border-collapse: collapse; font-size: var(--t-sm); font-variant-numeric: tabular-nums; overflow-wrap: normal; } .md th, .md td { padding: 5px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; } .md th { background: var(--sunken); font-weight: 600; }
+.md.compact { font-size: var(--t-sm); } .md.compact > * { margin: 0; } .md.compact h1, .md.compact h2 { font-size: inherit; } .md.compact .md-code-head { display: none; } .md.compact pre { max-height: 72px; padding: 6px 10px; overflow: hidden; } .md.compact .md-img { max-height: 72px; }
+.hljs-comment, .hljs-quote, .hljs-meta { color: var(--ink-3); } .hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-built_in, .hljs-type { color: var(--doing); } .hljs-string, .hljs-regexp, .hljs-addition, .hljs-symbol { color: var(--ok); } .hljs-number, .hljs-variable, .hljs-template-variable { color: var(--warn); } .hljs-attr, .hljs-attribute, .hljs-title, .hljs-name, .hljs-section { color: var(--accent); } .hljs-deletion { color: var(--danger); } .hljs-emphasis { font-style: italic; } .hljs-strong { font-weight: 650; }

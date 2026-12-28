@@ -200,3 +200,20 @@ func Truncate(s string, n int) string {
 	}
 	return strings.TrimSpace(string(r[:n-1])) + "…"
 }
+
+// WithSlices replaces nil slices with empty ones, so they marshal as [] and never null.
+func (m Message) WithSlices() Message {
+	if m.Repliers == nil {
+		m.Repliers = []ID{}
+	}
+	if m.Files == nil {
+		m.Files = []File{}
+	}
+	if m.Reactions == nil {
+		m.Reactions = []Reaction{}
+	}
+	if m.Acks == nil {
+		m.Acks = []Ack{}
+	}
+	return m
+}

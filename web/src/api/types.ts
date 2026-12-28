@@ -59,6 +59,7 @@ export interface MessageProps {
   attachments?: Attachment[]                       // Mattermost and Slack compatible
   previews?: { url: string; title: string; description: string; site: string }[]
   jiraKeys?: string[]                              // issue keys found in the body; render a live card for each
+  mentionsSuppressed?: { limit: number; members: number } // @channel/@here reached more members than allowed; nobody was notified by it
   runId?: ID; pageId?: ID; callId?: ID
   broadcast?: boolean                              // reply also shown in channel
   dataRemoved?: boolean                            // spillage removal; body is gone
@@ -102,7 +103,7 @@ export interface RunDetail extends Run { tasks: RunTask[]; timeline: { id: numbe
 // ─── pages and calls
 export interface Page { id: ID; channelId: ID; parentId: ID | null; title: string; emoji: string; creatorId: ID | null; updatedBy: ID | null; position: number; createdAt: Time; updatedAt: Time; canEdit: boolean }
 export interface PageVersion { id: ID; title: string; userId: ID | null; createdAt: Time }
-export interface Call { id: ID; channelId: ID; startedBy: ID | null; startedAt: Time; endedAt: Time | null; participants: { userId: ID; joinedAt: Time; muted: boolean; sharing: boolean; handRaised: boolean }[] }
+export interface Call { id: ID; channelId: ID; startedBy: ID | null; startedAt: Time; endedAt: Time | null; participants: { userId: ID; connId: ID | null /* socket to signal */; joinedAt: Time; muted: boolean; sharing: boolean; handRaised: boolean }[] }
 export interface CallJoin { call: Call; iceServers: { urls: string[]; username?: string; credential?: string }[]; maxParticipants: number }
 
 // ─── integrations
@@ -113,7 +114,7 @@ export interface Bot { user: User; ownerId: ID; tokens: AccessToken[] }
 export interface AccessToken { id: ID; name: string; lastUsedAt: Time | null; expiresAt: Time | null; createdAt: Time; token?: string /* only on create */ }
 
 // ─── admin
-export interface AdminUser extends User { authSource: string; lastActiveAt: Time | null; createdAt: Time; attributes: Record<string, string[]>; sessionCount: number; groups: string[] }
+export interface AdminUser extends User { authSource: string; lastActiveAt: Time | null; createdAt: Time; attributes: Record<string, string[]>; sessionCount: number; groups: string[]; managedBy: string /* identity provider that rewrites roles, guest and attributes at next sign-in; "" = none */ }
 export interface Group { id: ID; name: string; displayName: string; source: 'custom' | 'oidc'; externalId: string | null; mentionable: boolean; memberCount: number }
 export interface GroupLink { id: ID; groupId: ID; kind: 'team' | 'channel' | 'role'; target: string; targetName: string; asAdmin: boolean }
 export interface Role { name: string; displayName: string; permissions: string[]; builtIn: boolean; memberCount: number }

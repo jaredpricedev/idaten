@@ -1,0 +1,45 @@
+// Keeps a message list still while things change around it. The browser's own anchoring is off: this runs before each
+// paint, after layout, so rows added above, pictures and expanding blocks never move what is being read.
+import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
+
+export interface Scroller {
+  box: RefObject<HTMLDivElement | null>; body: RefObject<HTMLDivElement | null>
+  /** Read the position after a scroll. */
+  note(): void
+  /** Put the position back after a change. */
+  hold(): void
+  toEnd(): void
+  /** Bring a row to a place in the window, 0 = top, 1 = bottom. */
+  toRow(el: HTMLElement, place: number): void
+  atEnd(): boolean
+  firstVisible(): HTMLElement | null
+}
+const SLACK = 40
+export function useScroller(follow: () => boolean, moved?: () => void): Scroller {
+  const box = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null)
+  const f = useRef(follow), m = useRef(moved); f.current = follow; m.current = moved
+  const s = useMemo<Scroller>(() => {
+    let end = false, marks: { el: Element; top: number }[] = []
+    const rows = () => body.current!.children
+    const first = () => { const r = rows(), top = box.current!.getBoundingClientRect().top; let lo = 0, hi = r.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (r[mid].getBoundingClientRect().bottom > top + 1) hi = mid; else lo = mid + 1 } return lo }
+    const note = () => {
+      const b = box.current; if (!b || !body.current) return
+      end = f.current() && b.scrollHeight - b.scrollTop - b.clientHeight < SLACK
+      const top = b.getBoundingClientRect().top, r = rows(); marks = []
+      for (let i = first(); i < r.length && marks.length < 12; i++) marks.push({ el: r[i], top: r[i].getBoundingClientRect().top - top })
+    }
+    const hold = () => {
+      const b = box.current; if (!b || !body.current) return
+      if (end) { if (b.scrollHeight - b.scrollTop - b.clientHeight > 0.5) b.scrollTop = b.scrollHeight }
+      else { const k = marks.find((x) => x.el.isConnected && x.el.parentElement === body.current); if (k) { const d = k.el.getBoundingClientRect().top - b.getBoundingClientRect().top - k.top; if (Math.abs(d) > 0.5) b.scrollTop += d } }
+      m.current?.()
+    }
+    return { box, body, note, hold, atEnd: () => end, firstVisible: () => (body.current && box.current ? (rows()[first()] as HTMLElement) ?? null : null),
+      toEnd() { const b = box.current; if (!b) return; b.scrollTop = b.scrollHeight; note(); m.current?.() },
+      toRow(el, place) { const b = box.current; if (!b) return; const go = () => { const r = el.getBoundingClientRect(), w = b.getBoundingClientRect(); b.scrollTop += r.top - w.top - Math.max(0, (w.height - r.height) * place) }; go(); go(); note(); m.current?.() } }
+  }, [])
+  useLayoutEffect(() => { const o = new ResizeObserver(() => s.hold()); o.observe(s.box.current!); o.observe(s.body.current!); return () => o.disconnect() }, [s])
+  return s
+}
+/** Rows are laid out once in full, so the browser knows their real height, and only then skipped while off screen. */
+export function settle(body: HTMLElement | null) { requestAnimationFrame(() => requestAnimationFrame(() => { for (const r of body?.querySelectorAll<HTMLElement>(':scope > :not([data-settled])') ?? []) r.dataset.settled = '' })) }

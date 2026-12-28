@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -90,6 +91,17 @@ type querier interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
+// Decide fills CanRead, CanPost and CanManage from Channel, Member, Role and TeamRole. Callers that load many
+// channels in one query use it so that lists and single checks cannot disagree.
+func (x *ChannelAccess) Decide(u *User) {
+	c := &x.Channel
+	inTeam := c.Direct() || x.TeamRole != ""
+	allowed := c.Policy.Allows(u.Attributes)
+	x.CanRead = allowed && inTeam && (x.Member || (c.Kind == "public" && !u.IsGuest))
+	x.CanManage = x.CanRead && !c.Direct() && ((x.Member && x.Role == "admin") || (x.TeamRole == "admin" && (x.Member || c.Kind == "public")))
+	x.CanPost = x.CanRead && x.Member && c.ArchivedAt == nil && (c.Posting == "everyone" || x.CanManage)
+}
+
 // Access returns what u may do in a channel. It returns NotFound when u may not even know the channel exists.
 func (a *App) Access(ctx context.Context, u *User, channelID ID) (*ChannelAccess, error) {
 	return AccessVia(ctx, a.DB, u, channelID)
@@ -108,18 +120,13 @@ func AccessVia(ctx context.Context, q querier, u *User, channelID ID) (*ChannelA
 	if err != nil {
 		return nil, err
 	}
-	c := &x.Channel
 	if role != nil {
 		x.Member, x.Role = true, *role
 	}
 	if teamRole != nil {
 		x.TeamRole = *teamRole
 	}
-	inTeam := c.Direct() || teamRole != nil
-	allowed := c.Policy.Allows(u.Attributes)
-	x.CanRead = allowed && inTeam && (x.Member || (c.Kind == "public" && !u.IsGuest))
-	x.CanManage = !c.Direct() && allowed && ((x.Member && x.Role == "admin") || (x.TeamRole == "admin" && (x.Member || c.Kind == "public")))
-	x.CanPost = x.CanRead && x.Member && c.ArchivedAt == nil && (c.Posting == "everyone" || x.CanManage)
+	x.Decide(u)
 	if !x.CanRead {
 		return nil, NotFound("That channel")
 	}
@@ -193,7 +200,9 @@ func (t *Tx) AddTeamMember(ctx context.Context, team, user ID, role, source stri
 		return err
 	}
 	if err := t.QueryRow(ctx, `SELECT id FROM channels WHERE team_id=$1 AND slug='general'`, team).Scan(&general); err == nil && !guest {
-		if err := t.AddChannelMember(ctx, general, user, "member", source); err != nil {
+		// An access rule on general keeps the person out of that channel, not out of the team.
+		var refused *Error
+		if err := t.AddChannelMember(ctx, general, user, "member", source); err != nil && !errors.As(err, &refused) {
 			return err
 		}
 	} else if err != nil && !IsNoRows(err) {

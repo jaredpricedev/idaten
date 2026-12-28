@@ -1,0 +1,111 @@
+import { Suspense, lazy, useEffect, useRef, type ReactNode } from 'react'
+import { create } from 'zustand'
+import { ArrowLeft, Check, Hash, Lock, Undo2, Users } from 'lucide-react'
+import type { CatchUpItem, Channel, ID } from '@/api/types'
+import { Avatar, Button, cx, IconButton } from '@/ui'
+import { channelTitle, displayName, get, refreshCatchUp, useShared, useStore } from '@/state/store'
+import { ago, clock, dayName, daysAgo, full, stamp } from '@/lib/time'
+import { fail, Failed, typing, useLoad, useMedia, Wait } from '@/shell/hooks'
+import { go } from '@/shell/nav'
+import { Context, type Around } from './Context'
+import { acknowledge, clearFrom, currentRows, done, hasMessage, move, rowsOf, select, undo, useQueue, type Row } from './queue'
+import { plain } from './text'
+
+const RunPanel = lazy(() => import('@/work').then((m) => ({ default: m.RunPanel as (p: { runId: ID }) => ReactNode })))
+const WIDE = '(min-width: 1000px)'
+
+export function CatchUpView() {
+  const data = useStore((s) => s.catchUp), channels = useShared((s) => (s.catchUp?.channels ?? []).map((c) => s.channels[c.channelId])); const at = useQueue((s) => s.at), gone = useQueue((s) => s.gone)
+  const load = useLoad(() => refreshCatchUp(), []); const wide = useMedia(WIDE); const [open, setOpen] = useOpen(wide); void channels
+  const rows = rowsOf(data, gone, get().channels); const items = rows.filter((r) => r.kind === 'item'), chans = rows.filter((r) => r.kind === 'channel'); const cur = rows.find((r) => r.key === at) ?? rows[0]
+  useEffect(() => { if (cur && cur.key !== at) select(cur.key); if (!rows.length && open) setOpen(false) }, [cur?.key, at, rows.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => { list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }) }, [cur?.key])
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || typing(e) || (e.target as HTMLElement).closest('.side, .ctx-list [data-row], .panel')) return
+      const l = currentRows(), r = l.find((x) => x.key === useQueue.getState().at) ?? l[0]; const onButton = (e.target as HTMLElement).closest('button, a') && !(e.target as HTMLElement).closest('.cu-row')
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; const act: Record<string, () => void> = { j: () => move(1), k: () => move(-1), ArrowDown: () => move(1), ArrowUp: () => move(-1), u: () => void undo(), Home: () => l[0] && select(l[0].key), End: () => l.length && select(l.at(-1)!.key) }
+      if (r) Object.assign(act, { e: () => (e.shiftKey ? void clearFrom(r.key) : void done(r)), a: () => void acknowledge(r), r: () => { if (!wide) setOpen(true); setTimeout(() => document.querySelector<HTMLElement>('.ctx-reply textarea')?.focus(), wide ? 0 : 60) }, ...(onButton ? {} : { Enter: () => openRow(r) }) })
+      if (act[k]) { e.preventDefault(); act[k]() }
+    }
+    addEventListener('keydown', f); return () => removeEventListener('keydown', f)
+  }, [wide, setOpen])
+  const back = () => { (document.activeElement as HTMLElement | null)?.blur?.(); list.current?.focus({ preventScroll: true }) }
+  const n = items.length
+  return <div className="cu" data-open={(open && !wide) || undefined}>
+    <div className="cu-left">
+      <header className="view-head"><h1 className="grow">Catch up</h1>{useQueueHasUndo() && <Button small kind="quiet" onClick={() => void undo()}><Undo2 size={15} aria-hidden />Undo</Button>}{n > 1 && <Button small kind="quiet" title="Shift+E clears from the selected entry down" onClick={() => void clearFrom(rows[0].key)}>Clear all</Button>}</header>
+      <div ref={list} className="cu-list scroll" tabIndex={-1}>
+        {!data ? load.error ? <Failed error={load.error} retry={load.reload} /> : <Wait lines={8} /> : <>
+          {n > 0 ? <ul aria-label={`${n} waiting on you`}>{items.map((r) => <Entry key={r.key} r={r} on={cur?.key === r.key} pick={() => { select(r.key); if (!wide) setOpen(true) }} />)}</ul> : <Clear rest={chans.length} />}
+          {chans.length > 0 && <section aria-label="Unread channels"><div className="cu-sub"><h2>Unread channels</h2><Button small kind="quiet" onClick={() => void clearFrom(chans[0].key)}>Mark all read</Button></div>
+            <ul>{chans.map((r) => <Entry key={r.key} r={r} on={cur?.key === r.key} pick={() => { select(r.key); if (!wide) setOpen(true) }} />)}</ul></section>}
+        </>}
+      </div>
+    </div>
+    {(wide || open) && <div className="cu-right">{cur && data ? <Detail key={cur.key} r={cur} back={wide ? undefined : () => setOpen(false)} onEscape={back} /> : null}</div>}
+  </div>
+}
+const useQueueHasUndo = () => useQueue((s) => s.undo.length > 0)
+
+/** On a narrow screen the detail is its own step, so Back returns to the list. */
+function useOpen(wide: boolean): [boolean, (v: boolean) => void] {
+  const open = useStoreOpen((s) => s.open)
+  useEffect(() => { const f = () => useStoreOpen.setState({ open: !!history.state?.cu }); addEventListener('popstate', f); if (!history.state?.cu) useStoreOpen.setState({ open: false }); return () => removeEventListener('popstate', f) }, [])
+  return [open, (v) => { if (wide || v === useStoreOpen.getState().open) return; if (v) history.pushState({ cu: true }, ''); else if (history.state?.cu) return history.back(); useStoreOpen.setState({ open: v }) }]
+}
+const useStoreOpen = create<{ open: boolean }>(() => ({ open: false }))
+
+export function openRow(r: Row) {
+  if (r.kind === 'channel') return go('/c/' + r.channelId); const i = r.item
+  if (hasMessage(i)) go('/m/' + i.message.id); else if (i.type === 'task') go('/work/runs/' + i.runId); else if (i.type === 'card') go(`/work/boards/${i.boardId}?card=${i.cardId}`)
+}
+export function ChannelIcon({ kind, size = 15 }: { kind: Channel['kind']; size?: number }) { return kind === 'private' ? <Lock size={size} aria-hidden /> : kind === 'public' ? <Hash size={size} aria-hidden /> : kind === 'group' ? <Users size={size} aria-hidden /> : null }
+export const placeName = (c: { id: ID; name: string; kind: Channel['kind'] }) => { const x = get().channels[c.id]; return x ? channelTitle(x) : c.name }
+
+const REASON: Record<string, string> = { direct: 'mentioned you', channel: 'told everyone in the channel', here: 'told everyone here', group: 'mentioned your group', thread: 'replied in a thread you follow', dm: 'wrote to you', keyword: 'used one of your keywords' }
+const due = (t: string | null, day = false) => { if (!t) return 'No due time'; const d = new Date(day ? t + 'T23:59:59' : t), n = daysAgo(d), late = +d < Date.now(); return day ? (late ? `Was due ${dayName(d)}` : n === 0 ? 'Due today' : `Due ${dayName(d).replace(/^T/, 't')}`) : late ? `Overdue by ${ago(d).replace(' ago', '')}` : `Due ${n === 0 ? 'at ' + clock(d) : stamp(d)}` }
+/** Who, what they want, where, and the words themselves. */
+function describe(r: Row): { who: string; does: string; where?: ReactNode; text: string; at: string; userId?: ID } {
+  if (r.kind === 'channel') { const c = get().channels[r.channelId], m = r.latest; return { who: c ? channelTitle(c) : 'Channel', does: '', text: m ? `${m.props?.overrideName || displayName(get().users[m.userId])}: ${plain(m)}` : '', at: m?.createdAt ?? '' } }
+  const i: CatchUpItem = r.item
+  if (i.type === 'task') return { who: i.title, does: '', where: i.runName, text: due(i.dueAt), at: '' }
+  if (i.type === 'card') return { who: i.title, does: '', where: i.boardName, text: due(i.dueOn, true), at: '' }
+  const m = i.message, who = m.props?.overrideName || displayName(get().users[m.userId])
+  return { who, does: i.type === 'ack' ? 'asks you to acknowledge' : i.type === 'reminder' ? 'wrote this, and you asked to be reminded' : i.count > 1 ? (i.reason === 'thread' ? `and others, ${i.count} new replies` : i.reason === 'dm' ? `wrote ${i.count} messages` : `mentioned you, ${i.count} messages`) : REASON[i.reason], where: i.channel.kind === 'dm' ? undefined : <><ChannelIcon kind={i.channel.kind} size={13} />{placeName(i.channel)}</>, text: plain(m), at: i.at, userId: m.userId }
+}
+
+function Entry({ r, on, pick }: { r: Row; on: boolean; pick: () => void }) {
+  const u = useStore((s) => { const id = r.kind === 'item' && hasMessage(r.item) ? r.item.message.userId : r.kind === 'channel' ? r.latest?.userId : null; return id ? s.users[id] : undefined }); void u; const d = describe(r); const item = r.kind === 'item' ? r.item : null; const urgent = item && hasMessage(item) && item.message.priority
+  const c = useStore((s) => (r.kind === 'channel' ? s.channels[r.channelId] : undefined))
+  return <li className={cx('cu-row', r.kind === 'item' && 'owed', on && 'on')} aria-current={on || undefined}>
+    <button className="cu-main" onClick={pick} onDoubleClick={() => openRow(r)}>
+      <span className="cu-face">{item && hasMessage(item) ? <Avatar user={u} size={32} presence={item.channel.kind === 'dm' ? u?.presence : undefined} /> : c ? <ChannelIcon kind={c.kind} size={18} /> : <span className="cu-box" aria-hidden />}{c?.kind === 'dm' && <Avatar user={get().users[c.memberIds.find((i) => i !== get().me?.id) ?? '']} size={26} />}</span>
+      <span className="cu-text"><span className="cu-line"><span className="cu-who truncate"><b>{d.who}</b>{d.does && <span className="muted"> {d.does}</span>}</span>{c && <span className="cu-n num">{c.unread > 99 ? '99+' : c.unread || ''}<span className="sr"> unread</span></span>}{d.at && <time className="cu-at num" dateTime={d.at} title={full(d.at)}>{stamp(d.at)}</time>}</span>
+        {(d.where || urgent) && <span className="cu-where">{urgent && <span className={'cu-urgent ' + urgent}>{urgent === 'urgent' ? 'Urgent' : 'Important'}</span>}{d.where}</span>}
+        <span className="cu-snip">{d.text}</span></span>
+    </button>
+    <span className="cu-act">{item?.type === 'ack' ? <Button small onClick={() => void acknowledge(r)}>Acknowledge</Button> : <IconButton small label={r.kind === 'channel' ? 'Mark read' : 'Done'} shortcut="E" onClick={() => void done(r)}><Check size={17} /></IconButton>}</span>
+  </li>
+}
+
+/** Zero. The mast stands, the flag is down. */
+function Clear({ rest }: { rest: number }) {
+  return <div className="cu-clear"><svg viewBox="0 0 64 96" width="48" height="72" aria-hidden><path d="M20 6v78M10 90h20" /><circle cx="20" cy="4.5" r="2" /><path className="halyard" d="M20 10c5 22 5 44 0 62" /></svg><div><h2>Nothing is waiting on you</h2><p className="muted">{rest ? 'There is more to read below when you have time.' : 'You have read everything.'}</p></div></div>
+}
+
+function Detail({ r, back, onEscape }: { r: Row; back?: () => void; onEscape: () => void }) {
+  const d = describe(r); const i = r.kind === 'item' ? r.item : null; const m = i && hasMessage(i) ? i.message : r.kind === 'channel' ? r.latest : null; const ch = r.kind === 'channel' ? r.channelId : i && hasMessage(i) ? i.channel.id : null
+  const c = useStore((s) => (ch ? s.channels[ch] : undefined)); const inThread = !!m?.rootId; const kind = c?.kind
+  const around: Around | null = m && ch ? { channelId: ch, rootId: m.rootId, seq: m.seq, messageId: m.id, replyTo: m.rootId ?? (r.kind === 'channel' || kind === 'dm' || kind === 'group' ? null : m.id) } : null
+  const title = c ? (inThread ? `Thread in ${channelTitle(c)}` : channelTitle(c)) : d.who
+  return <>
+    <header className="view-head">{back && <IconButton label="Back to the list" onClick={back}><ArrowLeft size={18} /></IconButton>}<h2 className="grow truncate">{kind && !inThread && <ChannelIcon kind={kind} size={16} />}{title}</h2>
+      <Button small kind="quiet" onClick={() => openRow(r)} title="Enter">Open</Button>
+      {i?.type === 'ack' ? <Button small kind="primary" title="A" onClick={() => void acknowledge(r)}>Acknowledge</Button> : <Button small kind="primary" title="E" onClick={() => void done(r)}><Check size={15} aria-hidden />{r.kind === 'channel' ? 'Mark read' : 'Done'}</Button>}</header>
+    {around ? <Context around={around} onEscape={onEscape} onSent={i?.type === 'ack' ? undefined : () => void done(r, 'Replied and cleared.').catch(fail)} />
+      : i?.type === 'task' ? <div className="cu-embed"><Suspense fallback={<Wait />}><RunPanel runId={i.runId} /></Suspense></div>
+      : <div className="page"><h3>{d.who}</h3><p className={cx('muted', d.text.startsWith('Was') && 'warn-text')}>{d.text}</p><p>{d.where}</p></div>}
+  </>
+}

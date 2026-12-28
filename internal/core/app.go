@@ -33,7 +33,9 @@ type App struct {
 	Authenticate func(r *http.Request) (*User, *Session, error)
 	// OnSocket registers handlers for frames a browser sends over the socket. Set by ws.
 	OnSocket func(frame string, h SocketHandler)
-	Draining atomic.Bool
+	// ListenerReady reports whether this pod receives events. Set by ws; nil outside a server.
+	ListenerReady func() bool
+	Draining      atomic.Bool
 
 	settings settingsCache
 	jobs     []job

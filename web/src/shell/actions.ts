@@ -1,0 +1,34 @@
+// Things a person does to channels and to their own status, from any menu.
+import { api } from '@/api/client'
+import type { ID, MyChannel, User } from '@/api/types'
+import { ask, toast } from '@/ui'
+import { channelTitle, get, set } from '@/state/store'
+import { fail } from './hooks'
+
+const put = (id: ID, p: Partial<MyChannel>) => set((s) => (s.channels[id] ? { channels: { ...s.channels, [id]: { ...s.channels[id], ...p } } } : {}))
+/** Change something on a channel at once, and put it back if the server refuses. */
+async function change(id: ID, p: Partial<MyChannel>, send: () => Promise<unknown>) {
+  const c = get().channels[id]; if (!c) return false; const old = Object.fromEntries(Object.keys(p).map((k) => [k, c[k as keyof MyChannel]])) as Partial<MyChannel>
+  put(id, p); try { await send(); return true } catch (e) { put(id, old); fail(e); return false }
+}
+export const setMine = (id: ID, p: Partial<Pick<MyChannel, 'notify' | 'muted' | 'hidden'>>) => change(id, p, () => api.patch(`/channels/${id}/me`, p))
+/** Marks read up to the newest message; returns the seq to go back to. */
+export async function markChannelRead(id: ID) { const c = get().channels[id]; if (!c) return 0; const back = c.lastReadSeq; await change(id, { lastReadSeq: c.lastSeq, unread: 0, mentionCount: 0 }, () => api.post(`/channels/${id}/read`, { seq: c.lastSeq })); return back }
+export async function leaveChannel(id: ID) {
+  const c = get().channels[id]; if (!c) return
+  if (c.kind === 'private' && !(await ask({ title: `Leave ${c.name}?`, body: 'This channel is private. Someone in it must add you before you can come back.', action: 'Leave channel', danger: true }))) return
+  try {
+    await api.post(`/channels/${id}/leave`); set((s) => { const { [id]: _, ...channels } = s.channels; return { channels } })
+    toast(`You left ${c.name}.`, c.kind === 'public' ? { action: { label: 'Rejoin', run: () => void api.post(`/channels/${id}/join`).catch(fail) } } : {}); return true
+  } catch (e) { fail(e) }
+}
+export async function copy(text: string, said: string) { try { await navigator.clipboard.writeText(text); toast(said) } catch { toast('The browser did not allow copying. Copy the address from the address bar.', { error: true }) } }
+export const copyLink = (path: string) => copy(location.origin + path, 'Link copied.')
+export async function setStatus(p: { manualStatus?: '' | 'away' | 'dnd' | 'offline'; emoji: string; text: string; until: string | null }) {
+  const me = get().me!; const old = { presence: me.presence, statusEmoji: me.statusEmoji, statusText: me.statusText, statusUntil: me.statusUntil }
+  const now = { ...(p.manualStatus !== undefined ? { presence: (p.manualStatus || 'online') as User['presence'] } : {}), statusEmoji: p.emoji, statusText: p.text, statusUntil: p.until }
+  const show = (x: Partial<User>) => set((s) => ({ me: { ...s.me!, ...x }, users: { ...s.users, [me.id]: { ...s.users[me.id], ...x } } }))
+  show(now); try { await api.put('/me/status', { manualStatus: p.manualStatus ?? (me.presence === 'dnd' || me.presence === 'away' ? me.presence : ''), emoji: p.emoji, text: p.text, until: p.until }); return true } catch (e) { show(old); fail(e); return false }
+}
+export const setPresence = (manualStatus: '' | 'away' | 'dnd') => { const m = get().me!; return setStatus({ manualStatus, emoji: m.statusEmoji, text: m.statusText, until: m.statusUntil }) }
+export const titleOf = (id: ID) => { const c = get().channels[id]; return c ? channelTitle(c) : 'a channel' }

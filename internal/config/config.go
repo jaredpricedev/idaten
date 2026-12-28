@@ -77,6 +77,7 @@ type Calls struct {
 	STUN            []string
 	TURN            []string
 	TURNSecret      string
+	TURNDigest      string // sha1 (what coturn verifies) or sha256, for a TURN server that accepts it
 	MaxParticipants int
 }
 
@@ -161,7 +162,7 @@ func Load() (*Config, error) {
 		Jira:                 Jira{URL: strings.TrimRight(get("MUSTER_JIRA_URL", ""), "/"), ServiceToken: get("MUSTER_JIRA_SERVICE_TOKEN", ""), WebhookSecret: get("MUSTER_JIRA_WEBHOOK_SECRET", ""), CAFile: get("MUSTER_JIRA_CA_FILE", ""), Flavor: get("MUSTER_JIRA_FLAVOR", "datacenter")},
 		AI:                   AI{BaseURL: strings.TrimRight(get("MUSTER_AI_BASE_URL", ""), "/"), APIKey: get("MUSTER_AI_API_KEY", ""), Model: get("MUSTER_AI_MODEL", ""), CAFile: get("MUSTER_AI_CA_FILE", ""), MaxTokens: getInt("MUSTER_AI_MAX_TOKENS", 1024)},
 		Push:                 Push{VAPIDPrivate: get("MUSTER_VAPID_PRIVATE_KEY", ""), VAPIDPublic: get("MUSTER_VAPID_PUBLIC_KEY", ""), Subject: get("MUSTER_VAPID_SUBJECT", ""), IDOnly: getBool("MUSTER_PUSH_ID_ONLY", true)},
-		Calls:                Calls{Enabled: getBool("MUSTER_CALLS_ENABLED", true), STUN: getList("MUSTER_CALLS_STUN", ""), TURN: getList("MUSTER_CALLS_TURN", ""), TURNSecret: get("MUSTER_CALLS_TURN_SECRET", ""), MaxParticipants: getInt("MUSTER_CALLS_MAX_PARTICIPANTS", 8)},
+		Calls:                Calls{Enabled: getBool("MUSTER_CALLS_ENABLED", true), STUN: getList("MUSTER_CALLS_STUN", ""), TURN: getList("MUSTER_CALLS_TURN", ""), TURNSecret: get("MUSTER_CALLS_TURN_SECRET", ""), TURNDigest: get("MUSTER_CALLS_TURN_DIGEST", "sha1"), MaxParticipants: getInt("MUSTER_CALLS_MAX_PARTICIPANTS", 8)},
 		AllowedInternalHosts: getList("MUSTER_ALLOWED_INTERNAL_HOSTS", ""), LinkPreviews: getBool("MUSTER_LINK_PREVIEWS", false), MaxUploadBytes: int64(getInt("MUSTER_MAX_UPLOAD_MB", 100)) << 20,
 	}
 	c.ListenDSN = get("MUSTER_DATABASE_LISTEN_URL", c.DatabaseURL)
@@ -185,6 +186,9 @@ func Load() (*Config, error) {
 	}
 	if c.Storage.Driver == "s3" && (c.Storage.Bucket == "" || c.Storage.Endpoint == "") {
 		errs = append(errs, "MUSTER_S3_BUCKET and MUSTER_S3_ENDPOINT: required when MUSTER_STORAGE_DRIVER=s3")
+	}
+	if d := c.Calls.TURNDigest; d != "sha1" && d != "sha256" {
+		errs = append(errs, "MUSTER_CALLS_TURN_DIGEST: want sha1 or sha256")
 	}
 	if len(errs) > 0 {
 		return nil, fmt.Errorf("configuration problems:\n  - %s", strings.Join(errs, "\n  - "))

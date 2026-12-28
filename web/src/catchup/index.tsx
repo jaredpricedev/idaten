@@ -1,6 +1,7 @@
-export function CatchUpView(_: any) { return null }
-export function ThreadsView(_: any) { return null }
-export function SavedView(_: any) { return null }
-export function DraftsView(_: any) { return null }
-export function SearchView(_: any) { return null }
-export function Permalink(_: any) { return null }
+import './catchup.css'
+export { CatchUpView } from './CatchUp'
+export { ThreadsView } from './Threads'
+export { SavedView } from './Saved'
+export { DraftsView } from './Drafts'
+export { SearchView } from './Search'
+export { Permalink } from './Permalink'
