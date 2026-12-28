@@ -3,7 +3,7 @@
 .md p, .md ul, .md ol, .md blockquote, .md-code, .md-table { margin: 0 0 var(--s2); }
 .md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { margin: var(--s3) 0 var(--s1); font-size: var(--t-md); } .md h1 { font-size: 20px; } .md h2 { font-size: var(--t-lg); }
 .md ul, .md ol { padding-left: 22px; } .md ul { list-style: disc; } .md ol { list-style: decimal; } .md ul ul, .md ul ol, .md ol ul, .md ol ol { margin: 0; } .md li::marker { color: var(--ink-2); } .md li > p { margin: 0; }
-.md li.md-task { list-style: none; margin-left: -20px; } .md-check { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; border: 1.5px solid var(--line-strong); border-radius: 3px; } .md-check.on { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 2.5px var(--surface); }
+.md li.md-task { list-style: none; margin-left: -20px; } .md-check { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; border: 1.5px solid var(--line-strong); border-radius: 3px; } .md-check.on { border-color: var(--accent); background: var(--accent); position: relative; } .md-check.on::after { content: ''; position: absolute; left: 3px; top: 0; width: 5px; height: 8px; border: solid var(--accent-ink); border-width: 0 2px 2px 0; rotate: 42deg; }
 .md blockquote { padding: 1px 0 1px var(--s3); border-left: 3px solid var(--line-strong); color: var(--ink-2); } .md blockquote > :last-child { margin-bottom: 0; }
 .md hr { height: 1px; border: 0; margin: var(--s3) 0; background: var(--line); }
 .md :not(pre) > code { padding: 1px 5px; border: 1px solid var(--line); border-radius: var(--r1); background: var(--sunken); font-size: .9em; }

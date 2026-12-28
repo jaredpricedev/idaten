@@ -15,11 +15,14 @@ import (
 	"unicode"
 
 	"muster/internal/core"
+
+	"github.com/jackc/pgx/v5"
 )
 
 const (
 	flowTTL      = 10 * time.Minute
 	callbackPath = "/api/v1/auth/oidc/callback"
+	recheckAfter = 2 * time.Second
 )
 
 func (s *service) cookieName(base string) string {
@@ -273,8 +276,37 @@ func (s *service) backchannel(c *core.Ctx) error {
 		return err
 	}
 	s.app.Audit(c, "session.backchannel_logout", "session", sid, map[string]any{"subject": sub, "sessionsEnded": ended}, "success")
+	if sub != "" {
+		s.app.Go(func() { s.recheck(sub) })
+	}
 	c.W.WriteHeader(http.StatusOK)
 	return nil
+}
+
+// recheck asks about a person's other sessions soon after a logout. Keycloak's "sign out all sessions" sends one
+// logout token even when several sessions end, so the rest are found by refreshing them. The wait lets the provider
+// finish: it sends the token before the sign-out is committed.
+func (s *service) recheck(subject string) {
+	time.Sleep(recheckAfter)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	rows, err := s.app.DB.Query(ctx, `UPDATE sessions s SET checked_at='epoch' FROM users u WHERE u.id=s.user_id AND u.oidc_issuer=$1 AND u.oidc_subject=$2 RETURNING s.id`,
+		s.app.Cfg.OIDC.Issuer, subject)
+	if err != nil {
+		s.app.Log.Error("could not recheck sessions after a logout", "err", err)
+		return
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[core.ID])
+	if err != nil {
+		s.app.Log.Error("could not recheck sessions after a logout", "err", err)
+		return
+	}
+	for _, id := range ids {
+		if ctx.Err() != nil {
+			return // still marked due: the next request checks them
+		}
+		s.revalidate(ctx, id)
+	}
 }
 
 // logout ends this session and returns where the browser should go to end the provider's session too.

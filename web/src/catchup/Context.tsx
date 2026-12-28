@@ -8,6 +8,7 @@ import { MessageItem } from '@/chat/Row'
 import { MessageHost } from '@/chat/Host'
 import { Failed, Wait } from '@/shell/hooks'
 import { Reply } from './Reply'
+import '@/chat/chat.css'
 
 export interface Around { channelId: ID; rootId: ID | null; seq: number; messageId: ID | null; /** where an answer goes */ replyTo: ID | null }
 export function Context({ around: a, onSent, onEscape }: { around: Around; onSent?: () => void; onEscape: () => void }) {

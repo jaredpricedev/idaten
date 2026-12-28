@@ -6,6 +6,7 @@ import type { ID } from '@/api/types'
 import { ask, Avatar, Button, cx, Dialog, Field, Flag, Input, Menu, toast, Tip } from '@/ui'
 import { channelTitle, displayName, get, signOut, useMe, useShared, useStore } from '@/state/store'
 import { openDialog } from '@/state/panel'
+import { useLink } from '@/state/socket'
 import { closeDrawer, currentTeam, foldDefault, go, goChannel, mod, saveSections, sortDefault, switchTeam, useNav, useTeamId } from './nav'
 import { isDirect, isUnread, layoutSelector, moveChannel, moveSection, type LayoutSection } from './sections'
 import { RowMenu, openRowMenu } from './RowMenu'
@@ -38,9 +39,9 @@ function Top() {
   return <>
     <div className="side-top">
       <M.Root modal={false}><M.Trigger asChild><button className="side-team" aria-label={`Team: ${teams[team ?? '']?.name ?? 'none'}.${n ? ` ${n} mentions in other teams.` : unread ? ' Unread messages in other teams.' : ''} Switch team`}>
-        {n > 0 && <span className="edge"><Flag count={n} label={`${n} mentions in other teams`} /></span>}<span className="truncate">{teams[team ?? '']?.name ?? 'No team'}</span><ChevronDown size={16} aria-hidden />{!n && unread && <span className="side-dot" />}</button></M.Trigger>
+        {n > 0 && <span className="sh-edge"><Flag count={n} label={`${n} mentions in other teams`} /></span>}<span className="truncate">{teams[team ?? '']?.name ?? 'No team'}</span><ChevronDown size={16} aria-hidden />{!n && unread && <span className="side-dot" />}</button></M.Trigger>
         <M.Portal><M.Content className="menu" align="start" sideOffset={4} collisionPadding={8}>
-          {mine.map((t) => { const x = by.get(t.id); return <M.Item key={t.id} className="menu-item" onSelect={() => { switchTeam(t.id); if (location.pathname.startsWith('/c/')) go('/catch-up') }}><span className="team-flag">{!!x?.n && <Flag count={x.n} label={`${x.n} mentions`} />}</span><span className={cx('grow truncate', x?.u && 'strong')}>{t.name}</span>{t.id === team ? <Check size={16} aria-label="Current team" /> : x?.u && !x.n ? <span className="small muted">Unread</span> : null}</M.Item> })}
+          {mine.map((t) => { const x = by.get(t.id); return <M.Item key={t.id} className="menu-item" onSelect={() => { switchTeam(t.id); if (location.pathname.startsWith('/c/')) go('/catch-up') }}><span className="team-flag">{!!x?.n && <Flag count={x.n} label={`${x.n} mentions`} />}</span><span className={cx('grow truncate', x?.u && 'sh-strong')}>{t.name}</span>{t.id === team ? <Check size={16} aria-label="Current team" /> : x?.u && !x.n ? <span className="small muted">Unread</span> : null}</M.Item> })}
           {mine.length > 0 && <M.Separator className="menu-sep" />}
           {!guest && <M.Item className="menu-item" onSelect={() => openDialog({ kind: 'team-create' })}><Plus size={16} /><span className="grow">Join or create a team</span></M.Item>}
           {team && <M.Item className="menu-item" onSelect={() => openDialog({ kind: 'invite', teamId: team })}><Plus size={16} /><span className="grow">Add people to {teams[team]?.name}</span></M.Item>}
@@ -56,7 +57,7 @@ function Top() {
 function View({ to, icon, name, flag, bold, count }: { to: string; icon: ReactNode; name: string; flag?: number; bold?: boolean; count?: number }) {
   const [loc] = useLocation(); const active = loc === to || (to !== '/catch-up' && loc.startsWith(to + '/'))
   return <a href={to} className={cx('side-row', (bold || !!flag) && 'unread')} aria-current={active ? 'page' : undefined} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(to) }}>
-    {!!flag && <span className="edge"><Flag count={flag} label={`${flag} waiting on you`} /></span>}<span className="side-icon">{icon}</span><span className="grow truncate">{name}</span>{!!count && <span className="side-count num">{count > 99 ? '99+' : count}</span>}</a>
+    {!!flag && <span className="sh-edge"><Flag count={flag} label={`${flag} waiting on you`} /></span>}<span className="side-icon">{icon}</span><span className="grow truncate">{name}</span>{!!count && <span className="side-count num">{count > 99 ? '99+' : count}</span>}</a>
 }
 function Views() {
   const catchUp = useStore((s) => s.catchUpCount), threads = useStore((s) => s.threadUnread), drafts = useStore((s) => Object.keys(s.drafts).length)
@@ -111,10 +112,10 @@ const Row = memo(function Row({ id, here, stop }: { id: ID; here: boolean; stop:
   const other = c && (c.memberIds.length > 1 ? c.memberIds.filter((i) => i !== get().me?.id) : c.memberIds); const user = useStore((s) => (c?.kind === 'dm' && other ? s.users[other[0]] : undefined)); const title = useStore((s) => (c ? channelTitle(c, s) : ''))
   if (!c) return null
   const unread = isUnread(c)
-  const label = [title, c.kind === 'private' ? 'private channel' : c.kind === 'public' ? 'channel' : user ? user.presence : 'group message', c.mentionCount ? `${c.mentionCount} mentions` : unread ? 'unread' : '', c.muted ? 'muted' : '', c.liveCallId ? 'call in progress' : '', draft ? 'draft' : ''].filter(Boolean).join(', ')
+  const label = [title, c.kind === 'private' ? 'private channel' : c.kind === 'public' ? 'channel' : user ? user.presence : 'group message', c.mentionCount ? `${c.mentionCount} ${c.mentionCount === 1 ? "mention" : "mentions"}` : unread ? 'unread' : '', c.muted ? 'muted' : '', c.liveCallId ? 'call in progress' : '', draft ? 'draft' : ''].filter(Boolean).join(', ')
   return <div className="side-item"><a href={'/c/' + id} data-row={id} data-stop draggable={false} tabIndex={stop ? 0 : -1} aria-label={label} aria-current={here ? 'page' : undefined} className={cx('side-row', unread && 'unread', c.muted && 'muted-row')} onFocus={() => useNav.setState({ stop: id })}
     onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); if (!useDrag.moved) goChannel(id) }}>
-    {c.mentionCount > 0 && <span className="edge"><Flag count={c.mentionCount} label={`${c.mentionCount} mentions`} /></span>}
+    {c.mentionCount > 0 && <span className="sh-edge"><Flag count={c.mentionCount} label={`${c.mentionCount} ${c.mentionCount === 1 ? "mention" : "mentions"}`} /></span>}
     <span className="side-icon" aria-hidden>{c.kind === 'dm' ? <Avatar user={user} size={20} presence={user?.kind === 'bot' ? undefined : user?.presence} /> : c.kind === 'group' ? <span className="side-group num">{other!.length}</span> : c.kind === 'private' ? <Lock size={15} /> : <Hash size={16} />}</span>
     <span className="grow truncate">{title}</span>
     {draft && <PencilLine size={14} className="side-mark" aria-hidden />}{c.liveCallId && <Phone size={14} className="side-mark live" aria-hidden />}
@@ -122,9 +123,10 @@ const Row = memo(function Row({ id, here, stop }: { id: ID; here: boolean; stop:
 })
 
 function Foot() {
-  const me = useMe(); const admin = me.permissions.some((p) => p === '*' || /\.(read|manage)$/.test(p))
+  const stored = useMe(), live = useLink((s) => s.state === 'live'); const me = live && stored.presence === 'offline' ? { ...stored, presence: 'online' as const } : stored // I am plainly here
+  const admin = me.permissions.some((p) => p === '*' || /\.(read|manage)$/.test(p))
   const p = (label: string, value: '' | 'away' | 'dnd', now: string) => ({ label, checked: me.presence === now, onSelect: () => void setPresence(value) })
-  return <div className="side-foot"><Menu side="top" trigger={<button className="side-me" aria-label={`${displayName(me)}, ${me.presence}. Your account`}><Avatar user={me} size={30} presence={me.presence} /><span className="grow"><span className="truncate block">{displayName(me)}</span>{me.statusText && <span className="truncate block small muted">{me.statusText}</span>}</span></button>} items={[
+  return <div className="side-foot"><Menu side="top" trigger={<button className="side-me" aria-label={`${displayName(me)}, ${me.presence}. Your account`}><Avatar user={me} size={30} presence={me.presence} /><span className="grow"><span className="truncate sh-block">{displayName(me)}</span>{me.statusText && <span className="truncate sh-block small muted">{me.statusText}</span>}</span></button>} items={[
     { label: me.statusText ? 'Change status' : 'Set a status', icon: <Smile size={16} />, onSelect: () => openDialog({ kind: 'status' }) }, 'sep', p('Available', '', 'online'), p('Away', 'away', 'away'), p('Do not disturb', 'dnd', 'dnd'), 'sep',
     { label: 'Settings', icon: <Settings size={16} />, onSelect: () => go('/settings') }, { label: 'Administration', icon: <Shield size={16} />, hidden: !admin, onSelect: () => go('/admin') }, { label: 'Keyboard shortcuts', icon: <Keyboard size={16} />, shortcut: mod + '/', onSelect: () => openDialog({ kind: 'shortcuts' }) }, 'sep', { label: 'Sign out', icon: <LogOut size={16} />, onSelect: () => void signOut() }]} />
     <Tip text="Settings"><button className="icon-btn" aria-label="Settings" onClick={() => go('/settings')}><Settings size={17} /></button></Tip></div>

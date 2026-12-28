@@ -41,6 +41,7 @@ type conn struct {
 	ws      *websocket.Conn
 	out     chan []byte
 	cancel  context.CancelFunc
+	slow    func() // counts a socket cut off because its queue filled
 	active  atomic.Bool
 	mu      sync.Mutex
 	viewing core.ID
@@ -366,6 +367,8 @@ func (c *conn) send(f frame) {
 	select {
 	case c.out <- f.b:
 	default:
+		c.dead = true // count it once; the socket is going away
+		c.slow()
 		c.cancel()
 	}
 }
@@ -425,14 +428,16 @@ func (h *Hub) serve(c *core.Ctx) error {
 	if h.app.Draining.Load() {
 		return core.Unavailable("This server is restarting. Reconnect in a moment.")
 	}
-	ws, err := websocket.Accept(c.W, c.R, &websocket.AcceptOptions{OriginPatterns: []string{h.app.Cfg.PublicURL.Host}, CompressionMode: websocket.CompressionContextTakeover})
+	// No context takeover: keeping a compressor per socket costs about 800 KB each, over 1 GB at 1,500 sockets.
+	ws, err := websocket.Accept(c.W, c.R, &websocket.AcceptOptions{OriginPatterns: []string{h.app.Cfg.PublicURL.Host}, CompressionMode: websocket.CompressionNoContextTakeover})
 	if err != nil {
 		return nil
 	}
 	ws.SetReadLimit(256 << 10)
 	ctx, cancel := context.WithCancel(context.WithoutCancel(c.Context()))
 	defer cancel()
-	cn := &conn{id: core.NewID().String(), user: c.User, ws: ws, out: make(chan []byte, 512), cancel: cancel}
+	cn := &conn{id: core.NewID().String(), user: c.User, ws: ws, out: make(chan []byte, 512), cancel: cancel,
+		slow: func() { h.app.Metrics.Inc("muster_websocket_dropped_total", "reason", "slow") }}
 	if c.Session != nil {
 		cn.session = c.Session.ID
 	}
@@ -460,11 +465,17 @@ func (h *Hub) serve(c *core.Ctx) error {
 	}()
 	// A revocation committed before this socket registered has no event left to close it, so look once.
 	var ok bool
-	if err := h.app.DB.QueryRow(ctx, `SELECT deactivated_at IS NULL AND ($2::uuid IS NULL OR EXISTS(SELECT 1 FROM sessions WHERE id=$2)) FROM users WHERE id=$1`, c.User.ID, cn.session).Scan(&ok); err != nil || !ok {
+	err = h.app.DB.QueryRow(ctx, `SELECT deactivated_at IS NULL AND ($2::uuid IS NULL OR EXISTS(SELECT 1 FROM sessions WHERE id=$2)) FROM users WHERE id=$1`, c.User.ID, cn.session).Scan(&ok)
+	if err == nil && !ok {
 		ws.Close(4401, "signed out")
 		return nil
 	}
-	if err := h.reload(ctx, c.User.ID); err != nil {
+	if err == nil {
+		err = h.reload(ctx, c.User.ID)
+	}
+	if err != nil { // the database is struggling, which says nothing about the sign-in: the client should retry
+		h.app.Log.Warn("socket setup failed", "err", err)
+		ws.Close(1013, "try again")
 		return nil
 	}
 	h.touch(ctx, c.User.ID)
@@ -588,23 +599,45 @@ func (h *Hub) resume(ctx context.Context, c *conn, since int64) error {
 	}
 }
 func (h *Hub) write(ctx context.Context, c *conn) {
-	t := time.NewTicker(25 * time.Second)
-	defer t.Stop()
 	defer c.cancel()
+	go h.ping(ctx, c)
 	for {
-		wctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		var err error
 		select {
 		case <-ctx.Done():
-			cancel()
 			return
 		case b := <-c.out:
-			err = c.ws.Write(wctx, websocket.MessageText, b)
-		case <-t.C:
-			err = c.ws.Ping(wctx)
+			wctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			err := c.ws.Write(wctx, websocket.MessageText, b)
+			cancel()
+			if err != nil {
+				if ctx.Err() == nil {
+					h.app.Metrics.Inc("muster_websocket_dropped_total", "reason", "write")
+				}
+				return
+			}
 		}
+	}
+}
+
+// ping finds dead connections. It has its own goroutine because Ping waits for the answer, and events must
+// keep flowing meanwhile.
+func (h *Hub) ping(ctx context.Context, c *conn) {
+	t := time.NewTicker(25 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		pctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		err := c.ws.Ping(pctx)
 		cancel()
 		if err != nil {
+			if ctx.Err() == nil {
+				h.app.Metrics.Inc("muster_websocket_dropped_total", "reason", "ping")
+				c.cancel()
+			}
 			return
 		}
 	}

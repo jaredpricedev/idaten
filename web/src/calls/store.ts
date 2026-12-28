@@ -73,6 +73,7 @@ export async function joinCall(channelId: ID): Promise<void> {
   set({ phase: 'in', max: join.maxParticipants })
   apply(join.call)
   alive()
+  setMuted(!mic) // the server starts everyone muted until the browser says it has a microphone
   timers.push(window.setInterval(alive, 10_000), window.setInterval(watch, 2000), window.setInterval(listen, 150))
 }
 

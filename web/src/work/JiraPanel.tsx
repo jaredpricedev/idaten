@@ -3,7 +3,7 @@ import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'wouter'
 import { api } from '@/api/client'
-import type { ID, JiraIssue, JiraIssueDetail, Message } from '@/api/types'
+import type { JiraIssue, JiraIssueDetail, Message } from '@/api/types'
 import { openPanel } from '@/state/panel'
 import { channelTitle, displayName, need, useStore } from '@/state/store'
 import { stamp, full } from '@/lib/time'
@@ -130,4 +130,3 @@ function Composer({ issueKey, done }: { issueKey: string; done: () => Promise<vo
     <div className="row"><Button type="submit" small busy={busy} disabled={!body.trim()}>Comment</Button><span className="muted small"><kbd>Ctrl</kbd> <kbd>Enter</kbd></span></div>
   </form>
 }
-export type { ID }

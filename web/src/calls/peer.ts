@@ -26,6 +26,8 @@ export class Peer {
   constructor(readonly userId: string, public connId: string, private sid: string, private polite: boolean, ice: RTCIceServer[], private hooks: PeerHooks) {
     const pc = this.pc = new RTCPeerConnection({ iceServers: ice })
     pc.onnegotiationneeded = () => this.enqueue(async () => {
+      // Only one side makes the first offer. Chrome stops gathering candidates if a first offer is rolled back.
+      if (polite && !pc.remoteDescription && !this.attempts) return
       try { this.making = true; await pc.setLocalDescription(); this.sendDescription() }
       finally { this.making = false }
     })

@@ -19,19 +19,24 @@ export function useScroller(follow: () => boolean, moved?: () => void): Scroller
   const box = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null)
   const f = useRef(follow), m = useRef(moved); f.current = follow; m.current = moved
   const s = useMemo<Scroller>(() => {
-    let end = false, marks: { el: Element; top: number }[] = []
+    let end = false, at = 0, marks: { el: Element; top: number }[] = []
     const rows = () => body.current!.children
     const first = () => { const r = rows(), top = box.current!.getBoundingClientRect().top; let lo = 0, hi = r.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (r[mid].getBoundingClientRect().bottom > top + 1) hi = mid; else lo = mid + 1 } return lo }
     const note = () => {
       const b = box.current; if (!b || !body.current) return
       end = f.current() && b.scrollHeight - b.scrollTop - b.clientHeight < SLACK
-      const top = b.getBoundingClientRect().top, r = rows(); marks = []
+      at = b.scrollTop; const top = b.getBoundingClientRect().top, r = rows(); marks = []
       for (let i = first(); i < r.length && marks.length < 12; i++) marks.push({ el: r[i], top: r[i].getBoundingClientRect().top - top })
     }
     const hold = () => {
       const b = box.current; if (!b || !body.current) return
       if (end) { if (b.scrollHeight - b.scrollTop - b.clientHeight > 0.5) b.scrollTop = b.scrollHeight }
-      else { const k = marks.find((x) => x.el.isConnected && x.el.parentElement === body.current); if (k) { const d = k.el.getBoundingClientRect().top - b.getBoundingClientRect().top - k.top; if (Math.abs(d) > 0.5) b.scrollTop += d } }
+      else {
+        // The row being used stays put. Otherwise the second row does: the top one can change height out of sight, as when it joins the group above it.
+        const live = marks.filter((x) => x.el.isConnected && x.el.parentElement === body.current), used = document.activeElement?.closest('[data-mid]')
+        const k = live.find((x) => x.el === used && x.top < b.clientHeight) ?? live.find((x, i) => i > 0 && x.top < b.clientHeight * 0.8) ?? live[0]
+        if (k) { const d = k.el.getBoundingClientRect().top - b.getBoundingClientRect().top - k.top + (b.scrollTop - at); if (Math.abs(d) > 0.5) { const was = b.scrollTop; b.scrollTop += d; at += b.scrollTop - was } }
+      }
       m.current?.()
     }
     return { box, body, note, hold, atEnd: () => end, firstVisible: () => (body.current && box.current ? (rows()[first()] as HTMLElement) ?? null : null),

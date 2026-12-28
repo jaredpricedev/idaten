@@ -245,7 +245,8 @@ a.wk-rowmain:hover { text-decoration: none; }
   .wk-boardbar > .icon-btn { margin-left: auto; } .wk-boardfilters { order: 1; margin-left: 0; width: 100%; } .wk-boardfilters .input { flex: 1; width: auto; min-width: 90px; }
   /* the table becomes one block per issue */
   .wk-table { min-width: 0; display: block; }
-  .wk-table thead { display: block; } .wk-table thead tr { display: flex; } .wk-table thead th:not(.c-check) { display: none; }
+  .wk-table thead { display: block; } .wk-table thead tr { display: flex; align-items: center; } .wk-table thead th:not(.c-check) { display: none; }
+  .wk-table thead th.c-check { width: auto; } .wk-table thead th.c-check::after { content: 'Select all'; margin-left: var(--s2); vertical-align: 2px; }
   .wk-table tbody { display: block; }
   .wk-table tbody tr { display: grid; grid-template-columns: 34px auto auto minmax(0, 1fr); grid-template-areas: 'check key key upd' '. sum sum sum' '. status prio who'; border-bottom: 1px solid var(--line-strong); padding: 4px 0; }
   .wk-table tbody td { display: block; border: 0; height: auto; width: auto; padding: 2px 4px; }

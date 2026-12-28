@@ -49,11 +49,13 @@ type stats struct {
 	dup, order               int
 	reconnects, refetch      atomic.Int64
 	drains, postFail, resume atomic.Int64
+	resync                   atomic.Int64 // reconnects the server could not resume: a browser would refetch
+	closes                   map[string]int
 }
 
 var (
 	urls     []string
-	st       stats
+	st       = stats{closes: map[string]int{}}
 	stopping atomic.Bool
 )
 
@@ -106,6 +108,11 @@ func run(dsn string, n, nch int, rate float64, dur, grace time.Duration, compres
 		go func() {
 			defer readers.Done()
 			ws, err := c.dial(rctx, compress)
+			for attempt := 0; err != nil && attempt < 5 && rctx.Err() == nil; attempt++ {
+				st.closed("while connecting: " + err.Error())
+				time.Sleep(time.Second)
+				ws, err = c.dial(rctx, compress)
+			}
 			<-gate
 			connected.Done()
 			if err != nil {
@@ -195,7 +202,10 @@ func run(dsn string, n, nch int, rate float64, dur, grace time.Duration, compres
 	fmt.Printf("deliveries: expected %d, received %d (%.0f/s), lost %d, duplicate %d, out of order %d\n", expected, len(st.latency), float64(len(st.latency))/took.Seconds(), lost, st.dup, st.order)
 	fmt.Printf("delivery latency (request sent to frame read): %s\n", percentiles(st.latency))
 	fmt.Printf("POST round trip:                              %s\n", percentiles(st.post))
-	fmt.Printf("reconnects %d (resumed %d), drain notices %d, refetch %d\n", st.reconnects.Load(), st.resume.Load(), st.drains.Load(), st.refetch.Load())
+	fmt.Printf("reconnects %d (resumed %d, not resumable %d), drain notices %d, refetch %d\n", st.reconnects.Load(), st.resume.Load(), st.resync.Load(), st.drains.Load(), st.refetch.Load())
+	for why, n := range st.closes {
+		fmt.Printf("  socket closed %d times: %s\n", n, why)
+	}
 	if lost > 0 || st.dup > 0 || st.order > 0 {
 		return fmt.Errorf("delivery was not clean")
 	}
@@ -263,6 +273,30 @@ func (c *client) dial(ctx context.Context, compress bool) (*websocket.Conn, erro
 		return nil, err
 	}
 	ws.SetReadLimit(4 << 20)
+	// Connected means hello has arrived: only then does the server owe this socket anything.
+	_, b, err := ws.Read(dctx)
+	var f struct {
+		T string `json:"t"`
+		D struct {
+			LastID  int64 `json:"lastId"`
+			Resumed bool  `json:"resumed"`
+		} `json:"d"`
+	}
+	if err == nil {
+		err = json.Unmarshal(b, &f)
+	}
+	if err != nil || f.T != "hello" {
+		ws.CloseNow()
+		return nil, fmt.Errorf("no hello: %q %w", f.T, err)
+	}
+	switch {
+	case c.lastID == 0:
+		c.lastID = f.D.LastID
+	case f.D.Resumed:
+		st.resume.Add(1)
+	default:
+		st.resync.Add(1)
+	}
 	return ws, nil
 }
 
@@ -276,6 +310,7 @@ func (c *client) read(ctx context.Context, ws *websocket.Conn, compress bool) {
 			if stopping.Load() || ctx.Err() != nil {
 				return
 			}
+			st.closed(fmt.Sprintf("status %d", websocket.CloseStatus(err)))
 			c.base = (c.base + 1) % len(urls)
 			for {
 				time.Sleep(200*time.Millisecond + rand.N(800*time.Millisecond))
@@ -299,8 +334,6 @@ func (c *client) read(ctx context.Context, ws *websocket.Conn, compress bool) {
 					Body string `json:"body"`
 				} `json:"message"`
 				DelayMs int64 `json:"delayMs"`
-				LastID  int64 `json:"lastId"`
-				Resumed bool  `json:"resumed"`
 			} `json:"d"`
 		}
 		json.Unmarshal(b, &f) // fields of other frame types may not fit; the ones used here do
@@ -313,13 +346,6 @@ func (c *client) read(ctx context.Context, ws *websocket.Conn, compress bool) {
 			c.lastID = max(c.lastID, f.ID)
 		}
 		switch f.T {
-		case "hello":
-			if f.D.Resumed {
-				st.resume.Add(1)
-			}
-			if c.lastID == 0 {
-				c.lastID = f.D.LastID
-			}
 		case "refetch":
 			st.refetch.Add(1)
 		case "drain":
@@ -349,6 +375,12 @@ func (c *client) read(ctx context.Context, ws *websocket.Conn, compress bool) {
 			st.Unlock()
 		}
 	}
+}
+
+func (s *stats) closed(why string) {
+	s.Lock()
+	defer s.Unlock()
+	s.closes[core.Truncate(why, 160)]++
 }
 
 func percentiles(d []time.Duration) string {

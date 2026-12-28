@@ -9,7 +9,7 @@ import { useStore } from '@/state/store'
 import { full, stamp } from '@/lib/time'
 import { Button, IconButton, Skeleton } from '@/ui'
 import { ErrorBox, Loading, overdue, shortDay, useLoad, useReloadOn, useTeam } from './common'
-import { boardWithCards, runDetail, teamBoards, teamRuns } from './data'
+import { localCards, runDetail, teamBoards, teamRuns } from './data'
 import { removeFilter, useFilters, type Filter } from './filters'
 import { AssigneeControl, LinkJira, PriorityControl, StatusControl, TypeIcon } from './JiraControls'
 import { searchIssues, useJira, useJiraStatus } from './jira'
@@ -26,8 +26,8 @@ export function MyWork() {
   const issues = useLoad(st?.linked ? filter.jql : null, () => searchIssues({ jql: filter.jql, limit: 100 }))
   const cards = useLoad('cards' + ids.join(), async () => {
     const boards = (await Promise.all(ids.map(teamBoards))).flat()
-    const full = await Promise.all(boards.map((b) => boardWithCards(b.id)))
-    return full.filter((b) => b.board.kind === 'local').flatMap((b) => b.cards.filter((c) => c.assigneeId === me && !c.doneAt).map((c) => ({ card: c, board: b.board })))
+    const full = await localCards(boards)
+    return full.flatMap((b) => b.cards.filter((c) => c.assigneeId === me && !c.doneAt).map((c) => ({ card: c, board: b.board })))
   })
   const tasks = useLoad('tasks' + ids.join(), async () => {
     const runs = (await Promise.all(ids.map((id) => teamRuns(id, 'active')))).flat()

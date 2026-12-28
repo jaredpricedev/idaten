@@ -15,7 +15,7 @@ import { CardDialog } from './CardDialog'
 import { boardWithCards } from './data'
 import { TransitionDialog, type Ask } from './fields'
 import { fetchDetail, putIssues } from './jira'
-import { TypeIcon } from './JiraControls'
+import { LinkJira, TypeIcon } from './JiraControls'
 
 type Column = Board['columns'][number]
 type Data = { board: Board; cards: Card[] }
@@ -35,6 +35,7 @@ export function BoardView({ boardId }: { boardId: ID }) {
     return () => { a(); b(); c() }
   }, [boardId, q.set, q.reload])
   useEffect(() => { if (!q.data) return; need(q.data.cards.map((c) => c.assigneeId)); putIssues(q.data.cards.flatMap((c) => (c.jira ? [c.jira] : []))) }, [q.data])
+  if (q.error?.code === 'jira_not_linked') return <div className="wk-pad"><p>This board shows Jira issues. Link your Jira account to see them.</p><LinkJira /><Button small onClick={q.reload}>Show the board</Button></div>
   return <Loading q={q}>{(d) => <Kanban key={boardId} data={d} set={q.set} reload={q.reload} />}</Loading>
 }
 

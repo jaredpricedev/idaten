@@ -187,7 +187,7 @@ function TaskItem({ task: t, run, change, reorder, remove, first, last, compact 
       <div className="wk-taskmeta">
         <Person id={t.assigneeId} teamId={run.teamId} onPick={locked ? undefined : (assigneeId) => void change({ assigneeId })} />
         {editDue ? <span className="row"><input type="datetime-local" autoFocus className="input wk-date" aria-label={'Due time of ' + t.title} defaultValue={toLocalInput(t.dueAt)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); setEditDue(false) } }} onBlur={(e) => { setEditDue(false); const v = e.target.value ? new Date(e.target.value).toISOString() : null; if (v !== t.dueAt) void change({ dueAt: v }) }} /></span>
-          : t.dueAt && <button type="button" className={cx('wk-chip wk-due', late && 'late')} disabled={locked} onClick={() => setEditDue(true)} title={full(t.dueAt)}>{late && mine && <Flag label="Overdue" />}{late ? 'Overdue, due' : 'Due'} {ago(t.dueAt)}</button>}
+          : t.dueAt && !done && <button type="button" className={cx('wk-chip wk-due', late && 'late')} disabled={locked} onClick={() => setEditDue(true)} title={full(t.dueAt)}>{late && mine && <Flag label="Overdue" />}{late ? 'Overdue, due' : 'Due'} {ago(t.dueAt)}</button>}
         {t.state !== 'open' && t.changedBy && t.changedAt && <By id={t.changedBy} at={t.changedAt} />}
       </div>
     </div>

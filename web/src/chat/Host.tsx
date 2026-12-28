@@ -19,11 +19,12 @@ export const focusRow = (item: Element | null | undefined) => { const r = item?.
 
 export function MessageHost({ place, editing, setEditing, toComposer, children }: { place: Host['place']; editing: ID | null; setEditing: (id: ID | null) => void; toComposer: () => void; children: ReactNode }) {
   const [menu, setMenu] = useState<ID | null>(null), [pick, setPick] = useState<ID | null>(null), [later, setLater] = useState<ID | null>(null), [run, setRun] = useState<ID | null>(null)
-  const root = useRef<HTMLDivElement>(null), anchor = useRef<HTMLElement>(null!), back = useRef<ID | null>(null), next = useRef<(() => void) | null>(null)
+  const root = useRef<HTMLDivElement>(null), anchor = useRef<{ getBoundingClientRect(): DOMRect }>({ getBoundingClientRect: () => new DOMRect() }), back = useRef<ID | null>(null), next = useRef<(() => void) | null>(null)
   const item = (id: ID | null) => (id ? root.current?.querySelector(`[data-mid="${id}"]`) : null)
   const host = useMemo<Host>(() => ({
     place, edit: setEditing,
-    pick(id, el) { anchor.current = el; back.current = id; setPick(id) },
+    pick(id, el) { const at = el.getBoundingClientRect(); anchor.current = { getBoundingClientRect: () => at }; // the button may be gone once the picker has the focus
+      back.current = id; setPick(id) },
     menu(id, el) { const r = el.getBoundingClientRect(); setMenu(id); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left, clientY: r.bottom + 2 })) },
   }), [place, setEditing])
   const m = useStore((s) => (menu ? s.messages[menu] : undefined))

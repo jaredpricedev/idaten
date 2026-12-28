@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation } from 'wouter'
 import { Hash, Lock, Smile, Users } from 'lucide-react'
 import { api, Failure, type List } from '@/api/client'
@@ -6,7 +6,7 @@ import type { Channel, ID, Message, MyChannel, Team, User } from '@/api/types'
 import { Avatar, Button, cx, Dialog, Empty, Field, Input, Popover, Select, Spinner, Switch, TextArea, toast } from '@/ui'
 import { channelTitle, displayName, get, openDirect, putChannel, reloadTeam, useMe, useStore, useUser } from '@/state/store'
 import { openPanel, useDialog, type AppDialog } from '@/state/panel'
-import { full } from '@/lib/time'
+import { dayTime } from '@/lib/time'
 import { setStatus } from './actions'
 import { blank, KindField, MarkingField, policy, PostingField, PurposeField, ruleError, RulesField, type ChannelValues } from './ChannelForm'
 import { fail, Load, useDebounced, useLoad } from './hooks'
@@ -40,7 +40,7 @@ export function Dialogs() {
   }
 }
 interface P { onClose: () => void }
-const Err = ({ children }: { children: string }) => (children ? <div className="gate-error" role="alert">{children}</div> : null)
+function Err({ children }: { children: string }) { const el = useRef<HTMLDivElement>(null); useEffect(() => { if (children) el.current?.scrollIntoView({ block: 'nearest' }) }, [children]); return children ? <div ref={el} className="gate-error" role="alert">{children}</div> : null }
 
 function CreateChannel({ onClose }: P) {
   const team = currentTeam(); const [v, setV] = useState<ChannelValues>(blank); const [people, setPeople] = useState<User[]>([]); const [busy, setBusy] = useState(false); const [err, setErr] = useState<Failure | null>(null); const [more, setMore] = useState(false)
@@ -56,7 +56,7 @@ function CreateChannel({ onClose }: P) {
     <PurposeField value={v.purpose} onChange={(purpose) => up({ purpose })} />
     <PeoplePicker label="Add people" value={people} onChange={setPeople} query={{ teamId: team }} exclude={[get().me!.id]} />
     <MarkingField value={v.classification} onChange={(classification) => up({ classification })} />
-    {more ? <><PostingField value={v.posting} onChange={(posting) => up({ posting })} /><RulesField value={v.rules} onChange={(rules) => up({ rules })} /></> : <button type="button" className="linkish" onClick={() => setMore(true)}>Posting and access rules</button>}
+    {more ? <><PostingField value={v.posting} onChange={(posting) => up({ posting })} /><RulesField value={v.rules} onChange={(rules) => up({ rules })} /></> : <button type="button" className="sh-linkish" onClick={() => setMore(true)}>Posting and access rules</button>}
     <Err>{err && !err.fields.name ? err.message : ''}</Err>
   </Dialog>
 }
@@ -70,7 +70,7 @@ function Browse({ onClose }: P) {
   const join = async (x: Listing) => { setBusy(x.channel.id); try { if (!x.joined && !x.channel.archivedAt) { await api.post(`/channels/${x.channel.id}/join`); putChannel(await api.get<MyChannel>('/channels/' + x.channel.id)) } onClose(); goChannel(x.channel.id) } catch (e) { fail(e) } finally { setBusy('') } }
   return <Dialog open onClose={onClose} title="Browse channels" width={620} footer={<><label className="row grow small"><Switch label="Show archived channels" checked={archived} onChange={setArchived} />Show archived</label>{!get().me!.isGuest && <Button onClick={() => useDialog.setState({ dialog: { kind: 'channel-create' } })}>New channel</Button>}</>}>
     <Input type="search" autoFocus aria-label="Find a channel" placeholder="Name or purpose" value={q} onChange={(e) => setQ(e.target.value)} />
-    <div className="browse"><Load from={l} lines={5}>{() => items.length ? <>{items.map((x) => <div key={x.channel.id} className="browse-row"><span className="pick-icon">{x.channel.kind === 'private' ? <Lock size={16} /> : <Hash size={17} />}</span><span className="grow"><button className="browse-name" onClick={() => { onClose(); goChannel(x.channel.id) }}>{x.channel.name}</button><span className="small muted truncate block">{x.channel.purpose || (x.channel.archivedAt ? 'Archived' : 'No purpose set')}</span></span><span className="small muted num row"><Users size={14} aria-hidden />{x.memberCount}<span className="sr"> members</span></span><Button small busy={busy === x.channel.id} onClick={() => void join(x)}>{x.joined ? 'Open' : x.channel.archivedAt ? 'Read' : 'Join'}</Button></div>)}{cursor && <Button onClick={() => void next()}>Show more</Button>}</>
+    <div className="sh-browse"><Load from={l} lines={5}>{() => items.length ? <>{items.map((x) => <div key={x.channel.id} className="sh-browse-row"><span className="sh-pick-icon">{x.channel.kind === 'private' ? <Lock size={16} /> : <Hash size={17} />}</span><span className="grow"><button className="sh-browse-name" onClick={() => { onClose(); goChannel(x.channel.id) }}>{x.channel.name}</button><span className="small muted truncate sh-block">{x.channel.purpose || (x.channel.archivedAt ? 'Archived' : 'No purpose set')}</span></span><span className="small muted num row"><Users size={14} aria-hidden />{x.memberCount}<span className="sr"> members</span></span><Button small busy={busy === x.channel.id} onClick={() => void join(x)}>{x.joined ? 'Open' : x.channel.archivedAt ? 'Read' : 'Join'}</Button></div>)}{cursor && <Button onClick={() => void next()}>Show more</Button>}</>
       : <p className="muted">{dq ? `No channel matches “${dq}”.` : 'There are no public channels here yet. Create the first one.'}</p>}</Load></div>
   </Dialog>
 }
@@ -94,9 +94,9 @@ function Status({ onClose }: P) {
   const me = useMe(); const [emoji, setEmoji] = useState(me.statusEmoji); const [text, setText] = useState(me.statusText); const [clear, setClear] = useState(me.statusUntil ? 'keep' : ''); const [pick, setPick] = useState(false); const [busy, setBusy] = useState(false)
   const save = async (e = emoji, t = text, u = clear === 'keep' ? me.statusUntil : until(clear)) => { setBusy(true); if (await setStatus({ emoji: t || e ? e || 'speech_balloon' : '', text: t.trim(), until: t || e ? u : null })) onClose(); setBusy(false) }
   return <Dialog open onClose={onClose} title="Set a status" width={460} onSubmit={() => void save()} footer={<>{(me.statusText || me.statusEmoji) && <Button kind="quiet" onClick={() => void save('', '', null)}>Clear status</Button>}<Button type="submit" kind="primary" busy={busy}>Save</Button></>}>
-    <div className="status-in"><Popover open={pick} onOpenChange={setPick} trigger={<button type="button" className="icon-btn" aria-label="Choose an emoji">{emoji ? <Suspense><Emoji name={emoji} size={20} /></Suspense> : <Smile size={19} />}</button>}><Suspense fallback={<Spinner />}><EmojiPicker onPick={(n) => { setEmoji(n); setPick(false) }} /></Suspense></Popover><Input autoFocus aria-label="Status" placeholder="What are you doing?" maxLength={100} value={text} onChange={(e) => setText(e.target.value)} /></div>
-    <Field label="Clear after">{(a) => <Select {...a} value={clear} onChange={(e) => setClear(e.target.value)}>{me.statusUntil && <option value="keep">{full(me.statusUntil)}</option>}<option value="">Until I clear it</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="240">4 hours</option><option value="day">End of today</option><option value="week">End of this week</option></Select>}</Field>
-    <div role="group" aria-label="Suggestions">{PRESETS.map((p) => <button key={p.text} type="button" className="pick" onClick={() => { setEmoji(p.emoji); setText(p.text); setClear(p.mins === null ? '' : String(p.mins)) }}><span className="pick-icon"><Suspense><Emoji name={p.emoji} /></Suspense></span>{p.text}</button>)}</div>
+    <div className="sh-status-in"><Popover open={pick} onOpenChange={setPick} trigger={<button type="button" className="icon-btn" aria-label="Choose an emoji">{emoji ? <Suspense><Emoji name={emoji} size={20} /></Suspense> : <Smile size={19} />}</button>}><Suspense fallback={<Spinner />}><EmojiPicker onPick={(n) => { setEmoji(n); setPick(false) }} /></Suspense></Popover><Input autoFocus aria-label="Status" placeholder="What are you doing?" maxLength={100} value={text} onChange={(e) => setText(e.target.value)} /></div>
+    <Field label="Clear after">{(a) => <Select {...a} value={clear} onChange={(e) => setClear(e.target.value)}>{me.statusUntil && <option value="keep">{dayTime(me.statusUntil)}</option>}<option value="">Until I clear it</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="240">4 hours</option><option value="day">End of today</option><option value="week">End of this week</option></Select>}</Field>
+    <div role="group" aria-label="Suggestions">{PRESETS.map((p) => <button key={p.text} type="button" className="sh-pick" onClick={() => { setEmoji(p.emoji); setText(p.text); setClear(p.mins === null ? '' : String(p.mins)) }}><span className="sh-pick-icon"><Suspense><Emoji name={p.emoji} /></Suspense></span>{p.text}</button>)}</div>
   </Dialog>
 }
 
@@ -109,11 +109,11 @@ function TeamDialog({ onClose }: P) {
   const other = l.data?.items.filter((t) => !t.role && !t.archivedAt) ?? []
   return <Dialog open onClose={onClose} title={other.length ? 'Join or create a team' : 'Create a team'} onSubmit={() => void make()} footer={<Button type="submit" kind="primary" busy={busy === 'new'} disabled={!name.trim()}>Create team</Button>}>
     {l.error && <Err>{l.error}</Err>}
-    {other.length > 0 && <><div className="browse">{other.map((t) => <div key={t.id} className="browse-row"><span className="grow"><b>{t.name}</b><span className="small muted truncate block">{t.description || `${t.memberCount} members`}</span></span><Button small busy={busy === t.id} onClick={() => void join(t)}>Join</Button></div>)}</div><h3 className="sub-h">New team</h3></>}
+    {other.length > 0 && <><div className="sh-browse">{other.map((t) => <div key={t.id} className="sh-browse-row"><span className="grow"><b>{t.name}</b><span className="small muted truncate sh-block">{t.description || `${t.memberCount} members`}</span></span><Button small busy={busy === t.id} onClick={() => void join(t)}>Join</Button></div>)}</div><h3 className="sh-subh">New team</h3></>}
     <Field label="Name">{(a) => <Input {...a} autoFocus={!other.length} maxLength={64} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
     <Field label="Address name" hint="Lower-case letters, digits and hyphens.">{(a) => <Input {...a} className="mono" maxLength={60} placeholder={slugOf(name) || 'platform'} value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))} />}</Field>
     <Field label="Description">{(a) => <Input {...a} maxLength={250} value={desc} onChange={(e) => setDesc(e.target.value)} />}</Field>
-    <div className="set-row"><span className="grow"><b>Open to everyone</b><span className="small muted block">{open ? 'Anyone signed in can find and join this team.' : 'People join only when they are added.'}</span></span><Switch label="Open to everyone" checked={open} onChange={setOpen} /></div>
+    <div className="set-row"><span className="grow"><b>Open to everyone</b><span className="small muted sh-block">{open ? 'Anyone signed in can find and join this team.' : 'People join only when they are added.'}</span></span><Switch label="Open to everyone" checked={open} onChange={setOpen} /></div>
     <Err>{err}</Err>
   </Dialog>
 }
@@ -124,7 +124,7 @@ export const KEYS: { name: string; keys: [string, string][] }[] = [
   { name: 'Lists of channels', keys: [['↑ ↓', 'Move'], ['Enter', 'Open'], ['Shift+F10', 'Options for the channel']] },
   { name: 'Writing', keys: [['↑', 'Edit your last message, when the box is empty'], [mod + 'B', 'Bold'], [mod + 'I', 'Italic'], ['Shift+Enter', 'New line'], ['@', 'Mention a person or group'], [':', 'Emoji'], ['/', 'Commands']] },
 ]
-export function KeyList() { return <div className="keys">{KEYS.map((g) => <section key={g.name}><h3>{g.name}</h3><dl>{g.keys.map(([k, d]) => <div key={k + d}><dt>{k.split(' ').map((x) => <kbd key={x}>{x}</kbd>)}</dt><dd>{d}</dd></div>)}</dl></section>)}</div> }
+export function KeyList() { return <div className="sh-keys">{KEYS.map((g) => <section key={g.name}><h3>{g.name}</h3><dl>{g.keys.map(([k, d]) => <div key={k + d}><dt>{k.split(' ').map((x) => <kbd key={x}>{x}</kbd>)}</dt><dd>{d}</dd></div>)}</dl></section>)}</div> }
 function Shortcuts({ onClose }: P) { return <Dialog open onClose={onClose} title="Keyboard shortcuts" width={760}><KeyList /></Dialog> }
 
 function Forward({ onClose, id }: P & { id: ID }) {
@@ -133,10 +133,10 @@ function Forward({ onClose, id }: P & { id: ID }) {
   const from = m.data && get().channels[m.data.channelId]; const dest = to ? get().channels[to] : null; const leak = from && dest && (from.kind === 'private' || !from.teamId) && dest.kind === 'public'
   const send = async () => { if (!to) return; setBusy(true); setErr(''); try { await api.post(`/messages/${id}/forward`, { channelId: to, comment: note.trim() }); onClose(); toast(`Forwarded to ${channelTitle(get().channels[to])}.`, { action: { label: 'Open', run: () => goChannel(to) } }) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) } }
   return <Dialog open onClose={onClose} title="Forward message" onSubmit={() => void send()} footer={<><Button onClick={onClose}>Cancel</Button><Button type="submit" kind="primary" busy={busy} disabled={!to}>Forward</Button></>}>
-    <Load from={m} lines={2}>{(d) => <div className="quote"><b>{displayName(author)}</b><Suspense><Markdown text={d.body} /></Suspense></div>}</Load>
+    <Load from={m} lines={2}>{(d) => <div className="sh-quote"><b>{displayName(author)}</b><Suspense><Markdown text={d.body} /></Suspense></div>}</Load>
     <Field label="To">{(a) => <Input {...a} type="search" autoFocus placeholder="Channel or person" value={q} onChange={(e) => { setQ(e.target.value); setTo(null) }} />}</Field>
-    <div role="radiogroup" aria-label="Forward to">{list.map((c) => <button key={c.id} type="button" role="radio" aria-checked={to === c.id} className={cx('pick', to === c.id && 'on')} onClick={() => setTo(c.id)}><span className="pick-icon">{c.kind === 'private' ? <Lock size={16} /> : c.teamId ? <Hash size={17} /> : <Users size={16} />}</span><span className="grow truncate">{channelTitle(c)}</span>{to === c.id && '✓'}</button>)}{!list.length && <p className="side-none">No channel you can post in matches.</p>}</div>
-    {leak && <p className="small warn-text" role="status">This message is from a private conversation. Everyone in {channelTitle(dest!)} will be able to read it.</p>}
+    <div role="radiogroup" aria-label="Forward to">{list.map((c) => <button key={c.id} type="button" role="radio" aria-checked={to === c.id} className={cx('sh-pick', to === c.id && 'on')} onClick={() => setTo(c.id)}><span className="sh-pick-icon">{c.kind === 'private' ? <Lock size={16} /> : c.teamId ? <Hash size={17} /> : <Users size={16} />}</span><span className="grow truncate">{channelTitle(c)}</span>{to === c.id && '✓'}</button>)}{!list.length && <p className="side-none">No channel you can post in matches.</p>}</div>
+    {leak && <p className="small sh-warn-text" role="status">This message is from a private conversation. Everyone in {channelTitle(dest!)} will be able to read it.</p>}
     <Field label="Comment">{(a) => <TextArea {...a} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />}</Field><Err>{err}</Err>
   </Dialog>
 }
@@ -144,7 +144,7 @@ function Forward({ onClose, id }: P & { id: ID }) {
 interface Revision { id: ID; body: string; action: 'edit' | 'delete'; actorId: ID | null; createdAt: string }
 function Revisions({ onClose, id }: P & { id: ID }) {
   const l = useLoad((s) => api.get<List<Revision>>(`/messages/${id}/revisions`, undefined, s), [id]); const now = useStore((s) => s.messages[id])
-  return <Dialog open onClose={onClose} title="Edit history" width={600}><Load from={l} lines={4}>{(d) => <div className="revs">{now && !now.deletedAt && <article><h3>Now</h3><Suspense><Markdown text={now.body} /></Suspense></article>}{d.items.map((r) => <article key={r.id}><h3>{r.action === 'delete' ? 'Deleted' : 'Replaced'} {full(r.createdAt)}</h3><Suspense><Markdown text={r.body} /></Suspense></article>)}{!d.items.length && <p className="muted">This message has not been edited.</p>}</div>}</Load></Dialog>
+  return <Dialog open onClose={onClose} title="Edit history" width={600}><Load from={l} lines={4}>{(d) => <div className="sh-revs">{now && !now.deletedAt && <article><h3>Now</h3><Suspense><Markdown text={now.body} /></Suspense></article>}{d.items.map((r) => <article key={r.id}><h3>{r.action === 'delete' ? 'Deleted' : 'Replaced'} {dayTime(r.createdAt)}</h3><Suspense><Markdown text={r.body} /></Suspense></article>)}{!d.items.length && <p className="muted">This message has not been edited.</p>}</div>}</Load></Dialog>
 }
 
 function Summary({ onClose, channelId, rootId }: P & { channelId?: ID; rootId?: ID }) {
@@ -152,6 +152,6 @@ function Summary({ onClose, channelId, rootId }: P & { channelId?: ID; rootId?: 
   const l = useLoad((_) => (ai ? api.post<{ text: string; messageIds: ID[] }>('/ai/summarize', rootId ? { rootId } : { channelId, ...(since !== undefined ? { sinceSeq: since } : {}) }) : Promise.reject(new Error('Summaries are turned off on this server.'))), [rootId, channelId])
   return <Dialog open onClose={onClose} title={rootId ? 'Thread summary' : `Summary of ${c ? channelTitle(c) : 'this channel'}`} width={620}>
     {!l.data && !l.error && <p className="row muted" role="status"><Spinner />Reading the messages.</p>}{l.error && <Empty title="No summary" action={ai && <Button onClick={l.reload}>Try again</Button>}>{l.error}</Empty>}
-    {l.data && <><Suspense><Markdown text={l.data.text} /></Suspense>{l.data.messageIds.length > 0 && <div><h3 className="sub-h">Based on</h3><ul className="sources">{l.data.messageIds.slice(0, 12).map((id, i) => <li key={id}><button className="linkish" onClick={() => { onClose(); openPanel(null); go('/m/' + id) }}>Message {i + 1}</button></li>)}</ul></div>}<p className="small muted">Written by a language model from messages you can read. Check the sources before you act on it.</p></>}
+    {l.data && <><Suspense><Markdown text={l.data.text} /></Suspense>{l.data.messageIds.length > 0 && <div><h3 className="sh-subh">Based on</h3><ul className="sh-sources">{l.data.messageIds.slice(0, 12).map((id, i) => <li key={id}><button className="sh-linkish" onClick={() => { onClose(); openPanel(null); go('/m/' + id) }}>Message {i + 1}</button></li>)}</ul></div>}<p className="small muted">Written by a language model from messages you can read. Check the sources before you act on it.</p></>}
   </Dialog>
 }

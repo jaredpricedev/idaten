@@ -1,5 +1,5 @@
 import { AtSign, Bold, CalendarClock, Check, ChevronDown, CircleAlert, Code, Eye, Flame, Italic, Link, List, ListOrdered, Paperclip, Quote, RotateCcw, SendHorizontal, Siren, Smile, SquareCode, Strikethrough, TriangleAlert, Type, X } from 'lucide-react'
-import { useCallback, useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
 import { navigate } from 'wouter/use-browser-location'
 import { api } from '@/api/client'
 import type { ID, Message, MyChannel } from '@/api/types'
@@ -35,8 +35,11 @@ export function Composer({ ref, channel, rootId = null, onSent, onUp, autoFocus 
   const [text, setText] = useState(stored), pushed = useRef(stored), ed = useRef<EditorHandle>(null), pickFile = useRef<HTMLInputElement>(null)
   const [preview, setPreview] = useState(false), [marks, setMarks] = useState(false), [emoji, setEmoji] = useState(false), [when, setWhen] = useState(false), [busy, setBusy] = useState(false)
   const [note, setNote] = useState<{ text: string; error?: boolean; plain?: boolean } | null>(null)
-  const set = useCallback((v: string) => { setText(v); pushed.current = v.trim() ? v : ''; setDraft(channel.id, rootId, v); if (v.trim() && !v.startsWith('/')) typed(channel.id, rootId) }, [channel.id, rootId])
-  useEffect(() => { if (stored !== pushed.current) { pushed.current = stored; setText(stored) } }, [stored]) // written on another device
+  // The draft goes to the shared store a moment after typing pauses, and at once when the box closes.
+  const late = useRef<string | null>(null), timer = useRef(0), keep = useCallback(() => { clearTimeout(timer.current); if (late.current !== null) { setDraft(channel.id, rootId, late.current); late.current = null } }, [channel.id, rootId])
+  useEffect(() => { addEventListener('pagehide', keep, true); return () => { removeEventListener('pagehide', keep, true); keep() } }, [keep])
+  const set = useCallback((v: string) => { setText(v); pushed.current = v.trim() ? v : ''; late.current = v; clearTimeout(timer.current); timer.current = window.setTimeout(keep, 200); if (v.trim() && !v.startsWith('/')) typed(channel.id, rootId) }, [channel.id, rootId, keep])
+  useEffect(() => { if (late.current === null && stored !== pushed.current) { pushed.current = stored; setText(stored) } }, [stored]) // written on another device
   const files = useCallback((f: File[]) => { if (f.length) { const e = addFiles(k, channel.id, f); if (e) setNote({ text: e, error: true }); ed.current?.focus() } }, [k, channel.id])
   useImperativeHandle(ref, () => ({ focus() { ed.current?.focus() }, files }), [files])
 
@@ -45,7 +48,7 @@ export function Composer({ ref, channel, rootId = null, onSent, onUp, autoFocus 
   const over = text.length > MAX - 1000 ? MAX - [...text].length : null
   const can = (!!text.trim() || ready.length > 0) && !loading && !broken && !busy && (over === null || over >= 0)
   const name = channelTitle(channel), direct = channel.kind === 'dm' || channel.kind === 'group'
-  const reset = () => { setText(''); pushed.current = ''; setDraft(channel.id, rootId, ''); clearExtras(k); setPreview(false); setNote(null) }
+  const reset = () => { clearTimeout(timer.current); late.current = null; setText(''); pushed.current = ''; setDraft(channel.id, rootId, ''); clearExtras(k); setPreview(false); setNote(null) }
 
   const post = () => { void sendMessage({ channelId: channel.id, rootId, body: text.trimEnd(), fileIds: ready.map((f) => f.id), files: ready, priority: x.priority, ackRequested: x.ack, persistent: x.persistent, burnSeconds: x.burn, broadcast: !!rootId && x.broadcast }); reset(); onSent() }
   const submit = async () => {
@@ -73,7 +76,6 @@ export function Composer({ ref, channel, rootId = null, onSent, onUp, autoFocus 
     { label: 'Ask for acknowledgement', icon: <Check size={16} />, checked: x.ack, disabled: x.persistent, onSelect: () => upd({ ack: !x.ack }) }, { label: 'Repeat until acknowledged', icon: <RotateCcw size={16} />, checked: x.persistent, onSelect: () => upd(x.persistent ? { persistent: false } : { persistent: true, priority: 'urgent', ack: true }) },
     ...(settings?.allowBurnOnRead ? ['sep' as const, { heading: 'Burn after reading' }, ...BURNS.map(([l, n]): MenuEntry => ({ label: l, icon: <Flame size={16} />, checked: x.burn === n, onSelect: () => upd({ burn: x.burn === n ? null : n }) }))] : []),
   ]
-  const button = (m: Mark, label: string, key: string, icon: ReactNode) => <IconButton key={m} small label={label} shortcut={(mac ? '⌘' : 'Ctrl+') + key} onMouseDown={(e) => e.preventDefault()} onClick={() => ed.current?.format(m)}>{icon}</IconButton>
   const tags: [string, ReactNode, Partial<Extras>][] = [...(x.priority ? [[x.priority === 'urgent' ? 'Urgent' : 'Important', x.priority === 'urgent' ? <Siren size={14} /> : <TriangleAlert size={14} />, { priority: '', persistent: false }] as [string, ReactNode, Partial<Extras>]] : []), ...(x.persistent ? [['Repeats until acknowledged', <RotateCcw size={14} />, { persistent: false }] as [string, ReactNode, Partial<Extras>]] : x.ack ? [['Asks for acknowledgement', <Check size={14} />, { ack: false }] as [string, ReactNode, Partial<Extras>]] : []), ...(x.burn ? [[`Burns ${BURNS.find((b) => b[1] === x.burn)?.[0]} after reading`, <Flame size={14} />, { burn: null }] as [string, ReactNode, Partial<Extras>]] : [])]
 
   return <div className="cmp">
@@ -86,12 +88,12 @@ export function Composer({ ref, channel, rootId = null, onSent, onUp, autoFocus 
       {x.ups.length > 0 && <ul className="cmp-files" aria-label="Files">{x.ups.map((u) => <li key={u.id} className={cx('cmp-file', u.error && 'bad')}>{u.preview ? <img src={u.preview} alt="" /> : <span className="cmp-file-icon"><FileIcon f={{ id: '', name: u.name, mime: u.raw.type, size: u.size, width: null, height: null, hasThumb: false }} /></span>}
         <span className="cmp-file-text"><span className="truncate">{u.name}</span><span className="small muted num">{u.error ? <span className="error">{u.error}</span> : u.file ? bytes(u.size) : <progress value={u.progress} aria-label={`Uploading ${u.name}`} />}</span></span>
         {u.error && <button type="button" className="icon-btn sm" aria-label={`Try ${u.name} again`} onClick={() => retryUp(k, channel.id, u)}><RotateCcw size={14} /></button>}<button type="button" className="icon-btn sm" aria-label={u.file || u.error ? `Remove ${u.name}` : `Cancel ${u.name}`} onClick={() => dropUp(k, u)}><X size={15} /></button></li>)}</ul>}
-      <div className={cx('cmp-marks', marks && 'open')} role="toolbar" aria-label="Formatting">{FORMATS.map((f) => button(...f))}</div>
+      <div className={cx('cmp-marks', marks && 'open')} role="toolbar" aria-label="Formatting"><Marks ed={ed} /></div>
       <div className="cmp-bar">
         <IconButton small label="Attach files" onClick={() => pickFile.current?.click()}><Paperclip size={17} /></IconButton><input ref={pickFile} type="file" multiple hidden onChange={(e) => { files([...(e.target.files ?? [])]); e.target.value = '' }} />
         <Popover open={emoji} onOpenChange={setEmoji} side="top" trigger={<button type="button" className="icon-btn sm" aria-label="Insert emoji" title="Insert emoji"><Smile size={17} /></button>}><EmojiPicker onPick={(n) => { setEmoji(false); setTimeout(() => ed.current?.insert(`:${n}: `)) }} /></Popover>
         <IconButton small label="Mention someone" onClick={() => ed.current?.insert(/(^|\s)$/.test(text.slice(0, ed.current.el?.selectionStart)) ? '@' : ' @')}><AtSign size={17} /></IconButton>
-        <span className="cmp-inline" role="toolbar" aria-label="Formatting">{FORMATS.map((f) => button(...f))}</span>
+        <span className="cmp-inline" role="toolbar" aria-label="Formatting"><Marks ed={ed} /></span>
         <IconButton small label="Formatting" className="cmp-aa" aria-pressed={marks} onClick={() => setMarks(!marks)}><Type size={17} /></IconButton>
         <IconButton small label={preview ? 'Hide preview' : 'Show preview'} aria-pressed={preview} onClick={() => setPreview(!preview)}><Eye size={17} /></IconButton>
         <span className="grow" />
@@ -104,6 +106,8 @@ export function Composer({ ref, channel, rootId = null, onSent, onUp, autoFocus 
     {when && <When title="Send later" action="Schedule" onClose={() => setWhen(false)} onPick={(d) => { setWhen(false); void schedule(d) }} />}
   </div>
 }
+
+const Marks = memo(function Marks({ ed }: { ed: RefObject<EditorHandle | null> }) { return FORMATS.map(([m, label, key, icon]) => <IconButton key={m} small label={label} shortcut={(mac ? '⌘' : 'Ctrl+') + key} onMouseDown={(e) => e.preventDefault()} onClick={() => ed.current?.format(m)}>{icon}</IconButton>) })
 
 const told = new Map<string, number>()
 function typed(channelId: ID, rootId: ID | null) { const k = draftKey(channelId, rootId), now = Date.now(); if (now - (told.get(k) ?? 0) > 3000) { told.set(k, now); socketSend('typing', { channelId, rootId }) } }

@@ -2,7 +2,9 @@ import { Component, lazy, Suspense, useEffect, useRef, type ComponentType, type 
 import { Route, Router, Switch, Redirect, useLocation } from 'wouter'
 import { Bell, CircleUser, KanbanSquare, List, MessagesSquare } from 'lucide-react'
 import { AskHost, Button, Empty, Flag, Skeleton, TipProvider, Toasts } from '@/ui'
-import { applyPrefs, start, useStore } from '@/state/store'
+import { api } from '@/api/client'
+import type { Me } from '@/api/types'
+import { applyPrefs, get, start, useStore } from '@/state/store'
 import { openDialog, openPanel, usePanel } from '@/state/panel'
 import { useLink } from '@/state/socket'
 import { SectionName, Sidebar } from './Sidebar'
@@ -47,9 +49,9 @@ export function App() {
 
 function Workspace() {
   const panel = usePanel((s) => s.panel), link = useLink((s) => s.state); const phone = useMedia(PHONE)
-  useEffect(startNotifications, []); useShortcuts(); usePhoneHistory(phone)
+  useEffect(startNotifications, []); useShortcuts(); useZone(); usePhoneHistory(phone)
   return <Router><div className="app" data-panel={panel ? '' : undefined}>
-    <div className="notices"><Banners />{link === 'offline' && <div className="offline" role="status">Reconnecting. Messages you send now go out when the connection is back.</div>}</div>
+    <div className="sh-notices"><Banners />{link === 'offline' && <div className="sh-offline" role="status">Reconnecting. Messages you send now go out when the connection is back.</div>}</div>
     <Sidebar /><Track />
     <main className="main" id="main" tabIndex={-1}><Safe><Suspense fallback={<Wait />}><Switch>
       <Route path="/"><Redirect to="/catch-up" replace /></Route>
@@ -66,6 +68,12 @@ function Workspace() {
     {phone && <BottomBar />}
     <Suspense><Safe quiet><CallDock /></Safe></Suspense><Dialogs /><SectionName />
   </div></Router>
+}
+
+/** Accounts start in UTC. Quiet hours and dates need the real zone, so the first device sets it, once. */
+function useZone() {
+  useEffect(() => { const me = get().me!, zone = Intl.DateTimeFormat().resolvedOptions().timeZone; if (me.prefs.timezoneChosen || !zone || (me.timezone && me.timezone !== 'UTC')) return
+    api.patch<Me>('/me', { timezone: zone, prefs: { timezoneChosen: true } }).then((m) => useStore.setState((s) => ({ me: { ...s.me!, timezone: m.timezone, prefs: m.prefs } }))).catch(() => {}) }, [])
 }
 
 /** Keeps the team and the recent list in step with the address. */
@@ -121,9 +129,9 @@ function usePhoneHistory(phone: boolean) {
 function BottomBar() {
   const [loc] = useLocation(); const catchUp = useStore((s) => s.catchUpCount), threads = useStore((s) => s.threadUnread), drawer = useNav((s) => s.drawer)
   const unread = useStore((s) => Object.values(s.channels).some((c) => c.unread > 0 && !c.muted && !c.archivedAt))
-  const b = (label: string, icon: ReactNode, on: boolean, run: () => void, mark?: ReactNode) => <button aria-current={on ? 'page' : undefined} className="bar-btn" onClick={run}><span className="bar-icon">{icon}{mark}</span>{label}</button>
+  const b = (label: string, icon: ReactNode, on: boolean, run: () => void, mark?: ReactNode) => <button aria-current={on ? 'page' : undefined} className="sh-bar-btn" onClick={run}><span className="sh-bar-icon">{icon}{mark}</span>{label}</button>
   const to = (p: string) => () => { if (drawer) go(p); else if (location.pathname !== p) go(p) }
-  return <nav className="bar" aria-label="Main">
+  return <nav className="sh-bar" aria-label="Main">
     {b('Catch up', <Bell size={21} />, !drawer && loc === '/catch-up', to('/catch-up'), catchUp > 0 && <Flag count={catchUp} label={`${catchUp} waiting on you`} />)}
     {b('Channels', <List size={21} />, drawer || loc.startsWith('/c/'), () => (drawer ? closeDrawer() : openDrawer()), unread && <span className="side-dot" role="img" aria-label="Unread messages" />)}
     {b('Threads', <MessagesSquare size={21} />, !drawer && loc === '/threads', to('/threads'), threads > 0 && <span className="side-dot" role="img" aria-label={`${threads} unread threads`} />)}

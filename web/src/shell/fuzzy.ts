@@ -9,6 +9,6 @@ export function score(query: string, text: string): number {
   for (const c of q) { const i = t.indexOf(c, from); if (i < 0) return 0; run = i === from && from > 0 ? run + 1 : 0; n += 4 + (start(t, i) ? 12 : 0) + run * 5 - Math.min(i - from, 8); from = i + 1 }
   return n > q.length * 6 ? n : 0
 }
-export function rank<T>(query: string, list: T[], text: (x: T) => string[], boost: (x: T) => number = () => 0, max = 20): T[] {
-  return list.map((x) => ({ x, s: Math.max(0, ...text(x).map((t) => score(query, t))) })).filter((r) => r.s > 0).map((r) => ({ ...r, s: r.s + boost(r.x) })).sort((a, b) => b.s - a.s).slice(0, max).map((r) => r.x)
+export function rank<T>(query: string, list: T[], text: (x: T) => string[], boost: (x: T) => number = () => 0, max = 20, min = 0): T[] {
+  return list.map((x) => ({ x, s: Math.max(0, ...text(x).map((t) => score(query, t))) })).filter((r) => r.s > min).map((r) => ({ ...r, s: r.s + boost(r.x) })).sort((a, b) => b.s - a.s).slice(0, max).map((r) => r.x)
 }

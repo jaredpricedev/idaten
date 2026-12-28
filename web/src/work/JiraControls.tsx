@@ -25,8 +25,8 @@ export function StatusControl({ issue, open, onOpenChange }: { issue: JiraIssue;
   if (linked === false) return <span className={statusClass(issue.statusCategory)}>{face}</span>
   const load = async () => { setDetail(undefined); setError(''); try { setDetail(await fetchDetail(issue.key)) } catch (e) { setError((e as Error).message) } }
   return <>
-    <Picker label={'Move ' + issue.key} open={open} onOpenChange={(o) => { onOpenChange?.(o); if (o) void load() }} loading={!detail && !error} note={error && <span className="wk-bad">{error}</span>}
-      options={(detail?.transitions ?? []).map((t) => ({ id: t.id, label: t.name, detail: t.name !== t.to ? t.to : undefined, icon: <span className={'wk-dot ' + t.toCategory} aria-hidden /> }))}
+    <Picker label={'Move ' + issue.key} open={open} onOpenChange={(o) => { onOpenChange?.(o); if (o) void load() }} loading={!detail && !error} note={error ? <span className="wk-bad">{error}</span> : detail?.stale && <span className="wk-bad">Jira is unreachable, so the status cannot be changed now.</span>}
+      options={(detail?.stale ? [] : detail?.transitions ?? []).map((t) => ({ id: t.id, label: t.name, detail: t.name !== t.to ? t.to : undefined, icon: <span className={'wk-dot ' + t.toCategory} aria-hidden /> }))}
       onPick={(id) => { const t = detail!.transitions.find((x) => x.id === id)!; if (t.requiredFields.length) setAsk({ issueKey: issue.key, transition: t }); else void trying(transitionIssue(issue.key, t)) }}
       trigger={<button type="button" className={cx('wk-chip', statusClass(issue.statusCategory))} aria-label={`${issue.key} status: ${issue.status}. Change`}>{face}</button>} />
     {ask && <TransitionDialog ask={ask} onClose={() => setAsk(undefined)} />}
@@ -78,4 +78,3 @@ export function LinkJira({ text = 'Link your Jira account' }: { text?: string })
     </Dialog>
   </>
 }
-export { patchIssue }

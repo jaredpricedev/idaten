@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, type ReactNode } from 'react'
 import { create } from 'zustand'
-import { ArrowLeft, Check, Hash, Lock, Undo2, Users } from 'lucide-react'
+import { ArrowLeft, Check, CheckCheck, Hash, Lock, Undo2, Users } from 'lucide-react'
 import type { CatchUpItem, Channel, ID } from '@/api/types'
 import { Avatar, Button, cx, IconButton } from '@/ui'
 import { channelTitle, displayName, get, refreshCatchUp, useShared, useStore } from '@/state/store'
@@ -23,7 +23,7 @@ export function CatchUpView() {
   useEffect(() => { list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }) }, [cur?.key])
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || typing(e) || (e.target as HTMLElement).closest('.side, .ctx-list [data-row], .panel')) return
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || typing(e) || (e.target as HTMLElement).closest('.ctx-list [data-row], .panel') || ((e.target as HTMLElement).closest('.side') && e.key.length > 1)) return
       const l = currentRows(), r = l.find((x) => x.key === useQueue.getState().at) ?? l[0]; const onButton = (e.target as HTMLElement).closest('button, a') && !(e.target as HTMLElement).closest('.cu-row')
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; const act: Record<string, () => void> = { j: () => move(1), k: () => move(-1), ArrowDown: () => move(1), ArrowUp: () => move(-1), u: () => void undo(), Home: () => l[0] && select(l[0].key), End: () => l.length && select(l.at(-1)!.key) }
       if (r) Object.assign(act, { e: () => (e.shiftKey ? void clearFrom(r.key) : void done(r)), a: () => void acknowledge(r), r: () => { if (!wide) setOpen(true); setTimeout(() => document.querySelector<HTMLElement>('.ctx-reply textarea')?.focus(), wide ? 0 : 60) }, ...(onButton ? {} : { Enter: () => openRow(r) }) })
@@ -33,7 +33,7 @@ export function CatchUpView() {
   }, [wide, setOpen])
   const back = () => { (document.activeElement as HTMLElement | null)?.blur?.(); list.current?.focus({ preventScroll: true }) }
   const n = items.length
-  return <div className="cu" data-open={(open && !wide) || undefined}>
+  return <div className="cu" data-open={(open && !wide) || undefined} data-clear={(!!data && !rows.length) || undefined}>
     <div className="cu-left">
       <header className="view-head"><h1 className="grow">Catch up</h1>{useQueueHasUndo() && <Button small kind="quiet" onClick={() => void undo()}><Undo2 size={15} aria-hidden />Undo</Button>}{n > 1 && <Button small kind="quiet" title="Shift+E clears from the selected entry down" onClick={() => void clearFrom(rows[0].key)}>Clear all</Button>}</header>
       <div ref={list} className="cu-list scroll" tabIndex={-1}>
@@ -44,7 +44,7 @@ export function CatchUpView() {
         </>}
       </div>
     </div>
-    {(wide || open) && <div className="cu-right">{cur && data ? <Detail key={cur.key} r={cur} back={wide ? undefined : () => setOpen(false)} onEscape={back} /> : null}</div>}
+    {(wide || open) && (!data || rows.length > 0) && <div className="cu-right">{cur && data ? <Detail key={cur.key} r={cur} back={wide ? undefined : () => setOpen(false)} onEscape={back} /> : null}</div>}
   </div>
 }
 const useQueueHasUndo = () => useQueue((s) => s.undo.length > 0)
@@ -73,7 +73,7 @@ function describe(r: Row): { who: string; does: string; where?: ReactNode; text:
   if (i.type === 'task') return { who: i.title, does: '', where: i.runName, text: due(i.dueAt), at: '' }
   if (i.type === 'card') return { who: i.title, does: '', where: i.boardName, text: due(i.dueOn, true), at: '' }
   const m = i.message, who = m.props?.overrideName || displayName(get().users[m.userId])
-  return { who, does: i.type === 'ack' ? 'asks you to acknowledge' : i.type === 'reminder' ? 'wrote this, and you asked to be reminded' : i.count > 1 ? (i.reason === 'thread' ? `and others, ${i.count} new replies` : i.reason === 'dm' ? `wrote ${i.count} messages` : `mentioned you, ${i.count} messages`) : REASON[i.reason], where: i.channel.kind === 'dm' ? undefined : <><ChannelIcon kind={i.channel.kind} size={13} />{placeName(i.channel)}</>, text: plain(m), at: i.at, userId: m.userId }
+  return { who, does: i.type === 'ack' ? 'asks you to acknowledge' : i.type === 'reminder' ? 'wrote this, and you asked to be reminded' : i.count > 1 ? (i.reason === 'thread' ? `and others, ${i.count} new replies` : i.reason === 'dm' ? `wrote ${i.count} messages` : `mentioned you, ${i.count} messages`) : REASON[i.reason], where: i.channel.kind === 'dm' ? undefined : <><ChannelIcon kind={i.channel.kind} size={13} />{placeName(i.channel)}{m.rootId && ', in a thread'}</>, text: plain(m), at: i.at, userId: m.userId }
 }
 
 function Entry({ r, on, pick }: { r: Row; on: boolean; pick: () => void }) {
@@ -86,13 +86,13 @@ function Entry({ r, on, pick }: { r: Row; on: boolean; pick: () => void }) {
         {(d.where || urgent) && <span className="cu-where">{urgent && <span className={'cu-urgent ' + urgent}>{urgent === 'urgent' ? 'Urgent' : 'Important'}</span>}{d.where}</span>}
         <span className="cu-snip">{d.text}</span></span>
     </button>
-    <span className="cu-act">{item?.type === 'ack' ? <Button small onClick={() => void acknowledge(r)}>Acknowledge</Button> : <IconButton small label={r.kind === 'channel' ? 'Mark read' : 'Done'} shortcut="E" onClick={() => void done(r)}><Check size={17} /></IconButton>}</span>
+    <span className="cu-act">{item?.type === 'ack' ? <IconButton small label="Acknowledge" shortcut="A" onClick={() => void acknowledge(r)}><CheckCheck size={17} /></IconButton> : <IconButton small label={r.kind === 'channel' ? 'Mark read' : 'Done'} shortcut="E" onClick={() => void done(r)}><Check size={17} /></IconButton>}</span>
   </li>
 }
 
 /** Zero. The mast stands, the flag is down. */
 function Clear({ rest }: { rest: number }) {
-  return <div className="cu-clear"><svg viewBox="0 0 64 96" width="48" height="72" aria-hidden><path d="M20 6v78M10 90h20" /><circle cx="20" cy="4.5" r="2" /><path className="halyard" d="M20 10c5 22 5 44 0 62" /></svg><div><h2>Nothing is waiting on you</h2><p className="muted">{rest ? 'There is more to read below when you have time.' : 'You have read everything.'}</p></div></div>
+  return <div className="cu-clear"><svg viewBox="0 0 64 96" width="56" height="84" aria-hidden><circle cx="16" cy="5" r="3" /><path d="M16 9v79M6 88h52" /><path className="cu-folded" d="M24 82V58l26 24z" /></svg><div><h2>Nothing is waiting on you</h2><p className="muted">{rest ? 'There is more to read below when you have time.' : 'You have read everything.'}</p></div></div>
 }
 
 function Detail({ r, back, onEscape }: { r: Row; back?: () => void; onEscape: () => void }) {
@@ -103,9 +103,9 @@ function Detail({ r, back, onEscape }: { r: Row; back?: () => void; onEscape: ()
   return <>
     <header className="view-head">{back && <IconButton label="Back to the list" onClick={back}><ArrowLeft size={18} /></IconButton>}<h2 className="grow truncate">{kind && !inThread && <ChannelIcon kind={kind} size={16} />}{title}</h2>
       <Button small kind="quiet" onClick={() => openRow(r)} title="Enter">Open</Button>
-      {i?.type === 'ack' ? <Button small kind="primary" title="A" onClick={() => void acknowledge(r)}>Acknowledge</Button> : <Button small kind="primary" title="E" onClick={() => void done(r)}><Check size={15} aria-hidden />{r.kind === 'channel' ? 'Mark read' : 'Done'}</Button>}</header>
+      {i?.type !== 'ack' && <Button small kind="primary" title="E" onClick={() => void done(r)}><Check size={15} aria-hidden />{r.kind === 'channel' ? 'Mark read' : 'Done'}</Button>}</header>
     {around ? <Context around={around} onEscape={onEscape} onSent={i?.type === 'ack' ? undefined : () => void done(r, 'Replied and cleared.').catch(fail)} />
       : i?.type === 'task' ? <div className="cu-embed"><Suspense fallback={<Wait />}><RunPanel runId={i.runId} /></Suspense></div>
-      : <div className="page"><h3>{d.who}</h3><p className={cx('muted', d.text.startsWith('Was') && 'warn-text')}>{d.text}</p><p>{d.where}</p></div>}
+      : <div className="page"><h3>{d.who}</h3><p className={cx('muted', d.text.startsWith('Was') && 'sh-warn-text')}>{d.text}</p><p>{d.where}</p></div>}
   </>
 }

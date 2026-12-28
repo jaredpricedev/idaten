@@ -284,14 +284,20 @@ def run(binary, work):
     with Muster(binary, work, MUSTER_OIDC_REVALIDATE_EVERY="1h"):
         print("back-channel logout")
         bob, _ = login("bob")
+        laptop, _ = login("bob")
         dana, _ = login("dana")
-        check(bob.me()[0] == 200, "signed in")
+        s, out = laptop.api("POST", "/auth/logout")
+        laptop.request("GET", out["redirect"])
+        time.sleep(3)
+        check(bob.me()[0] == 200, "signing out on one device leaves the other signed in")
+        laptop, _ = login("bob")
+        check(bob.me()[0] == 200 and laptop.me()[0] == 200, "two sessions signed in")
         kc.call("POST", f"/users/{kc.user('bob')}/logout")
-        for _ in range(50):
-            if bob.me()[0] == 401:
+        for _ in range(100):
+            if bob.me()[0] == 401 and laptop.me()[0] == 401:
                 break
             time.sleep(0.1)
-        check(bob.me()[0] == 401, "an admin sign-out in Keycloak ends the Muster session")
+        check(bob.me()[0] == 401 and laptop.me()[0] == 401, "an admin sign-out in Keycloak ends every Muster session", f"{bob.me()[0]} {laptop.me()[0]}")
         check(int(sql("select count(*) from audit_log where action='session.backchannel_logout' and outcome='success'")) >= 1, "through the back-channel endpoint")
         check(sql("select count(*) from events where type='session.revoked'") != "0", "session.revoked is published for every pod's sockets")
         check(dana.me()[0] == 200, "other people stay signed in")

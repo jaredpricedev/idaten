@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import type { JiraField, JiraIssueDetail } from '@/api/types'
 import { Failure } from '@/api/client'
-import { Button, Dialog, Field, Input, Select, TextArea, cx } from '@/ui'
+import { Button, Dialog, Field, Input, Select, TextArea } from '@/ui'
 import { ErrorBox, Picker } from './common'
 import { jiraUsers, transitionIssue } from './jira'
 
@@ -43,6 +43,6 @@ export function TransitionDialog({ ask, onClose }: { ask: Ask; onClose: () => vo
     footer={<><Button onClick={cancel}>Cancel</Button><Button type="submit" kind="primary" busy={busy} disabled={fields.some((f) => f.type === 'unsupported')}>{t.name}</Button></>}>
     {error && <ErrorBox error={error} />}
     <JiraFields fields={fields} values={values} set={set} errors={error?.fields ?? {}} project={issueKey.split('-')[0]} />
-    <Field label={'Comment' + (wantsComment ? '' : ' (optional)')} error={error?.fields.comment}>{(a) => <TextArea {...a} className={cx()} rows={3} required={wantsComment} value={comment} onChange={(e) => setComment(e.target.value)} />}</Field>
+    <Field label={'Comment' + (wantsComment ? '' : ' (optional)')} error={error?.fields.comment}>{(a) => <TextArea {...a} rows={3} required={wantsComment} value={comment} onChange={(e) => setComment(e.target.value)} />}</Field>
   </Dialog>
 }

@@ -8,7 +8,7 @@ import { openPanel } from '@/state/panel'
 import { displayName, need, useStore } from '@/state/store'
 import { Button, Input, Skeleton } from '@/ui'
 import { ErrorBox, copy, isoDay, shortDay, useLoad, useReloadOn, type Loaded } from './common'
-import { teamBoards, boardWithCards, teamRuns } from './data'
+import { localCards, teamBoards, teamRuns } from './data'
 import { LinkJira } from './JiraControls'
 import { searchIssues, useJiraStatus } from './jira'
 
@@ -30,14 +30,15 @@ async function done(scope: string, from: string, to: string) {
 export function Week({ team }: { team: Team }) {
   const st = useJiraStatus()
   const [back, setBack] = useState(0)
-  const boards = useLoad('week-boards' + team.id, async () => Promise.all((await teamBoards(team.id)).map((b) => boardWithCards(b.id))))
+  const boards = useLoad('week-boards' + team.id, async () => { const all = await teamBoards(team.id); return { all, local: await localCards(all) } })
   const runs = useLoad('week-runs' + team.id, () => teamRuns(team.id))
   useReloadOn(['card.changed', 'card.deleted', 'board.changed'], boards.reload)
   useReloadOn(['run.updated'], runs.reload)
   // Which Jira issues are the team's: the searches behind its Jira boards, unless someone set it here.
   const storeKey = 'muster.work.scope.' + team.id
   const [own, setOwn] = useState(() => localStorage.getItem(storeKey))
-  const fromBoards = (boards.data ?? []).filter((b) => b.board.kind === 'jira' && b.board.jql).map((b) => unordered(b.board.jql)).join(') OR (')
+  const searches = (boards.data?.all ?? []).filter((b) => b.kind === 'jira' && b.jql).map((b) => unordered(b.jql))
+  const fromBoards = searches.length > 1 ? searches.map((s) => `(${s})`).join(' OR ') : searches[0] ?? ''
   const scope = own ?? fromBoards
   const start = weekStart(back), end = new Date(start); end.setDate(end.getDate() + 7)
   const jiraKey = st?.linked && boards.data ? `${scope}|${isoDay(start)}` : null
@@ -57,7 +58,7 @@ export function Week({ team }: { team: Team }) {
   const run = (r: Run): Item => ({ id: r.id, title: r.name, who: name(r.ownerId), note: `Run, ${r.taskCounts.done} of ${r.taskCounts.total} tasks done`, href: '/work/runs/' + r.id })
   const inWeek = (t: string | null) => !!t && new Date(t) >= start && new Date(t) < end
   // Cards of Jira boards are the issues themselves, which the Jira lists already hold.
-  const local = (boards.data ?? []).filter((b) => b.board.kind === 'local').flatMap((b) => b.cards.map((c) => ({ b: b.board, c })))
+  const local = (boards.data?.local ?? []).flatMap((b) => b.cards.map((c) => ({ b: b.board, c })))
   const items: Record<Section, Item[]> = {
     working: [...(jira.data?.working ?? []).map(issue), ...local.filter(({ b, c }) => !c.doneAt && b.columns.findIndex((x) => x.id === c.columnId) > 0).map(({ b, c }) => card(b, c)), ...(runs.data ?? []).filter((r) => r.status === 'active').map(run)],
     completed: [...(jira.data?.completed ?? []).map(issue), ...local.filter(({ c }) => inWeek(c.doneAt)).map(({ b, c }) => card(b, c)), ...(runs.data ?? []).filter((r) => inWeek(r.finishedAt)).map(run)],

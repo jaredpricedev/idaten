@@ -23,6 +23,8 @@ export function follows(a: Message | undefined, b: Message): { same: boolean; da
   const day = !a || new Date(a.createdAt).toDateString() !== new Date(b.createdAt).toDateString()
   return { day, same: !day && !!a && a.userId === b.userId && a.kind === b.kind && !quiet(b) && !a.deletedAt && !b.priority && !b.ackRequested && (a.props.overrideName ?? '') === (b.props.overrideName ?? '') && !!a.props.broadcast === !!b.props.broadcast && !b.props.broadcast && +new Date(b.createdAt) - +new Date(a.createdAt) < GAP }
 }
+const codes = new WeakMap<Message, { above?: Message; code: number }>() // asked for every row on every store change
+const codeOf = (a: Message | undefined, b: Message | undefined) => { if (!b) return 0; const c = codes.get(b); if (c && c.above === a) return c.code; const f = follows(a, b), code = (f.same ? 1 : 0) + (f.day ? 2 : 0); codes.set(b, { above: a, code }); return code }
 const LINES = 30
 /** Rough height from the text alone, so a long message is folded before it is drawn and nothing jumps. */
 export const isLong = (t: string) => t.length > LINES * 40 && t.split('\n').reduce((n, l) => n + 1 + Math.floor(l.length / 110), 0) > LINES
@@ -31,13 +33,14 @@ function Time({ m, short }: { m: LocalMessage; short?: boolean }) {
   if (m.pending) return <span className="msg-time sending">Sending</span>
   return <a className="msg-time num" href={'/m/' + m.id} title={full(m.createdAt)} onClick={(e) => e.preventDefault()} tabIndex={-1}>{short ? clock(m.createdAt).replace(/\s?[AP]M$/i, '') : clock(m.createdAt)}</a>
 }
-export function DayLine({ at }: { at: string }) { const n = daysAgo(at); return <div className="day" role="separator" aria-label={dayName(at)}><span>{dayName(at)}{n < 2 && n >= 0 && <span className="day-date"> {new Date(at).toLocaleDateString([], { month: 'long', day: 'numeric' })}</span>}</span></div> }
+const dayAndMonth = new Intl.DateTimeFormat([], { month: 'long', day: 'numeric' })
+export function DayLine({ at }: { at: string }) { const n = daysAgo(at); return <div className="day" role="separator" aria-label={dayName(at)}><span>{dayName(at)}{n < 2 && n >= 0 && <span className="day-date"> {dayAndMonth.format(new Date(at))}</span>}</span></div> }
 
 export const MessageItem = memo(function MessageItem({ id, prev, isNew, editing }: { id: ID; prev?: ID; isNew?: boolean; editing?: boolean }) {
   const m = useStore((s) => s.messages[id]), host = useContext(HostCtx)
-  const code = useStore((s) => { const b = s.messages[id]; if (!b) return 0; const f = follows(prev ? s.messages[prev] : undefined, b); return (f.same ? 1 : 0) + (f.day ? 2 : 0) })
+  const code = useStore((s) => codeOf(prev ? s.messages[prev] : undefined, s.messages[id]))
   const [hot, setHot] = useState(false)
-  if (!m) return <div data-mid={id} hidden />
+  if (!m) return <div className="item" data-mid={id} hidden />
   const day = host.place === 'channel' && !!(code & 2), same = !!(code & 1) && !isNew
   const over = (e: PointerEvent) => { if (e.pointerType === 'mouse' && !e.buttons && document.getSelection()?.isCollapsed !== false) setHot(true) }
   const blur = (e: FocusEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setHot(false) }

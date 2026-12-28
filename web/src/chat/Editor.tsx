@@ -49,6 +49,7 @@ export function Editor({ ref, value, onChange, onSubmit, onEscape, onUp, onFiles
   useEffect(() => { if (autoFocus) { const e = el.current!; e.focus({ preventScroll: true }); e.setSelectionRange(e.value.length, e.value.length) } }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const look = () => { const e = el.current; if (!e) return; const n = e.selectionStart === e.selectionEnd ? question(e.value, e.selectionStart, !!slash) : null; const q = n && n.start !== dismissed.current ? n : null; if (!n) dismissed.current = -1; setAsk((o) => (o && q && o.kind === q.kind && o.q === q.q && o.start === q.start ? o : q)) }
   useEffect(() => { setAt(0); if (!ask) { setHits([]); return } const c = new AbortController(); answer(ask, channelId, c.signal, (h) => { if (!c.signal.aborted) setHits(h) }).catch(() => {}); return () => c.abort() }, [ask, channelId])
+  useEffect(() => { if (!value) setAsk(null) }, [value]) // sent or cleared from outside
   const open = !!ask && hits.length > 0
   const choose = (h: Hit) => { const e = el.current!, k = ask!; if (k.kind === ':') usedEmoji(h.key); replace(e, k.start, k.end, h.insert.trimEnd() + (/^\s/.test(e.value.slice(k.end)) ? '' : ' ')); setAsk(null) }
   useEffect(() => { document.getElementById(`${id}-${at}`)?.scrollIntoView({ block: 'nearest' }) }, [at, id])
@@ -58,7 +59,7 @@ export function Editor({ ref, value, onChange, onSubmit, onEscape, onUp, onFiles
     if (e.nativeEvent.isComposing) return; const t = e.currentTarget, mod = e.ctrlKey || e.metaKey
     if (open) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setAt((at + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length); return }
-      if ((e.key === 'Enter' && !mod && !e.shiftKey) || e.key === 'Tab') { if (!(ask!.kind === '/' && hits[at].key === ask!.q && e.key === 'Enter')) { e.preventDefault(); choose(hits[at]); return } }
+      if ((e.key === 'Enter' && !mod && !e.shiftKey) || e.key === 'Tab') { if (e.key === 'Tab' || hits[at].insert.trim().toLowerCase() !== t.value.slice(ask!.start, ask!.end).toLowerCase()) { /* already typed in full: Enter sends */ e.preventDefault(); choose(hits[at]); return } }
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dismissed.current = ask!.start; setAsk(null); return }
     }
     if (e.key === 'Enter') {
@@ -86,7 +87,7 @@ export function Editor({ ref, value, onChange, onSubmit, onEscape, onUp, onFiles
   return <P.Root open={open}><P.Anchor asChild><div className="ed">
     {still && <div className="ed-paste" role="status"><span className="grow">{still.table ? `You pasted a table with ${still.table.length} rows.` : `You pasted ${still.text.split('\n').length.toLocaleString()} lines.`}</span>
       {still.table && <Button small onClick={() => swap(asTable(still.table!) + '\n')}>Format as a table</Button>}<Button small onClick={() => swap(fence(still.text))}>Code block</Button>{onFiles && <Button small onClick={() => { onFiles([new File([still.text], still.table ? 'pasted-table.tsv' : 'pasted.log', { type: 'text/plain' })]); swap('') }}>Attach as a file</Button>}<Button small kind="quiet" onClick={() => setPasted(null)}>Keep as text</Button></div>}
-    <div className="ed-grow" data-value={value + '\n'}><textarea ref={el} rows={1} value={value} aria-label={label} placeholder={placeholder} spellCheck data-draft={draftKey} role="combobox" aria-expanded={open} aria-controls={open ? id : undefined} aria-activedescendant={open ? `${id}-${at}` : undefined} aria-autocomplete="list" aria-multiline="true"
+    <div className="ed-grow" data-value={value}><textarea ref={el} rows={1} value={value} aria-label={label} placeholder={placeholder} spellCheck data-draft={draftKey} role="combobox" aria-expanded={open} aria-controls={open ? id : undefined} aria-activedescendant={open ? `${id}-${at}` : undefined} aria-autocomplete="list" aria-multiline="true"
       onChange={(e) => { onChange(e.target.value); look() }} onSelect={look} onBlur={() => setTimeout(() => document.activeElement !== el.current && setAsk(null), 120)} onKeyDown={keys} onPaste={paste} /></div>
   </div></P.Anchor>
     <P.Portal><P.Content className="menu ed-hits" side="top" align="start" sideOffset={6} collisionPadding={8} onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()} onInteractOutside={(e) => e.preventDefault()} role="listbox" id={id} aria-label="Suggestions">

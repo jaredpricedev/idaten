@@ -45,7 +45,8 @@ Network: Muster must reach Keycloak, and Keycloak must reach Muster on port 8080
 - An imported (Mattermost) account is linked on first sign-in only when Keycloak marks the email verified, matching
   by email, then by username. Keep self-registration and username changes off.
 - A removed role or group takes effect at the next revalidation. A sign-out from the Keycloak admin console takes
-  effect at once. Disabling a user in Keycloak takes effect at the next revalidation.
+  effect within seconds (Keycloak sends one logout token for "sign out all sessions", so Muster then refreshes the
+  person's other sessions to find the ones that ended). Disabling a user in Keycloak takes effect at the next revalidation.
 - Revalidation refreshes the Keycloak session, including for people who only have the app open. Use
   `MUSTER_SESSION_IDLE` or Keycloak's maximum session lifespan to limit it.
 - **Personal access tokens are not revalidated with Keycloak.** When someone leaves, deactivate the account in

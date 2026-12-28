@@ -23,7 +23,7 @@ export const useQueue = create<{ at: string | null; gone: Record<string, number>
 const HOLD = 10000 // how long a cleared entry stays hidden while the server's list may still name it
 
 export function rowsOf(c: CatchUp | null, gone: Record<string, number>, channels: Record<ID, MyChannel>, now = Date.now()): Row[] {
-  if (!c) return []; const hidden = (s: string) => (gone[s] ?? 0) > now - HOLD; const out: Row[] = []
+  if (!c) return []; const hidden = (s: string) => s in gone && gone[s] > now - HOLD; const out: Row[] = []
   for (const item of c.items) { const sig = sigOf(item); if (!hidden(sig)) out.push({ kind: 'item', key: keyOf(item), sig, item }) }
   for (const x of c.channels) { const sig = chSig(x), mine = channels[x.channelId]; if (!hidden(sig) && mine && (mine.unread > 0 || mine.lastReadSeq < (x.latest?.seq ?? 0))) out.push({ kind: 'channel', key: 'c' + x.channelId, sig, ...x }) }
   return out
@@ -44,7 +44,7 @@ const count = () => set({ catchUpCount: currentRows().filter((r) => r.kind === '
 async function commit(rows: Row[], label: string, work: () => Promise<() => Promise<unknown>>) {
   hide(rows); const keys = rows.map((r) => r.key)
   try { const back = await work(); const u: Undo = { label, keys, run: async () => { unhide(rows); try { await back() } catch (e) { hide(rows); throw e } await refreshCatchUp() } }
-    useQueue.setState((s) => ({ undo: [...s.undo.slice(-19), u] })); toast(label, { action: { label: 'Undo', run: () => void undo(u) }, ms: 6000 })
+    useQueue.setState((s) => ({ undo: [...s.undo.slice(-19), u] })); if (rows.length > 1 || label.startsWith('Replied')) toast(label, { action: { label: 'Undo', run: () => void undo(u) }, ms: 6000 })
   } catch (e) { unhide(rows); fail(e) }
 }
 export async function undo(u?: Undo) { const l = useQueue.getState().undo; const x = u ?? l.at(-1); if (!x || !l.includes(x)) return void (u || toast('Nothing to undo.')); useQueue.setState({ undo: l.filter((y) => y !== x) }); try { await x.run() } catch (e) { fail(e) } }

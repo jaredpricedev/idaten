@@ -91,7 +91,7 @@ function PickerList({ label, options, search, onPick, loading, note }: { label: 
     </div>
     {(busy || loading) && <div className="wk-picker-note"><Spinner size={14} /> Looking</div>}
     {err && <div className="wk-picker-note error" role="alert">{err}</div>}
-    {!busy && !loading && !err && !list.length && <div className="wk-picker-note">Nothing matches.</div>}
+    {!busy && !loading && !err && !list.length && !note && <div className="wk-picker-note">Nothing matches.</div>}
     {note && <div className="wk-picker-note">{note}</div>}
   </div>
 }

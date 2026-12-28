@@ -228,6 +228,10 @@ func (a *App) fail(c *Ctx, pattern string, err error) {
 			e = &Error{Status: 499, Code: "canceled", Msg: "Canceled."}
 		case errors.As(err, &pe) && pe.Code == "23505":
 			e = Conflict("That name is already taken.")
+		case databaseDown(err):
+			a.Log.Warn("database unavailable", "route", pattern, "err", err)
+			c.W.Header().Set("Retry-After", "2")
+			e = Unavailable("The database is briefly unavailable. Nothing was lost; try again in a moment.")
 		default:
 			a.Log.Error("request failed", "route", pattern, "err", err)
 			e = &Error{Status: 500, Code: "internal", Msg: "The server hit an unexpected problem. Try again; if it keeps happening, tell your admin."}
@@ -237,6 +241,17 @@ func (a *App) fail(c *Ctx, pattern string, err error) {
 		return
 	}
 	c.JSON(e.Status, map[string]any{"error": e})
+}
+
+// databaseDown tells an outage or failover from a fault in the request.
+func databaseDown(err error) bool {
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) {
+		return strings.HasPrefix(pe.Code, "08") || strings.HasPrefix(pe.Code, "57P") || pe.Code == "53300" || pe.Code == "25006" // connection, shutdown, too many clients, demoted to standby
+	}
+	var ce *pgconn.ConnectError
+	var ne net.Error
+	return errors.As(err, &ce) || errors.As(err, &ne) || pgconn.SafeToRetry(err) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 type statusWriter struct {

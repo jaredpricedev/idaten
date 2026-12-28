@@ -65,7 +65,8 @@ export function need(ids: (ID | null | undefined)[]) {
   const { users } = get(); for (const i of ids) if (i && !users[i]) wanted.add(i)
   if (wanted.size && !wantTimer) wantTimer = window.setTimeout(async () => { const l = [...wanted].slice(0, 100); l.forEach((i) => wanted.delete(i)); wantTimer = 0; try { const r = await api.get<{ items: User[] }>('/users/by-ids', { ids: l.join(',') }); addUsers(r.items) } catch { /* shown as Unknown */ } if (wanted.size) need([]) }, 30)
 }
-export const addUsers = (l: User[]) => l.length && set((s) => ({ users: { ...s.users, ...byId(l) } }))
+// Every page of messages repeats its authors; an unchanged person keeps the same object, so rows showing them do not redraw.
+export const addUsers = (l: User[]) => { const { users } = get(); const news = l.filter((u) => { const o = users[u.id]; return !o || JSON.stringify(o) !== JSON.stringify(u) }); if (news.length) set((s) => ({ users: { ...s.users, ...byId(news) } })) }
 export async function savePrefs(p: Prefs) { const old = get().me!; set({ me: { ...old, prefs: { ...old.prefs, ...p } } }); applyPrefs(); try { await api.patch('/me', { prefs: p }) } catch (e) { set({ me: old }); applyPrefs(); throw e } }
 export function applyPrefs() {
   const p = get().me?.prefs ?? {}; const dark = p.theme === 'dark' || ((p.theme ?? 'system') === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
