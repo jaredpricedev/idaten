@@ -130,7 +130,7 @@ export interface PublicSettings {
   banner: { enabled: boolean; text: string; tone: 'info' | 'warning' | 'critical'; dismissible: boolean }
   classification: { enabled: boolean; system: string /* marking key */; markings: { key: string; label: string; background: string; color: string }[] }
   linkPreviews: boolean; callsEnabled: boolean; aiEnabled: boolean; jiraEnabled: boolean; pushPublicKey: string; maxUploadBytes: number
-  editWindowSeconds: number /* -1 = no limit */; allowBurnOnRead: boolean; oidc: { enabled: boolean; name: string; autoRedirect: boolean }; localLogin: boolean; version: string
+  editWindowSeconds: number /* -1 = no limit */; allowBurnOnRead: boolean; teamCreation: 'admins' | 'members'; oidc: { enabled: boolean; name: string; autoRedirect: boolean }; localLogin: boolean; version: string
 }
 export interface AdminSettings { // PUT merges whichever sections are sent
   site: { name: string; editWindowSeconds: number; allowBurnOnRead: boolean; teamCreation: 'admins' | 'members'; publicChannelCreation: 'admins' | 'members'; privateChannelCreation: 'admins' | 'members'; channelMentionLimit: number }

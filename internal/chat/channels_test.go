@@ -412,6 +412,9 @@ func TestTeamAndChannelCreation(t *testing.T) {
 		ID   core.ID
 		Role string
 	}
+	w.Must(403, w.outsider, "POST", "/teams", map[string]any{"name": "New", "slug": "new"}, nil) // admins only, unless a setting opens it
+	w.Exec(`INSERT INTO settings(key,value) VALUES('site','{"teamCreation":"members"}')`)
+	w.App.DropSettings()
 	w.Must(201, w.outsider, "POST", "/teams", map[string]any{"name": "New", "slug": "new"}, &team)
 	if team.Role != "admin" || w.count(`SELECT count(*) FROM channels c JOIN channel_members m ON m.channel_id=c.id WHERE c.team_id=$1 AND c.slug='general' AND m.role='admin'`, team.ID) != 1 {
 		t.Error("new team has no general channel with its creator as admin")

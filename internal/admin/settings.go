@@ -71,7 +71,7 @@ const (
 // Defaults is what applies until an administrator saves something else.
 func Defaults() Settings {
 	return Settings{
-		Site:   Site{Name: "Muster", EditWindowSeconds: -1, AllowBurnOnRead: true, TeamCreation: "members", PublicChannelCreation: "members", PrivateChannelCreation: "members", ChannelMentionLimit: 250},
+		Site:   Site{Name: "Muster", EditWindowSeconds: -1, AllowBurnOnRead: true, TeamCreation: "admins", PublicChannelCreation: "members", PrivateChannelCreation: "members", ChannelMentionLimit: 250},
 		Banner: Banner{Tone: "info", Dismissible: true},
 		Classification: Classification{System: "unclassified", Markings: []Marking{
 			{"unclassified", "UNCLASSIFIED", "#007a33", "#ffffff"},
@@ -271,6 +271,7 @@ type publicSettings struct {
 	MaxUploadBytes    int64          `json:"maxUploadBytes"`
 	EditWindowSeconds int            `json:"editWindowSeconds"`
 	AllowBurnOnRead   bool           `json:"allowBurnOnRead"`
+	TeamCreation      string         `json:"teamCreation"`
 	OIDC              struct {
 		Enabled      bool   `json:"enabled"`
 		Name         string `json:"name"`
@@ -291,7 +292,7 @@ func (s *service) public(c *core.Ctx) error {
 		SiteName: v.Site.Name, Banner: v.Banner, Classification: v.Classification,
 		LinkPreviews: cfg.LinkPreviews, CallsEnabled: cfg.Calls.Enabled, AIEnabled: cfg.AI.BaseURL != "", JiraEnabled: cfg.Jira.URL != "",
 		PushPublicKey: cfg.Push.VAPIDPublic, MaxUploadBytes: cfg.MaxUploadBytes,
-		EditWindowSeconds: v.Site.EditWindowSeconds, AllowBurnOnRead: v.Site.AllowBurnOnRead,
+		EditWindowSeconds: v.Site.EditWindowSeconds, AllowBurnOnRead: v.Site.AllowBurnOnRead, TeamCreation: v.Site.TeamCreation,
 		LocalLogin: cfg.LocalLogin, Version: core.Version,
 	}
 	p.OIDC.Enabled, p.OIDC.Name, p.OIDC.AutoRedirect = cfg.OIDC.Issuer != "", cfg.OIDC.Name, cfg.OIDC.AutoRedirect

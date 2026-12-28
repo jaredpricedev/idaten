@@ -4,7 +4,7 @@ import { Hash, Lock, Smile, Users } from 'lucide-react'
 import { api, Failure, type List } from '@/api/client'
 import type { Channel, ID, Message, MyChannel, Team, User } from '@/api/types'
 import { Avatar, Button, cx, Dialog, Empty, Field, Input, Popover, Select, Spinner, Switch, TextArea, toast } from '@/ui'
-import { channelTitle, displayName, get, openDirect, putChannel, reloadTeam, useMe, useStore, useUser } from '@/state/store'
+import { can, channelTitle, displayName, get, openDirect, putChannel, reloadTeam, useMe, useStore, useUser } from '@/state/store'
 import { openPanel, useDialog, type AppDialog } from '@/state/panel'
 import { dayTime } from '@/lib/time'
 import { setStatus } from './actions'
@@ -106,15 +106,17 @@ function TeamDialog({ onClose }: P) {
   const enter = async (id: ID) => { await reloadTeam(); switchTeam(id); onClose(); go('/catch-up') }
   const join = async (t: Team) => { setBusy(t.id); try { await api.post(`/teams/${t.id}/join`); await enter(t.id) } catch (e) { fail(e) } finally { setBusy('') } }
   const make = async () => { if (!name.trim()) return; setBusy('new'); setErr(''); try { const t = await api.post<Team>('/teams', { name: name.trim(), slug: slug || slugOf(name), description: desc.trim(), open }); await enter(t.id) } catch (e) { setErr((e as Error).message) } finally { setBusy('') } }
+  const may = useStore((s) => s.settings?.teamCreation !== 'admins') || can('teams.manage')
   const other = l.data?.items.filter((t) => !t.role && !t.archivedAt) ?? []
-  return <Dialog open onClose={onClose} title={other.length ? 'Join or create a team' : 'Create a team'} onSubmit={() => void make()} footer={<Button type="submit" kind="primary" busy={busy === 'new'} disabled={!name.trim()}>Create team</Button>}>
+  return <Dialog open onClose={onClose} title={!may ? 'Join a team' : other.length ? 'Join or create a team' : 'Create a team'} onSubmit={may ? () => void make() : undefined} footer={may && <Button type="submit" kind="primary" busy={busy === 'new'} disabled={!name.trim()}>Create team</Button>}>
+    {!may && l.data && !other.length && <p>There is no open team to join. An admin can create one or add you to theirs.</p>}
     {l.error && <Err>{l.error}</Err>}
-    {other.length > 0 && <><div className="sh-browse">{other.map((t) => <div key={t.id} className="sh-browse-row"><span className="grow"><b>{t.name}</b><span className="small muted truncate sh-block">{t.description || `${t.memberCount} members`}</span></span><Button small busy={busy === t.id} onClick={() => void join(t)}>Join</Button></div>)}</div><h3 className="sh-subh">New team</h3></>}
-    <Field label="Name">{(a) => <Input {...a} autoFocus={!other.length} maxLength={64} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+    {other.length > 0 && <><div className="sh-browse">{other.map((t) => <div key={t.id} className="sh-browse-row"><span className="grow"><b>{t.name}</b><span className="small muted truncate sh-block">{t.description || `${t.memberCount} members`}</span></span><Button small busy={busy === t.id} onClick={() => void join(t)}>Join</Button></div>)}</div>{may && <h3 className="sh-subh">New team</h3>}</>}
+    {may && <><Field label="Name">{(a) => <Input {...a} autoFocus={!other.length} maxLength={64} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
     <Field label="Address name" hint="Lower-case letters, digits and hyphens.">{(a) => <Input {...a} className="mono" maxLength={60} placeholder={slugOf(name) || 'platform'} value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))} />}</Field>
     <Field label="Description">{(a) => <Input {...a} maxLength={250} value={desc} onChange={(e) => setDesc(e.target.value)} />}</Field>
     <div className="set-row"><span className="grow"><b>Open to everyone</b><span className="small muted sh-block">{open ? 'Anyone signed in can find and join this team.' : 'People join only when they are added.'}</span></span><Switch label="Open to everyone" checked={open} onChange={setOpen} /></div>
-    <Err>{err}</Err>
+    <Err>{err}</Err></>}
   </Dialog>
 }
 

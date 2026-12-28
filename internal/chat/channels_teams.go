@@ -52,7 +52,7 @@ type siteRules struct {
 }
 
 func siteSetting(ctx context.Context, app *core.App) (siteRules, error) {
-	s := siteRules{"members", "members", "members"}
+	s := siteRules{"admins", "members", "members"}
 	err := app.Setting(ctx, "site", &s)
 	return s, err
 }
