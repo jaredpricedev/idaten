@@ -55,7 +55,7 @@ The list on the left follows Mattermost's public plan comparison (mattermost.com
 | Classification banners and channel markings | Yes | DoD and TLP presets |
 | Data spillage removal | Yes | Cannot reach copies already emailed, pushed, sent to Jira or backed up |
 | FIPS 140-3 | Yes | Built with the validated Go Cryptographic Module v1.0.0 |
-| STIG-hardened image | Partly | Meant for UBI 9 micro, non-root, read-only. No STIG assessment has been done. |
+| STIG-hardened image | Partly | The Dockerfile targets UBI 9 micro, non-root, read-only. No STIG assessment has been done. |
 | Program masking, smart markings, externally managed encryption | No | |
 
 ## Integrations
@@ -75,7 +75,7 @@ The list on the left follows Mattermost's public plan comparison (mattermost.com
 
 | Mattermost | Muster | Notes |
 |---|---|---|
-| High availability, horizontal scaling | Yes | Every pod is equal; no license, no gossip ports |
+| High availability, horizontal scaling | Yes | Every pod is equal; no license, no gossip ports. Measured to 1,500 connected clients, not the 50,000 Mattermost lists. |
 | Kubernetes | Yes | One Deployment and a Helm chart. No operator to run. |
 | Metrics, health checks, dashboard | Yes | |
 | Import from Mattermost | Yes | From the bulk export. See `MIGRATING.md`. Tested with a generated export, not one from a live server. |

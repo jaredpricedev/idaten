@@ -197,6 +197,7 @@ func serve(ctx context.Context, app *core.App, hub *ws.Hub) error {
 	// Readiness goes false first and new sockets are refused, then clients move over a staggered window.
 	log.Info("draining", "timeout", cfg.DrainTimeout.String())
 	app.Draining.Store(true)
+	main.SetKeepAlivesEnabled(false) // each reply now closes its connection, so the next request reaches a healthy pod
 	sctx, cancel := context.WithTimeout(context.Background(), cfg.DrainTimeout)
 	defer cancel()
 	// Keep serving while load balancers notice the pod is going; closing the listener sooner would show people errors.

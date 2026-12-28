@@ -781,6 +781,12 @@ func (h *Hub) Drain(ctx context.Context) {
 		if n == 0 {
 			break
 		}
+		// Without its database a dying pod has nothing to deliver, and it may not be allowed to reconnect: some network
+		// policy engines cut terminating pods off. Hand everyone over now instead of waiting for their turn.
+		if !h.Ready() {
+			h.app.Log.Warn("lost the event listener while draining; moving clients at once", "users", n)
+			break
+		}
 		time.Sleep(200 * time.Millisecond)
 	}
 	h.mu.RLock()

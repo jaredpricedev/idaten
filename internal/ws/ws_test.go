@@ -548,3 +548,18 @@ func TestEphemeralReachesOneSocketOnAnyPod(t *testing.T) {
 		t.Fatalf("the other socket received %v", got)
 	}
 }
+
+// A dying pod that has lost the database must not keep clients until their scheduled move.
+func TestDrainWithoutListenerReleasesClientsAtOnce(t *testing.T) {
+	c := newCluster(t)
+	ann := c.User("ann")
+	dial(t, c.a, ann, 0)
+	c.a.app.Cfg.DrainTimeout = time.Minute
+	c.a.app.Draining.Store(true)
+	c.a.hub.LoseListener()
+	start := time.Now()
+	c.a.hub.Drain(context.Background())
+	if took := time.Since(start); took > 3*time.Second {
+		t.Fatalf("clients were held for %v", took)
+	}
+}

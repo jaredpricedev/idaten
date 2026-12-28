@@ -51,6 +51,20 @@ With Flux, start from `deploy/flux/release.yaml`.
 
 **Pod security.** Runs under the `restricted` profile: non-root, read-only root filesystem, no capabilities, no service account token.
 
+## What was measured
+
+On a two-core virtual machine that also ran the database, the cluster and the load tool, so treat these as a floor:
+
+| Test | Deliveries | Lost, doubled or out of order | Median | Slowest 1% | Worst |
+|---|---|---|---|---|---|
+| 1,500 clients, 100 messages/s, two servers, quiet machine | 300,000 | 0 | 7 ms | 464 ms | not recorded |
+| 400 clients, 40 messages/s, three pods in Kubernetes, during a rolling update | 96,000 | 0 | 6 ms | 70 ms | 1.0 s |
+| The same, plus every database connection cut while old pods were draining | 96,000 | 0 | 7 ms | 337 ms | 1.3 s |
+
+Search over 300,000 messages took 16 to 178 ms on a busy machine. Repeat the load test on your own hardware with `test/loadgen`, against a throwaway database.
+
+All message ordering passes through one database lock, so throughput depends on commit latency. That suits thousands of people on one server. It has not been tested at tens of thousands.
+
 ## Backup and restore
 
 Back up the database (CNPG `backup` stanza) and the bucket (versioning or replication), and keep the encryption key in Vault. Restore the database first, then start the pods. A database restored to an earlier point may refer to files written after it; that does no harm.
