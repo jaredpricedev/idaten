@@ -9,7 +9,6 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -585,12 +584,7 @@ func (h *Hub) touch(ctx context.Context, u core.ID) {
 }
 
 // PresenceSQL yields online, away, dnd or offline for user $1.
-var PresenceSQL = strings.ReplaceAll(PresenceExpr, "u.id", "$1::uuid") + ` FROM users u WHERE u.id=$1`
-
-// PresenceExpr is a SELECT prefix over users u.
-const PresenceExpr = `SELECT CASE WHEN u.manual_status<>'' AND (u.status_until IS NULL OR u.status_until>now()) THEN u.manual_status
- WHEN EXISTS(SELECT 1 FROM connections x WHERE x.user_id=u.id AND x.active AND x.updated_at>now()-interval '75 seconds') THEN 'online'
- WHEN EXISTS(SELECT 1 FROM connections x WHERE x.user_id=u.id AND x.updated_at>now()-interval '75 seconds') THEN 'away' ELSE 'offline' END`
+const PresenceSQL = `SELECT ` + core.PresenceCase + ` FROM users u WHERE u.id=$1`
 
 // Viewing reports whether the user has the channel open and focused on this pod.
 func (h *Hub) Viewing(u, ch core.ID) bool {
