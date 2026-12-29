@@ -3,7 +3,9 @@
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { api, Failure, setSignedOut } from '@/api/client'
-import type { CatchUp, Channel, Draft, Group, ID, Me, Message, MessagePage, MyChannel, Prefs, PublicSettings, SidebarSection, Team, ThreadSummary, User } from '@/api/types'
+import type { CatchUp, Channel, ChannelEdits, Draft, Group, ID, Me, Message, MessagePage, MyChannel, Prefs, PublicSettings, SidebarSection, Team, ThreadSummary, User } from '@/api/types'
+import { countNew, fromPage, mergeEdits, MOST_EDITS, onlySeen, sawIt, seenThrough, tellsMe, unseen, withReply, without, type Edits, type NewReplies } from './changes'
+import { usePanel } from './panel'
 import { connect, disconnect, on, send } from './socket'
 
 export interface LocalMessage extends Message { pending?: boolean; failed?: string }
@@ -23,8 +25,11 @@ export interface State {
   viewing: ID | null // channel on screen
   receipts: Record<ID, Record<ID, number>> // channel or thread root → person → read up to this seq; only where receipts are on
   newFrom: Record<ID, number> // channelId → seq the "New" line sits after, fixed while the channel stays open
+  newReplies: Record<ID, NewReplies> // question → replies of others I have not read
+  answers: NonNullable<MessagePage['answers']> // question → its answer in short, where the reply itself is not loaded
+  edits: Record<ID, Edits> // channelId → what changed since I read it, kept while the channel stays open
 }
-export const useStore = create<State>(() => ({ phase: 'loading', error: '', settings: null, me: null, teams: {}, channels: {}, sections: {}, users: {}, groups: {}, emoji: {}, drafts: {}, messages: {}, timelines: {}, threads: {}, threadUnread: 0, catchUpCount: 0, catchUp: null, typing: {}, threadInfo: {}, myCall: null, viewing: null, receipts: {}, newFrom: {} }))
+export const useStore = create<State>(() => ({ phase: 'loading', error: '', settings: null, me: null, teams: {}, channels: {}, sections: {}, users: {}, groups: {}, emoji: {}, drafts: {}, messages: {}, timelines: {}, threads: {}, threadUnread: 0, catchUpCount: 0, catchUp: null, typing: {}, threadInfo: {}, myCall: null, viewing: null, receipts: {}, newFrom: {}, newReplies: {}, answers: {}, edits: {} }))
 export const useShared = <T,>(f: (s: State) => T) => useStore(useShallow(f))
 export const get = useStore.getState
 export const set = useStore.setState
@@ -58,9 +63,11 @@ export async function start() {
   try {
     set({ settings: await api.get<PublicSettings>('/public') })
     const id = await load()
-    connect(id, async () => { // fell too far behind: drop cached timelines and reload what is on screen
-      const e = await load(); const { viewing, threads } = get()
-      set({ timelines: {}, threads: {} }); if (viewing) await loadTimeline(viewing); await Promise.all(Object.keys(threads).slice(-1).map((r) => loadThread(r))); return e
+    connect(id, async () => { // fell too far behind: drop cached timelines and read again what is on screen, which stays up meanwhile
+      const e = await load(); const { viewing, timelines, edits } = get(), p = usePanel.getState().panel, here = viewing ? timelines[viewing] : undefined; counted.clear()
+      set({ timelines: here?.loaded ? { [viewing!]: here } : {}, threads: {} })
+      if (viewing) await (here?.loaded ? rereadTimeline(viewing) : loadTimeline(viewing))
+      await Promise.all([...(p?.kind === 'thread' ? [loadThread(p.rootId)] : []), ...Object.keys(edits).map((c) => (get().channels[c]?.edited ? loadEdits(c) : setEdits(c, onlySeen(edits[c]), 0)))]); return e
     })
   } catch (e) { if ((e as Failure).status === 401) set({ phase: 'signed-out' }); else set({ phase: 'failed', error: (e as Error).message }) }
 }
@@ -94,13 +101,17 @@ const inChannel = (ch: ID) => (m: Message) => m.channelId === ch && (!m.rootId |
 /** Broadcast copies of a burn-on-read message never carry its text; keep what this reader has already been shown. */
 const revealed = (n: Message, o?: LocalMessage): Message => (o && n.burnSeconds && n.burned && !o.burned && (o.body || o.files.length) ? { ...n, body: o.body, files: o.files, props: o.props, burned: false, expiresAt: o.expiresAt } : n)
 export function putMessages(l: Message[]) { if (!l.length) return; set((s) => { const m = { ...s.messages }; for (const x of l) { const o = m[x.id]; m[x.id] = o ? { ...x, saved: x.saved || o.saved } : x }; return { messages: m } }); need(l.flatMap((m) => [m.userId, ...(m.repliers ?? []), m.props?.mark?.by, m.props?.moved?.by])) }
+/** A page of a channel: its messages, and what it says about the replies and answers that are not in it. */
+export function putPage(p: MessagePage) {
+  const late = outrun(p); addUsers(p.users); putMessages(p.messages); putSaid(p, p.messages.map((m) => m.id).filter((i) => !late.includes(i))); if (late.length) recount(late)
+}
 const setLine = (k: Key, id: ID, p: Partial<Timeline>) => set((s) => ({ [k]: { ...s[k], [id]: { ...(s[k][id] ?? EMPTY), ...p } } }) as Partial<State>)
 
 /** Load the newest page, or the page around a seq for permalinks. */
 export async function loadTimeline(ch: ID, around?: number) {
   const t = get().timelines[ch]; if (t?.loading || (t?.loaded && !around && !t.hasNewer)) return
   setLine('timelines', ch, { loading: true, error: undefined })
-  try { const p = await api.get<MessagePage>(`/channels/${ch}/messages`, { limit: 50, around }); addUsers(p.users); putMessages(p.messages)
+  try { const p = await api.get<MessagePage>(`/channels/${ch}/messages`, { limit: 50, around }); putPage(p)
     const pend = (get().timelines[ch]?.ids ?? []).filter((i) => { const m = get().messages[i]; return m?.pending || m?.failed })
     setLine('timelines', ch, { ids: sorted([...p.messages.map((m) => m.id), ...pend, ...(p.hasNewer ? [] : since(p.messages, inChannel(ch)))]), loaded: true, loading: false, hasOlder: p.hasOlder, hasNewer: p.hasNewer })
   } catch (e) { setLine('timelines', ch, { loading: false, error: (e as Error).message }) }
@@ -110,7 +121,7 @@ async function rereadTimeline(ch: ID) {
   const t = get().timelines[ch]; if (!t?.loaded) return
   const seqs = t.ids.map((i) => get().messages[i]?.seq ?? 0).filter(Boolean)
   setLine('timelines', ch, { ids: t.ids.filter((i) => get().messages[i]) })
-  try { const p = await api.get<MessagePage>(`/channels/${ch}/messages`, { limit: Math.min(200, Math.max(50, t.ids.length)), ...(t.hasNewer && seqs.length ? { around: seqs[seqs.length >> 1] } : {}) }); addUsers(p.users); putMessages(p.messages)
+  try { const p = await api.get<MessagePage>(`/channels/${ch}/messages`, { limit: Math.min(200, Math.max(50, t.ids.length)), ...(t.hasNewer && seqs.length ? { around: seqs[seqs.length >> 1] } : {}) }); putPage(p)
     const pend = (get().timelines[ch]?.ids ?? []).filter((i) => { const m = get().messages[i]; return m?.pending || m?.failed })
     setLine('timelines', ch, { ids: sorted([...p.messages.map((m) => m.id), ...pend, ...(p.hasNewer ? [] : since(p.messages, inChannel(ch)))]), hasOlder: p.hasOlder, hasNewer: p.hasNewer })
   } catch { setLine('timelines', ch, { loaded: false }); void loadTimeline(ch) }
@@ -119,7 +130,7 @@ export async function loadMore(ch: ID, dir: 'older' | 'newer') {
   const t = get().timelines[ch]; if (!t?.loaded || t.loading || !(dir === 'older' ? t.hasOlder : t.hasNewer)) return
   const real = t.ids.filter((i) => seqOf(i) !== Infinity); const edge = dir === 'older' ? real[0] : real.at(-1); if (!edge) return
   setLine('timelines', ch, { loading: true })
-  try { const p = await api.get<MessagePage>(`/channels/${ch}/messages`, { limit: 50, [dir === 'older' ? 'before' : 'after']: seqOf(edge) }); addUsers(p.users); putMessages(p.messages)
+  try { const p = await api.get<MessagePage>(`/channels/${ch}/messages`, { limit: 50, [dir === 'older' ? 'before' : 'after']: seqOf(edge) }); putPage(p)
     setLine('timelines', ch, { ids: sorted([...get().timelines[ch].ids, ...p.messages.map((m) => m.id), ...(dir === 'newer' && !p.hasNewer ? since(p.messages.length ? p.messages : [get().messages[edge]], inChannel(ch)) : [])]), loading: false, ...(dir === 'older' ? { hasOlder: p.hasOlder } : { hasNewer: p.hasNewer }) })
   } catch (e) { setLine('timelines', ch, { loading: false, error: (e as Error).message }) }
 }
@@ -155,6 +166,7 @@ function drop(m: LocalMessage) { const f = (t?: Timeline) => t && { ...t, ids: t
 /** A real message replaces its local copy; safe to call twice (HTTP reply and socket event race). */
 function arrive(m: Message) { const mine = m.clientId && m.userId === get().me?.id ? get().messages[m.clientId] : undefined; if (mine) { drop(mine); outbox.delete(m.clientId!); if (m.burned) m = revealed(m, mine) } putMessages([revealed(m, get().messages[m.id])]); place(m)
   if (m.rootId && m.userId === get().me?.id) set((s) => ({ threadInfo: patch(s.threadInfo, m.rootId!, { lastReadSeq: m.seq, ...(s.me!.prefs.threadFollowOnReply === false ? {} : { following: true }) }) }))
+  if (m.rootId && m.userId === get().me?.id) readReplies(m.rootId, m.seq) // whoever answers has read what is above
 }
 
 export const editMessage = async (id: ID, body: string) => putMessages([await api.patch<Message>('/messages/' + id, { body })])
@@ -172,9 +184,9 @@ export async function followThread(root: ID, following: boolean) {
   const old = get().threadInfo[root]; set((s) => ({ threadInfo: { ...s.threadInfo, [root]: { lastReadSeq: old?.lastReadSeq ?? 0, following } } }))
   try { await api.put(`/messages/${root}/follow`, { following }) } catch (e) { set((s) => ({ threadInfo: { ...s.threadInfo, [root]: old ?? { lastReadSeq: 0, following: !following } } })); throw e }
 }
-export function markThreadRead(root: ID, seq: number) { const i = get().threadInfo[root]; if (!i || i.lastReadSeq >= seq) return; set((s) => ({ threadInfo: patch(s.threadInfo, root, { lastReadSeq: seq }) })); api.post(`/messages/${root}/thread/read`, { seq }).catch(() => {}) }
+export function markThreadRead(root: ID, seq: number) { readReplies(root, seq); const i = get().threadInfo[root]; if (!i || i.lastReadSeq >= seq) return; set((s) => ({ threadInfo: patch(s.threadInfo, root, { lastReadSeq: seq }) })); api.post(`/messages/${root}/thread/read`, { seq }).catch(() => {}) }
 export function openChannel(ch: ID | null) {
-  const s = get(); const c = ch ? s.channels[ch] : null
+  const s = get(); const c = ch ? s.channels[ch] : null; if (s.viewing && s.viewing !== ch) leaveReplies(s.viewing); placeAt = c?.lastReadSeq ?? 0
   set({ viewing: ch, newFrom: c ? { ...s.newFrom, [c.id]: c.unread ? c.lastReadSeq : -1 } : s.newFrom }); send('view', { channelId: ch })
 }
 const readTimers = new Map<ID, number>()
@@ -188,7 +200,115 @@ export async function markUnread(ch: ID, seq: number) { set((s) => ({ newFrom: {
 export const loadReceipts = (ch: ID, root?: ID) => { const key = root ?? ch; return api.get<{ since: number | null; items: { userId: ID; seq: number }[] }>(`/channels/${ch}/receipts`, { root }).then((r) => { need(r.items.map((x) => x.userId)); set((s) => ({ receipts: { ...s.receipts, [key]: Object.fromEntries(r.items.map((x) => [x.userId, x.seq])) } })) }) }
 const readTo = (key: ID, l: { userId: ID; seq: number }[]) => set((s) => (s.receipts[key] ? { receipts: { ...s.receipts, [key]: { ...s.receipts[key], ...Object.fromEntries(l.map((x) => [x.userId, x.seq])) } } } : {}))
 
-export async function refreshCatchUp() { const c = await api.get<CatchUp>('/catch-up'); addUsers(c.users); set({ catchUp: c, catchUpCount: c.items.length }); return c }
+export async function refreshCatchUp() {
+  const c = await api.get<CatchUp>('/catch-up'); addUsers(c.users)
+  set((s) => ({ catchUp: c, catchUpCount: c.items.length, channels: c.channels.reduce((m, x) => (m[x.channelId] && !s.edits[x.channelId] && x.edited !== undefined && x.edited !== m[x.channelId].edited ? patch(m, x.channelId, { edited: x.edited }) : m), s.channels) })); return c
+}
+
+// ───── new replies on a question
+const pageAt = new Map<ID, number>() // question → its last reply when a page counted them
+const repliesTo = (root: ID) => Object.values(get().messages).filter((m) => m.rootId === root)
+const setNew = (root: ID, n: NewReplies | undefined) => set((s) => { const l = fromPage(s.newReplies, n ? { [root]: n } : {}, [root]); return l === s.newReplies ? s : { newReplies: l } })
+const time = (t?: string | null) => (t ? +new Date(t) : 0)
+/** Questions that got a reply by socket while this page was on its way: what the page counts for them is too old. */
+const outrun = (p: MessagePage) => { const { messages } = get(); return p.messages.filter((m) => time(messages[m.id]?.lastReplyAt) > time(m.lastReplyAt)).map((m) => m.id) }
+function putSaid(p: MessagePage, ids: ID[]) {
+  for (const m of p.messages) if (m.lastReplyAt && ids.includes(m.id)) pageAt.set(m.id, time(m.lastReplyAt))
+  const s = get(), me = s.me!.id, said = p.newReplies && { ...p.newReplies }
+  // The server may not have heard yet that I read this thread a moment ago.
+  if (said) for (const [root, n] of Object.entries(said)) { const read = s.threadInfo[root]?.lastReadSeq ?? 0, first = s.messages[n.first]; if (first && first.seq <= read) { const left = countNew(repliesTo(root), me, read); if (left) said[root] = left; else delete said[root] } }
+  const newReplies = fromPage(s.newReplies, said, ids), answers = fromPage(s.answers, p.answers, ids)
+  if (newReplies !== s.newReplies || answers !== s.answers) set({ newReplies, answers })
+}
+const doubt = new Set<ID>(); let doubtTimer = 0
+/** Asks the server again how much is new on these questions; for the few cases that cannot be told from here. */
+function recount(roots: ID[], after = 300) {
+  for (const r of roots) doubt.add(r); if (!doubt.size) return; clearTimeout(doubtTimer)
+  doubtTimer = window.setTimeout(async () => { const l = [...doubt].slice(0, 10); doubt.clear()
+    for (const r of l) { const m = get().messages[r]; if (m) try { putSaid(await api.get<MessagePage>(`/channels/${m.channelId}/messages`, { around: m.seq, limit: 1 }), [r]) } catch { /* the next page says it */ } }
+  }, after)
+}
+/** This thread is read up to seq. */
+function readReplies(root: ID, seq: number) {
+  const s = get(), old = s.newReplies[root]; if (!old) return
+  const me = s.me!.id, known = repliesTo(root), first = s.messages[old.first]
+  // Everything after seq is known here if the thread is loaded, if every new reply came by socket, or if I just wrote the one at seq.
+  const all = s.threads[root]?.loaded || (!!first && (countNew(known, me, first.seq - 1)?.count ?? 0) >= old.count) || known.some((m) => m.seq === seq && m.userId === me)
+  if (all) setNew(root, countNew(known, me, seq)); else recount([root])
+}
+let placeAt = 0 // where I had read to when I opened the channel that is on screen
+/** Reading on in a channel also passes the threads I do not follow. That is settled after I leave, not under my eyes, and
+ * with one question to the server about the part that is loaded here. */
+function leaveReplies(ch: ID) {
+  const s = get(), read = s.channels[ch]?.lastReadSeq ?? 0, t = s.timelines[ch]; if (read <= placeAt || !t?.loaded) return
+  const passed = (r: ID) => { const f = s.messages[s.newReplies[r]?.first ?? '']; return !!s.newReplies[r] && !s.threadInfo[r]?.following && !(f && f.seq > read) }
+  if (!t.ids.some(passed)) return
+  const middle = t.hasNewer ? s.messages[t.ids[t.ids.length >> 1]]?.seq : undefined
+  setTimeout(async () => { try { const p = await api.get<MessagePage>(`/channels/${ch}/messages`, { limit: Math.min(200, Math.max(50, t.ids.length)), around: middle }), late = outrun(p); putSaid(p, p.messages.map((m) => m.id).filter((i) => !late.includes(i))) } catch { /* the next page says it */ } }, 1200)
+}
+
+// ───── edits to what I have read
+const seenEdits = new Map<ID, string>() // message → the time of its last edit that I saw; the newest 500
+const noteSeen = (id: ID, at: string) => { seenEdits.delete(id); seenEdits.set(id, at); if (seenEdits.size > 500) seenEdits.delete(seenEdits.keys().next().value!) }
+const listed = new Map<ID, { items: ChannelEdits['items']; end: number }>() // channel → the server's list as last asked for
+const behind = new Set<ID>() // channels where something changed after that list
+const counted = new Set<ID>() // messages counted for a channel that is not open, so that a second edit is not a second message
+const watching = new Map<ID, number>(), asking = new Map<ID, Promise<void>>(), telling = new Map<ID, number>()
+const setEdits = (ch: ID, e: Edits | undefined, edited?: number) => set((s) => ({ edits: e ? { ...s.edits, [ch]: e } : without(s.edits, [ch]), ...(edited !== undefined && s.channels[ch] && s.channels[ch].edited !== edited ? { channels: patch(s.channels, ch, { edited }) } : {}) }))
+const askEdits = async (ch: ID) => { behind.delete(ch); const r = await api.get<ChannelEdits>(`/channels/${ch}/edits`); listed.set(ch, { items: r.items, end: r.position }); return r }
+export function loadEdits(ch: ID): Promise<void> {
+  const busy = asking.get(ch); if (busy) return busy
+  const began = Date.now(), p = askEdits(ch).then((r) => {
+    addUsers(r.users); putMessages(r.items.flatMap((x) => (x.root ? [x.root, x.message] : [x.message]))); for (const x of r.items) counted.delete(x.message.id)
+    const e = mergeEdits(r.items, get().edits[ch], seenEdits, began); setEdits(ch, watching.has(ch) ? e : undefined, unseen(e)); if (r.items.length && !unseen(e)) tell(ch)
+  }, () => { behind.add(ch) }).finally(() => asking.delete(ch))
+  asking.set(ch, p); return p
+}
+/** Somebody has this channel, or a thread of it, on screen. Returns the function that ends it. */
+export function watchEdits(ch: ID) {
+  watching.set(ch, (watching.get(ch) ?? 0) + 1)
+  return () => { const n = watching.get(ch)! - 1; if (n) return void watching.set(ch, n); watching.delete(ch); if (telling.has(ch)) tell(ch, 0); if (get().edits[ch]) setEdits(ch, undefined) }
+}
+/** Takes what I have seen off my list on the server, a little later: many people see the same edit at the same moment. */
+function tell(ch: ID, after = 1500 + Math.random() * 4000) {
+  clearTimeout(telling.get(ch)); telling.set(ch, window.setTimeout(async () => { telling.delete(ch)
+    try { if (behind.has(ch) || !listed.has(ch)) await askEdits(ch); const l = listed.get(ch)!, to = seenThrough(l.items, seenEdits, l.end); if (to) await sendSeen(ch, to) } catch { /* it is listed again next time */ }
+  }, after))
+}
+async function sendSeen(ch: ID, position: number) { await api.post(`/channels/${ch}/edits/seen`, { position }); listed.delete(ch) }
+/** One changed message was in front of me long enough to read. */
+export function sawEdit(m: Message) {
+  const e = get().edits[m.channelId], x = e?.[m.id]; if (!x || x.seen) return; noteSeen(m.id, m.editedAt ?? x.at)
+  const next = { ...e, [m.id]: { ...x, seen: true } }; setEdits(m.channelId, next, unseen(next)); tell(m.channelId)
+}
+/** I opened the list of changes, or put it away: all of them are seen. Says whether the server knows it now. */
+export async function sawAllEdits(ch: ID, drop = false): Promise<boolean> {
+  const all = () => { const e = get().edits[ch] ?? {}; setEdits(ch, drop ? undefined : Object.fromEntries(Object.values(e).map((x) => [x.id, { ...x, seen: true }])), 0) }
+  all(); clearTimeout(telling.get(ch)); telling.delete(ch)
+  try { if (behind.has(ch) || !listed.has(ch)) { if (drop) await askEdits(ch); else { await asking.get(ch); await loadEdits(ch); all() } } await sendSeen(ch, listed.get(ch)!.end); return true } catch { return false /* it is listed again next time */ }
+}
+/** Is this message in front of me: in the window I am using, most of it in view and nothing on top of it. */
+export function inView(id: ID): boolean {
+  if (!document.hasFocus() || document.hidden) return false
+  return [...document.querySelectorAll(`[data-mid="${CSS.escape(id)}"] > [data-row]`)].some((el) => {
+    const r = el.getBoundingClientRect(), b = el.closest('.tl-box, .ctx-list')?.getBoundingClientRect(); if (!b || !r.height) return false
+    const top = Math.max(r.top, b.top), end = Math.min(r.bottom, b.bottom); return end - top >= Math.min(r.height, b.height) * 0.6 && el.contains(document.elementFromPoint(r.left + Math.min(70, r.width / 2), (top + end) / 2))
+  })
+}
+/** How far I have read where this message is: in its thread if I follow it, else in the channel. */
+function placeOf(m: Message, s = get()): number {
+  const ch = s.channels[m.channelId]?.lastReadSeq ?? 0; if (!m.rootId) return ch
+  const i = s.threadInfo[m.rootId]; if (i) return i.following ? i.lastReadSeq : Math.max(i.lastReadSeq, ch)
+  const n = s.newReplies[m.rootId]; return n && m.id >= n.first ? 0 : ch // ids are in the order of time
+}
+function noteEdit(m: Message, before?: Message) {
+  const s = get(), c = s.channels[m.channelId], at = m.editedAt; if (!c?.role || !tellsMe(m, before, s.me!.id, placeOf(m, s)) || sawIt(seenEdits, m.id, at!)) return
+  behind.add(c.id); const had = s.edits[c.id]?.[m.id], known = had ? !had.seen : c.edited > 0 && counted.has(m.id)
+  if (inView(m.id)) { noteSeen(m.id, at!); if (had) sawEdit(m); tell(c.id); return }
+  const n = known ? c.edited : Math.min(MOST_EDITS, (c.edited ?? 0) + 1)
+  if (!watching.has(c.id)) { counted.add(m.id); if (n !== c.edited) set({ channels: patch(s.channels, c.id, { edited: n }) }); return }
+  if (!before) putMessages([m]); setEdits(c.id, { ...s.edits[c.id], [m.id]: { id: m.id, at: at!, seen: false, came: Date.now() } }, n)
+}
 
 // ───── drafts: kept locally at once, synced to other devices shortly after
 const unsaved = new Map<string, { channelId: ID; rootId: ID | null }>(); let draftTimer = 0, draftQueue: Promise<unknown> = Promise.resolve()
@@ -224,13 +344,18 @@ on('signed-out', () => { disconnect(); set({ phase: 'signed-out', me: null }) })
 on('message.new', (d: { message: Message; user: User; mentions: ID[] }) => {
   if (d.user) addUsers([d.user]); arrive(d.message); const s = get(); const m = d.message; readTo(m.rootId ?? m.channelId, [{ userId: m.userId, seq: m.seq }]) // whoever writes has read what is above
   const c = s.channels[m.channelId]; if (!c) return
+  if (m.rootId && s.messages[m.rootId] && +new Date(m.createdAt) > (pageAt.get(m.rootId) ?? 0)) setNew(m.rootId, withReply(s.newReplies[m.rootId], m, s.me!.id, s.threadInfo[m.rootId]?.lastReadSeq ?? 0))
   const typing = { ...s.typing[draftKey(m.channelId, m.rootId)] }; delete typing[m.userId]; set({ typing: { ...s.typing, [draftKey(m.channelId, m.rootId)]: typing } })
   if (m.rootId && !m.props?.broadcast) return
   const mine = m.userId === s.me?.id
   set((s) => ({ channels: patch(s.channels, c.id, { lastSeq: m.seq, lastMessageAt: m.createdAt, hidden: false, ...(mine ? { lastReadSeq: m.seq, unread: 0 } : { unread: m.kind === 'system' ? c.unread : Math.min(100, c.unread + 1) }) }) }))
 })
-on('message.updated', (d: { message: Message }) => { const old = get().messages[d.message.id]; if (old) putMessages([{ ...revealed(d.message, old), saved: old.saved }]) })
-on('message.deleted', (d: { id: ID }) => { const m = get().messages[d.id]; if (!m) return; if (m.replyCount) set((s) => ({ messages: patch(s.messages, d.id, { deletedAt: new Date().toISOString(), body: '', files: [], reactions: [], props: {} }) })); else drop(m) })
+on('message.updated', (d: { message: Message }) => { const m = d.message, old = get().messages[m.id]; if (old) putMessages([{ ...revealed(m, old), saved: old.saved }]); else if (m.rootId && m.props?.mark?.kind === 'answer' && get().messages[m.rootId]) putMessages([m]) /* its question shows it */; noteEdit(m, old) })
+on('message.deleted', (d: { id: ID; channelId: ID; rootId: ID | null }) => { const s = get(), m = s.messages[d.id], e = s.edits[d.channelId]
+  if (e?.[d.id]) { const rest = without(e, [d.id]); setEdits(d.channelId, rest, unseen(rest)) }
+  if (d.rootId && s.answers[d.rootId]?.id === d.id) set({ answers: without(s.answers, [d.rootId]) })
+  if (d.rootId && s.newReplies[d.rootId] && !(m && (m.userId === s.me?.id || m.seq <= (s.threadInfo[d.rootId]?.lastReadSeq ?? 0)))) { if (s.threads[d.rootId]?.loaded) queueMicrotask(() => setNew(d.rootId!, countNew(repliesTo(d.rootId!), get().me!.id, get().threadInfo[d.rootId!]?.lastReadSeq ?? 0))); else recount([d.rootId]) }
+  if (!m) return; if (m.replyCount) set((s) => ({ messages: patch(s.messages, d.id, { deletedAt: new Date().toISOString(), body: '', files: [], reactions: [], props: {} }) })); else drop(m) })
 on('reaction.changed', (d) => set((s) => ({ messages: patch(s.messages, d.messageId, { reactions: d.reactions }) })))
 on('message.acked', (d) => set((s) => ({ messages: patch(s.messages, d.messageId, { acks: d.acks }) })))
 on('receipts', (d: { channelId: ID; rootId: ID | null; reads: { userId: ID; seq: number }[] }) => readTo(d.rootId ?? d.channelId, d.reads))
@@ -241,6 +366,7 @@ on('messages.moved', (d: { channelId: ID | null; toChannelId: ID | null; message
     messages: Object.fromEntries(Object.entries(s.messages).filter(([i]) => !gone.has(i))),
     timelines: Object.fromEntries(Object.entries(s.timelines).filter(([i]) => !chans.includes(i) || i === s.viewing)),
     threads: Object.fromEntries(Object.entries(s.threads).filter(([i]) => !roots.has(i))),
+    newReplies: without(s.newReplies, roots), answers: without(s.answers, roots),
   }))
   if (old.viewing && chans.includes(old.viewing)) void rereadTimeline(old.viewing)
   emitMoved(roots)
@@ -250,9 +376,13 @@ const movedSubs = new Set<(roots: Set<ID>) => void>()
 /** For an open thread: tells it that some of these conversations changed place. */
 export const onMoved = (f: (roots: Set<ID>) => void) => { movedSubs.add(f); return () => { movedSubs.delete(f) } }
 const emitMoved = (roots: Set<ID>) => movedSubs.forEach((f) => f(roots))
-on('thread.read', (d: { rootId: ID; seq: number }) => set((s) => ({ threadInfo: patch(s.threadInfo, d.rootId, { lastReadSeq: d.seq }) })))
+on('thread.read', (d: { rootId: ID; seq: number }) => { set((s) => ({ threadInfo: patch(s.threadInfo, d.rootId, { lastReadSeq: d.seq }) })); readReplies(d.rootId, d.seq) })
 on('thread.updated', (d) => { set((s) => ({ messages: patch(s.messages, d.rootId, { replyCount: d.replyCount, lastReplyAt: d.lastReplyAt, repliers: d.repliers }) })); need(d.repliers) })
-on('channel.read', (d) => set((s) => ({ channels: patch(s.channels, d.channelId, { lastReadSeq: d.seq, unread: d.unread, mentionCount: d.mentionCount }) })))
+on('channel.read', (d: { channelId: ID; seq: number; unread: number; mentionCount: number; edited?: number }) => {
+  set((s) => ({ channels: patch(s.channels, d.channelId, { lastReadSeq: d.seq, unread: d.unread, mentionCount: d.mentionCount }) }))
+  if (d.edited === undefined) return; const e = get().edits[d.channelId], n = unseen(e) // changes were marked as seen, here or in another window of mine
+  if (!e) setEdits(d.channelId, undefined, d.edited); else if (!d.edited) setEdits(d.channelId, n ? onlySeen(e) : e, 0); else if (d.edited < n) void loadEdits(d.channelId)
+})
 on('mention', (d: { channelId: ID; messageId: ID; reason: string }) => { if (d.reason !== 'thread') set((s) => { const c = s.channels[d.channelId]; return s.viewing === d.channelId && !document.hidden ? {} : { channels: patch(s.channels, d.channelId, { mentionCount: (c?.mentionCount ?? 0) + 1 }) } }) })
 let cu = 0; on('catchup.changed', () => { clearTimeout(cu); cu = window.setTimeout(() => refreshCatchUp().catch(() => {}), 400) })
 for (const t of ['channel.created', 'channel.updated', 'channel.archived']) on(t, (d: { channel: Channel }) => {

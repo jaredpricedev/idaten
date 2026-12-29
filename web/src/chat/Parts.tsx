@@ -6,6 +6,7 @@ import type { Attachment, ChannelMember, Message, MessageProps } from '@/api/typ
 import { Emoji } from '@/lib/emoji'
 import { Markdown, appPath, plainText } from '@/lib/markdown'
 import { clock, full, stamp } from '@/lib/time'
+import { allReplies, newReplies } from '@/state/changes'
 import { openDialog, openPanel } from '@/state/panel'
 import { go } from '@/shell/nav'
 import { displayName, get, need, putMessages, useMe, useShared, useStore } from '@/state/store'
@@ -43,10 +44,11 @@ export function MovedTag({ m }: { m: Message }) {
   if (v.rootId) return <button type="button" className="msg-mark link" title={by} onClick={() => go('/m/' + v.rootId)}><CornerUpRight size={14} aria-hidden />Split from another conversation</button>
   return <span className="msg-mark" title={by}><CornerUpRight size={14} aria-hidden />Moved here{from ? ` from ${from}` : ''}</span>
 }
-/** On a question: that it has an answer, and what it says once that reply is known here. */
+/** On a question: that it has an answer, and its first line. The page brings that line when the reply is not loaded here. */
 export function Answered({ m }: { m: Message }) {
-  const id = m.props.answered, a = useStore((s) => (id ? s.messages[id] : undefined)), who = useStore((s) => (a ? displayName(s.users[a.userId]) : '')); if (!id) return null
-  const text = a && !a.deletedAt ? plainText(a.body).split('\n')[0] : ''
+  const id = m.props.answered, a = useStore((s) => (id ? s.messages[id] : undefined)), said = useStore((s) => (id && !a && s.answers[m.id]?.id === id ? s.answers[m.id] : undefined))
+  const by = a?.userId ?? said?.userId, who = useStore((s) => a?.props.overrideName || (by ? displayName(s.users[by]) : '')); useEffect(() => need([said?.userId]), [said?.userId]); if (!id) return null
+  const text = a ? (a.deletedAt ? '' : plainText(a.body).trim().split('\n')[0] || (a.files.length ? 'a file' : '')) : said ? said.text || 'a file' : ''
   return <button type="button" className="answered" onClick={() => openThread(m, id)}><CircleCheck size={15} aria-hidden /><strong>Answered</strong>{text && <span className="truncate">{who}: {text}</span>}</button>
 }
 export function CallNote({ m }: { m: Message }) {
@@ -86,10 +88,13 @@ function Who({ ids, emoji }: { ids: string[]; emoji: string }) {
   return <span className="who"><Emoji name={emoji} size={26} /><span>{nameList(ids.length > 12 ? [...names, `${ids.length - 12} more`] : names)} reacted with :{emoji}:</span></span>
 }
 
-export function Replies({ m, open }: { m: Message; open: () => void }) {
+/** How many replies there are, and how many of them I have not read. */
+export function Replies({ m, open }: { m: Message; open: (keys: boolean) => void }) {
+  const fresh = useStore((s) => s.newReplies[m.id]?.count ?? 0), all = Math.max(m.replyCount, fresh)
   const people = useShared((s) => m.repliers.slice(0, 4).map((i) => s.users[i]))
   if (!m.replyCount) return null
-  return <button type="button" className="replies" onClick={open}><span className="replies-who">{people.map((u, i) => <Avatar key={u?.id ?? i} user={u} size={22} />)}</span><strong>{m.replyCount === 1 ? '1 reply' : `${m.replyCount} replies`}</strong>{m.lastReplyAt && <span className="muted num">Last {stamp(m.lastReplyAt)}</span>}</button>
+  return <button type="button" className="replies" data-new={fresh ? '' : undefined} aria-label={fresh ? `${newReplies(fresh)}, ${all} in all` : allReplies(all)} onClick={(e) => open(e.detail === 0)}><span className="replies-who">{people.map((u, i) => <Avatar key={u?.id ?? i} user={u} size={22} />)}</span>
+    <strong className="num">{fresh ? newReplies(fresh) : allReplies(all)}</strong>{fresh > 0 && fresh < all && <span className="muted num">{all} in all</span>}{m.lastReplyAt && <span className="replies-last muted num">Last {stamp(m.lastReplyAt)}</span>}</button>
 }
 
 /** Do I owe this acknowledgement? The catch-up list knows; the text covers the moment before it reloads. */

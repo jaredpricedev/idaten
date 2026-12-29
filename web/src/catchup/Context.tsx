@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api } from '@/api/client'
 import type { ID, Message, MessagePage } from '@/api/types'
-import { addUsers, putMessages } from '@/state/store'
+import { putPage } from '@/state/store'
 import { on } from '@/state/socket'
 import { MessageItem } from '@/chat/Row'
 import { MessageHost } from '@/chat/Host'
@@ -17,7 +17,7 @@ export function Context({ around: a, onSent, onEscape }: { around: Around; onSen
   useEffect(() => {
     const c = new AbortController(); setIds(null); setErr(''); setEditing(null)
     // Runs of quick J presses should not each load a conversation.
-    const t = setTimeout(async () => { try { const p = await (thread ? threadEnd(a.rootId!, a.seq, c.signal) : api.get<MessagePage>(`/channels/${a.channelId}/messages`, { around: a.seq, limit: 24 }, c.signal)); if (c.signal.aborted) return; addUsers(p.users); putMessages(p.messages); stick.current = !p.hasNewer; setIds(p.messages.map((m) => m.id)) } catch (e) { if (!c.signal.aborted) setErr((e as Error).message) } }, 90)
+    const t = setTimeout(async () => { try { const p = await (thread ? threadEnd(a.rootId!, a.seq, c.signal) : api.get<MessagePage>(`/channels/${a.channelId}/messages`, { around: a.seq, limit: 24 }, c.signal)); if (c.signal.aborted) return; putPage(p); stick.current = !p.hasNewer; setIds(p.messages.map((m) => m.id)) } catch (e) { if (!c.signal.aborted) setErr((e as Error).message) } }, 90)
     return () => { clearTimeout(t); c.abort() }
   }, [a.channelId, a.rootId, a.seq, thread, n])
   useEffect(() => on('message.new', ({ message: m }: { message: Message }) => { if (m.channelId !== a.channelId || (thread ? m.rootId !== a.rootId : m.rootId && !m.props?.broadcast)) return; setIds((l) => (!l || !stick.current || l.includes(m.id) ? l : [...l, m.id])) }), [a.channelId, a.rootId, thread])

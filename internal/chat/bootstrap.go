@@ -23,6 +23,7 @@ type myChannel struct {
 	CanManage    bool      `json:"canManage"`
 	MemberIDs    []core.ID `json:"memberIds"`
 	LiveCallID   core.ID   `json:"liveCallId"`
+	Edited       int       `json:"edited"`
 }
 
 // unreadSQL counts what other people posted in the channel since the membership row cm was read, stopping at 100.
@@ -36,7 +37,7 @@ const liveCallSQL = `(SELECT id FROM calls WHERE channel_id=c.id AND ended_at IS
 // now excludes are left out even if the membership row is still there.
 func myChannels(ctx context.Context, app *core.App, u *core.User, only core.ID) ([]myChannel, error) {
 	rows, err := app.DB.Query(ctx, `SELECT `+core.ChannelCols+`, cm.role, COALESCE(`+strings.ReplaceAll(core.TeamRoleSQL, "$2", "cm.user_id")+`,''), cm.last_read_seq, cm.mention_count, cm.notify, cm.muted, cm.hidden, `+
-		unreadSQL+`, CASE WHEN c.team_id IS NULL THEN ARRAY(SELECT x.user_id FROM channel_members x WHERE x.channel_id=c.id ORDER BY x.user_id) ELSE '{}'::uuid[] END, `+liveCallSQL+`
+		unreadSQL+`, CASE WHEN c.team_id IS NULL THEN ARRAY(SELECT x.user_id FROM channel_members x WHERE x.channel_id=c.id ORDER BY x.user_id) ELSE '{}'::uuid[] END, `+liveCallSQL+`, `+editedSQL+`
 		FROM channel_members cm JOIN channels c ON c.id=cm.channel_id
 		LEFT JOIN teams t ON t.id=c.team_id
 		WHERE cm.user_id=$1 AND ($2::uuid IS NULL OR cm.channel_id=$2) AND t.archived_at IS NULL
@@ -48,7 +49,7 @@ func myChannels(ctx context.Context, app *core.App, u *core.User, only core.ID) 
 	for rows.Next() {
 		m := myChannel{}
 		x := core.ChannelAccess{Member: true}
-		if err := rows.Scan(append(x.Channel.Dest(), &x.Role, &x.TeamRole, &m.LastReadSeq, &m.MentionCount, &m.Notify, &m.Muted, &m.Hidden, &m.Unread, &m.MemberIDs, &m.LiveCallID)...); err != nil {
+		if err := rows.Scan(append(x.Channel.Dest(), &x.Role, &x.TeamRole, &m.LastReadSeq, &m.MentionCount, &m.Notify, &m.Muted, &m.Hidden, &m.Unread, &m.MemberIDs, &m.LiveCallID, &m.Edited)...); err != nil {
 			rows.Close()
 			return nil, err
 		}

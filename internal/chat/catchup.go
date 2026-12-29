@@ -217,6 +217,7 @@ func catchUpCount(ctx context.Context, app *core.App, u *core.User, readable []c
 type unreadChannel struct {
 	ChannelID core.ID       `json:"channelId"`
 	Unread    int           `json:"unread"`
+	Edited    int           `json:"edited"`
 	Latest    *core.Message `json:"latest"`
 }
 
@@ -239,8 +240,18 @@ func (s *messages) catchUp(c *core.Ctx) error {
 			want = append(want, p.root)
 		}
 	}
-	msgs, err := queryMsgs(ctx, s.app.DB, `SELECT `+msgCols+` FROM messages m WHERE m.id=ANY($1)`, want)
-	if err != nil {
+	// The messages of the list, and in the same trip the channels where others changed what I had read, newest change first.
+	b := &pgx.Batch{}
+	var msgs []*core.Message
+	b.Queue(`SELECT `+msgCols+` FROM messages m WHERE m.id=ANY($1)`, want).Query(func(rows pgx.Rows) (err error) { msgs, err = collectMsgs(rows); return })
+	var changed []core.ID
+	edited := map[core.ID]int{}
+	var ch core.ID
+	var n int
+	each(b, []any{&ch, &n}, func() error { changed = append(changed, ch); edited[ch] = n; return nil },
+		`SELECT cm.channel_id,x.n FROM channel_members cm JOIN channels c ON c.id=cm.channel_id CROSS JOIN LATERAL (SELECT count(*) n,max(position) p FROM (SELECT e.position `+unseenEdits+` ORDER BY e.position DESC LIMIT 20) q) x
+		WHERE cm.user_id=$1 AND NOT cm.muted AND NOT cm.hidden AND c.archived_at IS NULL AND c.id=ANY($2) AND x.n>0 ORDER BY x.p DESC LIMIT 100`, u.ID, ids)
+	if err := s.app.DB.SendBatch(ctx, b).Close(); err != nil {
 		return err
 	}
 
@@ -305,7 +316,14 @@ func (s *messages) catchUp(c *core.Ctx) error {
 	}
 	unread := []unreadChannel{}
 	for _, m := range latest {
-		unread = append(unread, unreadChannel{m.ChannelID, counts[m.ChannelID], m})
+		unread = append(unread, unreadChannel{m.ChannelID, counts[m.ChannelID], edited[m.ChannelID], m})
+		delete(edited, m.ChannelID)
+	}
+	// Then those with only changes. What is new in a channel that has an entry in the list is not counted here either.
+	for _, id := range changed {
+		if n, ok := edited[id]; ok {
+			unread = append(unread, unreadChannel{ChannelID: id, Edited: n})
+		}
 	}
 	users, err := people(ctx, s.app, all)
 	if err != nil {
