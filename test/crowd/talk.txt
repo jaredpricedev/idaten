@@ -1,0 +1,302 @@
+# Conversations for test/crowd. "= channel" starts one. "+" answers in the thread of the conversation's first message.
+# A line "name: text" is one message. "[file]", "[pic]" at the end attach something. "[answer]" and "[decision]" mark it.
+
+= ops-floor
+nora: Morning all. Three things today: the ingress patch on test, the etcd disks on dev2, and the backup drill at 14:00.
+sam: I have the ingress patch. Test first, then I'd like an hour of quiet before staging.
+ines: I'll take the backup drill. Who wants to watch me restore a database under time pressure?
+kofi: Me. I want to see whether the alert for a missing backup actually fires.
+nora: Good. Kofi, write down the minute it fires.
+kofi: Will do.
+
+= help-desk
+ruth: Someone on the billing team gets a 403 from the registry since this morning. Anything change last night?
++ sam: Robot accounts were rotated at 22:00. They probably still have the old one in their pull secret.
++ ruth: That fits. Where do they get the new one?
++ sam: It's in Vault under `platform/registry/billing`. External Secrets refreshes it every hour, but they can force it by deleting the ExternalSecret's status.
++ ruth: Forced it, pulls work again. Thanks. [answer]
+
+= deployments
+jun: Rolling out node image 2026.12.2 to test now. One node at a time, about 6 minutes each.
+jun: 1 of 5 done. No restarts, no pending pods.
+jun: 2 of 5 done.
+hana.s: Our smoke test on test just went red. Is that you?
+jun: Probably, the ingress pod moved with the node. Give it a minute.
+hana.s: Green again.
+jun: Good to know that your test catches a 40 second gap. 5 of 5 done.
+
+= coffee
+liam.d: The new coffee machine wants a firmware update.
+yara.h: Please tell me it isn't on the production network.
+liam.d: It asked for a cluster admin token.
+gia.r: Give it read only and an expiry date.
+pete.l: Coffee as code. Someone has to review the change.
+
+= war-room
+kofi: Alert: API latency on staging is over 2 seconds at the 99th percentile. Started 4 minutes ago.
+sam: Looking. Control plane CPU is fine.
+ines: etcd fsync is at 220 ms on cp-2. The other two are under 10.
+sam: So cp-2 is dragging everything. What else lives on that host?
+kofi: The datastore shows a backup job reading at full speed from the same disk.
+nora: Can we pause the job?
+sam: Paused. fsync is dropping.
+kofi: Latency is back to 180 ms. Alert resolved.
+nora: Let's move the backup window and give the control plane its own datastore. Sam, can you open a ticket? [decision]
+
+= ops-floor
+amir.s: Does anybody know why `kubectl get events` is empty on dev1?
+kofi: Events only live for an hour there. If nothing happened in the last hour you see nothing.
+amir.s: Nothing happened on dev1 for an hour. I should print that and frame it.
+mona.a: Don't say it out loud.
+
+= help-desk
+tara.s: How do I get a new namespace? The wiki page is from 2023.
++ jun: Merge request against `platform/tenants`. Copy any folder, change the name and the quota, and assign it to me.
++ tara.s: What quota should I ask for? We have four small services.
++ jun: Start with 4 CPU and 8 GiB. Raising it later is a one-line change.
++ tara.s: Done, !482 is yours.
++ jun: Merged. Flux makes the namespace within a minute. [answer]
++ tara.s: It's there. Can I fix that wiki page while I remember how it works?
++ ruth: Please do. I'll review it.
+
+= deployments
+ines: Planning PostgreSQL 16.6 for the shared cluster. It needs a failover, so about 15 seconds of refused connections.
+wes.t: Do our clients reconnect by themselves?
+ines: If you use the pooler, you won't notice. If you connect directly, please stop doing that.
+wes.t: Checking which one we are.
+wes.t: We're the bad ones. Moving to the pooler today.
+ines: Then I'll do it tomorrow at 07:30 instead. No rush.
+
+= ops-floor
+nora: @jared the ingress patch is on test. Are you fine with staging this afternoon?
+sam: Numbers from test: no errors in 40 minutes, memory is 60 MB lower per pod. [pic]
+nora: That is a better argument than anything I had.
+
+= war-room
+gus.m: Pods on worker-7 can't resolve anything. Every other node is fine.
+sam: Is the DNS cache pod running on that node?
+gus.m: It says Running, but it has not logged since 03:12.
+sam: Delete that one pod, please.
+gus.m: Gone and back. Lookups work.
+kofi: We had no alert for this. The probe checks the port, not an actual lookup.
+sam: Then the probe should do a lookup.
+kofi: Writing that now. Alert when a node's lookups fail for two minutes. [decision]
+
+= help-desk
+nils.b: My build has been "Pending" for 25 minutes. Am I doing something wrong?
++ ruth: Probably not. How much memory does the job ask for?
++ nils.b: 32 GB. Is that a lot?
++ ruth: It's more than any runner has free right now.
++ nils.b: It needs 6. I copied that line from somebody.
++ ruth: Everybody copied that line from somebody. Set it to 8 and it will start right away.
++ nils.b: Started within 10 seconds. [answer]
+
+= coffee
+rosa.v: Who left a rack screw in the fruit bowl?
+seth.c: That is a spare.
+rosa.v: It's between two bananas.
+seth.c: It's a spare that is hard to lose.
+bea.c: I have found four of those this year. Same bowl.
+
+= ops-floor
+ines: Backup drill starts now. Goal is a working copy in under 30 minutes.
+ines: 6 minutes: base backup found, restore running at 280 MB/s.
+kofi: Watching. No alert yet, which is right.
+ines: 14 minutes: replaying the log.
+ines: 19 minutes: it accepts connections. Row counts match for all 41 tables.
+nora: 19 minutes. Very good. What surprised you?
+ines: The runbook says to ask for the password in a channel that no longer exists.
+ruth: Fixing the runbook now.
+ines: Full timings attached. [file]
+
+= deployments
+dina.p: Is it a bad idea to deploy on a Tuesday before a holiday?
+jun: It's a bad idea to deploy anything you can't roll back. The day matters less.
+dina.p: We can roll back in one command.
+jun: Then go. Post here when you start.
+dina.p: Starting checkout 4.18.0 on production, 10 percent first.
+dina.p: 10 percent for ten minutes, error rate unchanged. Going to 50.
+dina.p: 100 percent. Rollback command is pinned just in case.
+
+= help-desk
+abe.f: Is there a way to see who approved a change last month?
++ jun: Every merge request keeps its approvals. Search by label `production` and the date.
++ abe.f: The auditor wants a spreadsheet, of course.
++ jun: There's a script for that in `tools/`. Two minutes, one CSV.
++ abe.f: You just saved me an afternoon. [answer]
+
+= ops-floor
+eli.n: Our dashboards load slowly. 12 seconds for the overview page.
+kofi: Which one? If it asks for 30 days of raw data, it will.
+eli.n: It asks for 90.
+kofi: Use the recorded series instead, same picture. I'll swap the query for you.
+eli.n: Down to 0.8 seconds. That's embarrassing and wonderful.
+
+= war-room
+fay.d: Uploads over 50 MB fail on the partner portal. Smaller ones are fine.
+sam: That smells like a body size limit at the ingress.
+fay.d: It worked last week.
+sam: The annotation was lost when the chart was upgraded. The default is 1 MB in the new version, somebody set 50 globally.
+nora: Set it back to 200 for that route only, and add a test with a big file.
+sam: Done, and there's a test now that uploads 150 MB. [file]
+fay.d: Confirmed, 180 MB went through.
+
+= coffee
+uma.p: Lunch poll. Tacos or noodles?
+vic.r: Tacos.
+wes.t: Tacos.
+xena.p: Noodles, and I will not be taking questions.
+uma.p: Tacos win three to one.
+xena.p: The vote was not audited.
+
+= ops-floor
+sam: Ingress patch goes to staging now.
+sam: Done on staging. I'm watching errors for an hour before anyone gets excited.
+hugo.b: We see slightly faster page loads. Is that the patch?
+sam: Could be. It keeps connections open longer.
+hugo.b: Keep it please.
+
+= help-desk
+isla.r: Vault says "permission denied" when I read our secret, but I could read it yesterday.
++ sam: Did you change teams in the directory?
++ isla.r: Yes, on Monday!
++ sam: Access follows the group. Your new team has its own path, `apps/search`.
++ isla.r: I see it. The old one was the wrong one anyway. [answer]
+
+= deployments
+jun: Node image goes to staging at 13:00. If you have something fragile there, tell me before noon.
+joel.k: We run a load test until 12:45. After that, go ahead.
+kate.b: Our import job doesn't like being moved. Can you do worker-3 last?
+jun: worker-3 goes last. Thanks for saying it up front.
+kate.b: Import finished early, no need to wait for us.
+
+= war-room
+leo.f: Customers report double emails since 09:20.
+ines: The outbox table has two workers on it. Both think they are the leader.
+leo.f: How?
+ines: Clock on worker-5 was 40 seconds off, so the lease looked expired.
+sam: Time sync on worker-5 had stopped. Restarted, offset is 2 ms.
+ines: One worker left. No new doubles in the last five minutes.
+kofi: Adding an alert at 500 ms offset.
+nora: Agreed. Leo, can you send the customers a short note? [decision]
+leo.f: Draft is ready, sending after lunch.
+
+= ops-floor
+mae.t: What is the plan for the year-end freeze?
+nora: Nothing goes to production from Thursday to Monday, except security fixes.
+mae.t: Does a certificate count?
+nora: A certificate that expires during the freeze counts. Which one?
+mae.t: `portal.example`, on Saturday.
+nora: Renew it today, then nobody has to think about it on Saturday.
+mae.t: Renewed. Valid for 90 days.
+
+= help-desk
+ned.a: The VPN drops me every 10 minutes at home.
++ ruth: Is it exactly 10 minutes?
++ ned.a: Exactly 10.
++ ruth: Then it's a timer and not your line. Which client version?
++ ned.a: 5.1
++ ruth: 5.2 fixes that one. It's in the software portal. [answer]
++ ned.a: 40 minutes and counting. You're a hero.
+
+= coffee
+cleo.m: Does anybody else name their test pods after dogs?
+drew.e: `biscuit` has been in CrashLoopBackOff since Friday.
+cleo.m: Poor biscuit.
+edie.w: Biscuit needs more memory. Don't we all.
+
+= deployments
+sam: Ingress patch to production, one zone at a time. Zone A now.
+sam: Zone A done. 4,100 requests per second, no errors.
+sam: Zone B done.
+sam: Zone C done. All three on the new version.
+nora: Thank you. Clean and quiet, just how I like it.
+kofi: Before and after, for the record. [pic]
+
+= ops-floor
+finn.c: Can I get a second pair of eyes on a network policy?
+```
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to: [{namespaceSelector: {}}]
+```
+sam: That lets every pod talk to every namespace. Is that what you want?
+finn.c: I want DNS and our database.
+sam: Then name those two and drop the rest. I'll comment on the merge request.
+finn.c: Much smaller now. Thanks.
+
+= war-room
+zane.m: The search index is 6 hours behind.
+ines: The queue has 1.2 million messages and one consumer.
+zane.m: There should be four.
+ines: Three are evicted. The node ran out of disk.
+jun: Old container images. The cleanup only starts at 85 percent and the logs got there first.
+jun: Cleaned worker-2, 140 GB free. Consumers are back.
+zane.m: Backlog is falling by 9,000 a minute.
+kofi: So about two hours. I'll post when it's through.
+jun: Lowering the cleanup threshold to 75 on every node. [decision]
+
+= help-desk
+quinn.h: Can I send a 90 MB file here or will somebody be angry?
++ ruth: You can. The limit is 100.
++ quinn.h: Here's the heap dump then. [file]
++ ruth: Got it, opens fine. [answer]
+
+= ops-floor
+nora: Halfway through the day. Where are we?
+sam: Ingress is done everywhere.
+ines: Drill done, 19 minutes. Runbook is fixed.
+kofi: Two new alerts, both tested by breaking something on purpose.
+jun: Node image is on test and staging. Production after the freeze.
+nora: That is a good list. @jared this is the summary for your standup.
+
+= coffee
+bo.l: My cat closed a merge request this morning.
+abe.f: Approved or just closed?
+bo.l: Closed, with the comment "jjjjjjjjjjjj".
+abe.f: Fair review.
+
+= deployments
+kira.n: Which version of the chart is on production? Two pages say two things.
+jun: Ask the cluster, not the page. `flux get helmreleases -A` tells the truth.
+kira.n: 7.2.1 everywhere except the lab.
+jun: The lab is allowed to be weird.
+
+= help-desk
+olga.m: How long do you keep logs?
++ kofi: 30 days searchable, a year in the archive.
++ olga.m: I need something from March.
++ kofi: Then it's the archive. Tell me the day and the app and I'll pull it.
++ olga.m: March 14, `payments-api`, around noon.
++ kofi: Attached, 11:30 to 12:30. [file] [answer]
+
+= ops-floor
+carl.j: The lab switch rebooted itself. Anyone touching it?
+jade.b: Not me.
+ivan.k: The power supply is making a noise like a small helicopter.
+carl.j: Found it. I'll swap it after the drill.
+ivan.k: Film it, please.
+
+= war-room
+kofi: Certificate for `registry.test.example` expires in 6 days and the renewal failed twice.
+sam: What does cert-manager say?
+kofi: `urn:ietf:params:acme:error:rateLimited`
+sam: We asked too often while we debugged last week. The limit resets on Thursday.
+nora: And if it fails on Thursday?
+sam: Then I issue one from the internal CA by hand. I have the command ready.
+nora: Fine. Kofi, remind us on Thursday at 09:00. [decision]
+
+= coffee
+ruth: Fun fact from the help desk: 31 tickets today, 9 solved by turning it off and on.
+pete.l: And the other 22?
+ruth: Solved by asking when it last worked.
+
+= ops-floor
+nora: Wrapping up. Anything that keeps somebody awake tonight?
+ines: No.
+kofi: No, and I have two more alerts than yesterday to make sure.
+sam: Not me. The patch is quiet.
+jun: The lab switch, but only because of the noise.
+nora: Then good night, everyone. Thanks for a tidy day.
