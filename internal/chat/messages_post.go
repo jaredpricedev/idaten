@@ -797,6 +797,19 @@ func collectIDs(ctx context.Context, q msgQuerier, sql string, args ...any) ([]c
 	return pgx.CollectRows(rows, pgx.RowTo[core.ID])
 }
 
+// blankEvents takes the text and files of messages out of the events kept for windows that reconnect. After a move, keep
+// names the new channel: only what people outside it could still be sent is blanked. The index events_message finds them.
+func blankEvents(ctx context.Context, tx *core.Tx, ids []core.ID, keep core.ID) error {
+	names := make([]string, len(ids))
+	for i, id := range ids {
+		names[i] = id.String()
+	}
+	_, err := tx.Exec(ctx, `UPDATE events e SET data=jsonb_set(data,'{message}', data->'message' || '{"body":"","props":{},"files":[]}'::jsonb || jsonb_build_object('deletedAt',now()))
+		WHERE data->'message'->>'id'=ANY($1) AND type IN ('message.new','message.updated','reminder')
+		AND ($2::uuid IS NULL OR audience<>'user' AND target<>$2 OR audience='user' AND NOT EXISTS(SELECT 1 FROM channel_members m WHERE m.channel_id=$2 AND m.user_id=e.target))`, names, keep)
+	return err
+}
+
 // remove soft-deletes a message. The text moves to the revision log, kept for compliance, and nowhere else.
 func (s *messages) remove(ctx context.Context, c *core.Ctx, id core.ID) error {
 	u := c.User
@@ -839,8 +852,7 @@ func (s *messages) remove(ctx context.Context, c *core.Ctx, id core.ID) error {
 			return err
 		}
 		// Take the text out of the replayable event log and out of notifications not yet sent.
-		if _, err := tx.Exec(ctx, `UPDATE events SET data=jsonb_set(data,'{message}', data->'message' || '{"body":"","props":{},"files":[]}'::jsonb || jsonb_build_object('deletedAt',now()))
-			WHERE (target=$1 AND type IN ('message.new','message.updated') OR type='reminder' AND target IN (SELECT user_id FROM saved_messages WHERE message_id=$2::uuid)) AND data->'message'->>'id'=$2::text`, m.ChannelID, id.String()); err != nil {
+		if err := blankEvents(ctx, tx, []core.ID{id}, core.ID{}); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE notification_queue SET done_at=COALESCE(done_at,now()), outcome=CASE WHEN done_at IS NULL THEN 'message deleted' ELSE outcome END, payload=payload-'snippet' WHERE message_id=$1`, id); err != nil {

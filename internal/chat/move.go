@@ -234,6 +234,10 @@ func (s *messages) move(c *core.Ctx) error {
 					return err
 				}
 			}
+			// A window of the old channel that reconnects must not be sent what is no longer there.
+			if err := blankEvents(ctx, tx, all, dst.Channel.ID); err != nil {
+				return err
+			}
 		}
 		if len(ended) > 0 {
 			if _, err := tx.Exec(ctx, `DELETE FROM threads_followed WHERE root_id=ANY($1)`, ended); err != nil {

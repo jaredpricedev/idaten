@@ -65,6 +65,10 @@ func TestMoveConversationToAnotherChannel(t *testing.T) {
 	if got := bodies(w.timeline(w.bob, w.secret)); got != "@alice @carol disk full,thanks PLAT-12" {
 		t.Fatalf("secret shows %q", got)
 	}
+	// Nobody in town who reconnects is sent the text again.
+	if n := w.count(`SELECT count(*) FROM events WHERE target=$1 AND (data::text LIKE '%disk full%' OR data::text LIKE '%PLAT-12%' OR data::text LIKE '%looking%')`, w.town); n != 0 {
+		t.Fatalf("%d events of town still hold the text", n)
+	}
 	th := w.thread(w.bob, root.ID)
 	if len(th.Messages) != 3 || th.Messages[0].ReplyCount != 2 || th.Messages[0].PinnedAt != nil {
 		t.Fatalf("thread after the move: %d messages, first %+v", len(th.Messages), th.Messages[0])
@@ -347,5 +351,35 @@ func TestReadReceiptsAreOptInAndStartFromNow(t *testing.T) {
 	w.Must(200, w.alice, "GET", town+"/receipts", nil, &out)
 	if len(out.Items) != 0 {
 		t.Fatal("the server-wide switch does not hide receipts that were on")
+	}
+}
+
+// Every delete holds the publication lock, so it may not read through the day's events.
+func TestDeleteFindsItsEventsByIndex(t *testing.T) {
+	w := newWorld(t)
+	msg := w.send(w.alice, w.town, "short-lived")
+	var plan string
+	if err := w.App.Tx(context.Background(), func(tx *core.Tx) error {
+		if _, err := tx.Exec(context.Background(), `SET LOCAL enable_seqscan=off`); err != nil {
+			return err
+		}
+		rows, err := tx.Query(context.Background(), `EXPLAIN SELECT 1 FROM events WHERE data->'message'->>'id'=ANY($1) AND type IN ('message.new','message.updated','reminder')`, []string{msg.ID.String()})
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var l string
+			if err := rows.Scan(&l); err != nil {
+				return err
+			}
+			plan += l + "\n"
+		}
+		return rows.Err()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(plan, "events_message") {
+		t.Fatalf("the index is not used:\n%s", plan)
 	}
 }
