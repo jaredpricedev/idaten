@@ -75,5 +75,5 @@
   .upg-step::before { top: 17px; bottom: auto; left: 0; right: 0; width: auto; height: 2px; }
   .upg-step:last-child::before { height: 2px; }
   .upg-group:last-child .upg-step:last-child::before { right: auto; width: 17px; }
-  .upg-step button { display: flex; flex-direction: column; gap: 3px; }
+  .upg-step button { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
 }

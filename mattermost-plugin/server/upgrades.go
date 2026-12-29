@@ -335,6 +335,13 @@ func (p *Plugin) act(id, user string, in actIn) (*upgradeView, error) {
 		if st == nil && slices.Contains([]string{"done", "undo", "lift", "blocked"}, in.Action) {
 			return badRequest("That step is not on the line. The stages may have changed; look at the line again.")
 		}
+		if in.Action == "finish" || in.Action == "cancel" { // afterwards nobody would see that the pause is still on
+			for _, x := range u.Steps {
+				if x.Kind == "pause" && x.Mark != nil && x.LiftedAt == nil && (x.Mark.To == nil || x.Mark.To.After(time.Now())) {
+					return conflict("The %s is still on. Lift it first, so everybody knows.", x.Label)
+				}
+			}
+		}
 		switch in.Action {
 		case "done":
 			switch {

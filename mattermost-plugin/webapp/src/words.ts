@@ -83,7 +83,7 @@ export function fromQuirk(text: string, now: Flow): Flow {
 
 // ───── what people type and post
 /** The first Jira key in a message, written bare or as a /browse/ link. */
-export const findKey = (text: string): string => /(?:\/browse\/|(?<![\w/.-]))([A-Z][A-Z0-9_]{1,30}-[1-9]\d{0,8})(?![\w-])/.exec(text)?.[1] ?? ''
+export const findKey = (text: string): string => /(?:\/browse\/|(?<![\w/.-])(?!(?:UTF|SHA|ISO|AES|RFC|FIPS|IL)-))([A-Z][A-Z0-9_]{1,30}-[1-9]\d{0,8})(?![\w-])/.exec(text)?.[1] ?? ''
 
 /** The commands the panel answers itself. Anything else goes to the server. */
 export function readCommand(message: string): { tab: 'upgrades' | 'tickets'; ticket: string } | null {

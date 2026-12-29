@@ -36,6 +36,8 @@ func TestWalkThePath(t *testing.T) {
 	if got := e.states(u); got != "done done done done done unsure unsure done" {
 		t.Fatal(got)
 	}
+	e.event("alice", id, 409, obj{"action": "finish"}) // the pause on dev is still on
+	e.event("bob", id, 200, obj{"action": "lift", "step": "pause:dev"})
 	e.event("alice", id, 200, obj{"action": "finish"})
 	e.event("alice", id, 409, obj{"action": "done", "step": "pause:prod"})
 	var b board

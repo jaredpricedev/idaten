@@ -17,7 +17,7 @@ test('ids are unique', () => expect(slug('Dev 1', ['dev-1'])).toBe('dev-1-2'))
 test('the first ticket key in a post is found, bare or in a link', () => {
   expect(findKey('see OPS-120, then NET-4')).toBe('OPS-120')
   expect(findKey('https://jira.example.mil/browse/K8S_OPS-7?focus=1')).toBe('K8S_OPS-7')
-  for (const t of ['nothing here', 'ops-120', 'OPS-0', 'CVE-2026-1234', 'https://example.com/x/OPS-120']) expect(findKey(t)).toBe('')
+  for (const t of ['nothing here', 'ops-120', 'OPS-0', 'CVE-2026-1234', 'FIPS-140 and SHA-256 in UTF-8', 'https://example.com/x/OPS-120']) expect(findKey(t)).toBe('')
 })
 test('only the bare commands stay in the panel', () => {
   expect(readCommand('/upgrade ')).toEqual({ tab: 'upgrades', ticket: '' })

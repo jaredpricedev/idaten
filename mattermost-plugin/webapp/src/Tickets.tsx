@@ -1,6 +1,6 @@
 // Jira tickets, read and changed with each person's own token.
 import React, { useState } from 'react'
-import { api, go, openTicket, useDebounced, useDraft, useLoad, type ApiError, type Nav } from './api'
+import { api, changes, go, openTicket, useDebounced, useDraft, useLoad, type ApiError, type Nav } from './api'
 import { Button, ErrorText, Ext, Field, Loaded, Plain, useAction } from './ui'
 import { findKey, when } from './words'
 
@@ -15,12 +15,12 @@ const Status = ({ i }: { i: Issue }) => <span className="upg-status"><span aria-
 export function Tickets({ nav }: { nav: Nav }) {
   const q = useLoad('me', () => api<Me>('/me'), (c) => !c.teamId)
   const a = useAction()
-  const back = nav.back ? () => go(nav.back!) : () => go({ ticket: '' })
+  const back = nav.back ? () => go({ back: undefined, ...nav.back }) : () => go({ ticket: '' })
   return <>
     {nav.ticket && <div><Button kind="quiet" onClick={back}>{nav.back?.tab === 'upgrades' ? 'Back to upgrades' : 'Back to tickets'}</Button></div>}
     <Loaded q={q}>{(me) => {
       if (!me.configured) return <p className="upg-muted">Jira is not set up. A system admin adds its address and generates the encryption key in the plugin’s settings.</p>
-      const relink = () => <Link me={me} done={q.reload} />
+      const relink = () => <Link me={me} done={async () => { await q.reload(); changes.emit({}) }} /> // what failed on the old token loads again
       if (!me.linked) return relink()
       return <>
         {nav.ticket ? <One key={nav.ticket} issueKey={nav.ticket} relink={relink()} /> : <List relink={relink()} />}
@@ -48,8 +48,9 @@ function List({ relink }: { relink: React.ReactNode }) {
   const [text, setText] = useDraft('ticket-search', ''); const [query, setQuery] = useDraft('ticket-query', '')
   const q = useLoad(query, async () => (await api<{ items: Issue[] }>(`/tickets${query ? '?q=' + encodeURIComponent(query) : ''}`)).items)
   const search = () => {
-    const t = text.trim(); const key = findKey(t.toUpperCase())
-    if (key && (t.toUpperCase() === key || t.includes('/browse/'))) openTicket(key)
+    const t = text.trim()
+    const key = /^[a-z]\w*-\d+$/i.test(t) ? findKey(t.toUpperCase()) : t.includes('/browse/') ? findKey(t) : ''
+    if (key) openTicket(key)
     else setQuery(t)
   }
   return <>
