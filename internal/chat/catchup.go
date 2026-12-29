@@ -37,6 +37,11 @@ type upgradeItem struct { // an upgrade whose next step is mine
 	App       string    `json:"app"`
 	Label     string    `json:"label"`
 	At        time.Time `json:"at"`
+	// The step's playbook run, if it has one or its stage names one.
+	StepID    string  `json:"stepId"`
+	Offer     string  `json:"offer"` // "" | start | running | confirm
+	RunID     core.ID `json:"runId"`
+	OpenTasks int     `json:"openTasks"`
 }
 type mentionItem struct {
 	Type    string        `json:"type"`
@@ -185,13 +190,24 @@ func (s *messages) pendingItems(ctx context.Context, u *core.User, ids []core.ID
 		return nil, err
 	}
 
-	rows, err = db.Query(ctx, `SELECT t.upgrade_id,u.team_id,u.app,t.label,GREATEST(t.since,t.starts_at) FROM upgrade_turns t JOIN upgrades u ON u.id=t.upgrade_id
-		JOIN team_members tm ON tm.team_id=u.team_id AND tm.user_id=$1 WHERE t.user_id=$1 AND u.ended_at IS NULL AND t.starts_at<=now() ORDER BY 5 LIMIT 100`, u.ID)
+	// A turn is at the step the line has reached, so what a run offers there can be read in the same query. The rule is
+	// withRuns' (internal/work/upgrade_runs.go). Every join is per turn: without one, none of them runs.
+	rows, err = db.Query(ctx, `SELECT t.upgrade_id,u.team_id,u.app,t.label,GREATEST(t.since,t.starts_at),t.step,
+		CASE WHEN r.status='active' THEN 'running' WHEN r.status='finished' THEN 'confirm' WHEN p.id IS NOT NULL THEN 'start' ELSE '' END,r.id,COALESCE(r.open,0)
+		FROM upgrade_turns t JOIN upgrades u ON u.id=t.upgrade_id JOIN team_members tm ON tm.team_id=u.team_id AND tm.user_id=$1
+		LEFT JOIN upgrade_flows f ON f.team_id=u.team_id AND t.step LIKE 'upgraded:%'
+		LEFT JOIN playbooks p ON p.team_id=u.team_id AND p.archived_at IS NULL
+			AND p.id::text=jsonb_path_query_first(f.definition,'$.stages[*] ? (@.id == $s).playbookId',jsonb_build_object('s',split_part(t.step,':',2)))#>>'{}'
+		LEFT JOIN LATERAL (SELECT r.id,r.status,(SELECT count(*) FROM run_tasks k WHERE k.run_id=r.id AND k.state IN ('open','in_progress')) AS open
+			FROM upgrade_runs x JOIN runs r ON r.id=x.run_id WHERE x.upgrade_id=t.upgrade_id AND x.step=t.step AND t.step LIKE 'upgraded:%'
+			AND (r.status='active' OR r.finished_at>COALESCE((SELECT max(e.at) FROM upgrade_events e WHERE e.upgrade_id=t.upgrade_id AND e.step=t.step AND e.action IN ('done','undo')),'-infinity'))
+			ORDER BY r.status,r.finished_at DESC LIMIT 1) r ON true
+		WHERE t.user_id=$1 AND u.ended_at IS NULL AND t.starts_at<=now() ORDER BY 5 LIMIT 100`, u.ID)
 	if err != nil {
 		return nil, err
 	}
 	up := upgradeItem{Type: "upgrade"}
-	if _, err := pgx.ForEachRow(rows, []any{&up.UpgradeID, &up.TeamID, &up.App, &up.Label, &up.At}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&up.UpgradeID, &up.TeamID, &up.App, &up.Label, &up.At, &up.StepID, &up.Offer, &up.RunID, &up.OpenTasks}, func() error {
 		out = append(out, pending{tier: tierTask * 2, at: up.At, kind: "upgrade", work: up})
 		return nil
 	}); err != nil {

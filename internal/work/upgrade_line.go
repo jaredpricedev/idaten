@@ -31,7 +31,8 @@ type upgradeStage struct {
 	PauseName    string           `json:"pauseName"`
 	PauseRole    string           `json:"pauseRole"`
 	UpgradeRole  string           `json:"upgradeRole"`
-	Signoffs     []upgradeSignoff `json:"signoffs"` // before the pause
+	Signoffs     []upgradeSignoff `json:"signoffs"`   // before the pause
+	PlaybookID   core.ID          `json:"playbookId"` // followed to upgrade this stage; optional
 }
 type upgradeFlow struct {
 	ApprovedStatuses []string       `json:"approvedStatuses"`
@@ -76,6 +77,7 @@ type upgradeData struct {
 	From     *time.Time `json:"from,omitempty"`
 	To       *time.Time `json:"to,omitempty"`
 	For      string     `json:"for,omitempty"` // the role it was marked for, by somebody who does not hold it
+	Run      *core.ID   `json:"run,omitempty"` // the run that was started, or whose offer was taken up
 }
 
 type upgradeMark struct {
@@ -96,7 +98,8 @@ type upgradeFold struct {
 	done        map[string]*upgradeMark
 	saw         map[string]*upgradeMark
 	lifted      map[string]*upgradeMark
-	undone      map[string]bool // taken back by a person since it was last seen
+	undone      map[string]bool      // taken back by a person since it was last seen
+	marked      map[string]time.Time // when a step was last marked or taken back
 	blocked     *upgradeMark
 	blockedStep string
 	ended       *upgradeMark
@@ -105,7 +108,7 @@ type upgradeFold struct {
 }
 
 func foldUpgrade(events []upgradeEvent) *upgradeFold {
-	f := &upgradeFold{tickets: map[string]string{}, done: map[string]*upgradeMark{}, saw: map[string]*upgradeMark{}, lifted: map[string]*upgradeMark{}, undone: map[string]bool{}}
+	f := &upgradeFold{tickets: map[string]string{}, done: map[string]*upgradeMark{}, saw: map[string]*upgradeMark{}, lifted: map[string]*upgradeMark{}, undone: map[string]bool{}, marked: map[string]time.Time{}}
 	for _, e := range events {
 		m := &upgradeMark{UserID: e.UserID, At: e.At, Text: e.Text, For: e.Data.For, From: e.Data.From, To: e.Data.To}
 		f.last = e.At
@@ -115,6 +118,7 @@ func foldUpgrade(events []upgradeEvent) *upgradeFold {
 		case "path":
 			f.versions = e.Data.Versions
 		case "done":
+			f.marked[e.Step] = e.At
 			if had := f.done[e.Step]; had != nil && f.lifted[e.Step] == nil && m.From == nil && strings.HasPrefix(e.Step, "pause:") {
 				m.From = cmp.Or(had.From, &had.At) // new times for a pause that is on: it goes on from when it began
 			}
@@ -130,6 +134,7 @@ func foldUpgrade(events []upgradeEvent) *upgradeFold {
 				f.blocked, f.blockedStep = nil, ""
 			}
 		case "undo":
+			f.marked[e.Step] = e.At
 			delete(f.done, e.Step)
 			delete(f.saw, e.Step)
 			delete(f.lifted, e.Step)
@@ -175,6 +180,10 @@ type upgradeStep struct {
 	LiftedAt *time.Time   `json:"liftedAt"`
 	Differs  string       `json:"differs"` // done, and what is read now says otherwise
 	Detail   string       `json:"detail"`
+	// Filled by withRuns, for steps that upgrade a stage.
+	Playbook *stepPlaybook `json:"playbook"`
+	Run      *stepRun      `json:"run"`
+	Offer    string        `json:"offer"` // "" | start | confirm
 }
 type upgradeTicket struct {
 	Key      string `json:"key"` // a Jira key, or an address in another Jira

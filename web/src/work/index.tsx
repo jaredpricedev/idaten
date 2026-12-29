@@ -12,7 +12,7 @@ import { JiraSearch } from './JiraSearch'
 import { MyWork } from './MyWork'
 import { PlaybookPage, Playbooks } from './Playbooks'
 import { RunPage, Runs } from './RunView'
-import { StartRun } from './StartRun'
+import { StartRun, StartStepRun } from './StartRun'
 import { UpgradePage, Upgrades } from './Upgrades'
 import { Week } from './Week'
 
@@ -25,7 +25,7 @@ export { JiraSubscriptions } from './Subscriptions'
 
 export function WorkDialogs({ dialog, onClose }: { dialog: AppDialog | null; onClose: () => void }) {
   if (dialog?.kind === 'jira-create') return <CreateIssue key={dialog.messageId} messageId={dialog.messageId} channelId={dialog.channelId} summary={dialog.summary} onClose={onClose} />
-  if (dialog?.kind === 'run-start') return <StartRun playbookId={dialog.playbookId} messageId={dialog.messageId} onClose={onClose} />
+  if (dialog?.kind === 'run-start') return dialog.upgradeId ? <StartStepRun upgradeId={dialog.upgradeId} step={dialog.step!} onClose={onClose} /> : <StartRun playbookId={dialog.playbookId} messageId={dialog.messageId} onClose={onClose} />
   return null
 }
 
