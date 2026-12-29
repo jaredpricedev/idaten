@@ -1,5 +1,6 @@
 // The live connection. It resumes from the last event id, so a dropped link or a server restart loses nothing.
 import { create } from 'zustand'
+import { inPractice } from '@/practice/on'
 type Handler = (d: any, id?: number) => void
 const handlers = new Map<string, Set<Handler>>()
 export const useLink = create<{ state: 'connecting' | 'live' | 'offline'; since: number; connId: string }>(() => ({ state: 'connecting', since: 0, connId: '' }))
@@ -9,7 +10,7 @@ let ws: WebSocket | null = null, last = 0, tries = 0, timer = 0, stopped = true,
 export function on(type: string, h: Handler) { let s = handlers.get(type); if (!s) handlers.set(type, (s = new Set())); s.add(h); return () => { s.delete(h) } }
 export function send(t: string, d?: unknown) { if (ws?.readyState === 1) ws.send(JSON.stringify({ t, d })) }
 /** from: bootstrap eventId. onGap refetches bootstrap and returns its eventId. */
-export function connect(from: number, onGap: () => Promise<number>) { last = from; refetch = onGap; stopped = false; open() }
+export function connect(from: number, onGap: () => Promise<number>) { if (inPractice) { useLink.setState({ state: 'live', connId: 'practice' }); setTimeout(() => emit('hello', { resumed: true, lastId: from })); return } last = from; refetch = onGap; stopped = false; open() }
 export function disconnect() { stopped = true; clearTimeout(timer); ws?.close(); ws = null }
 
 function open() {
@@ -30,7 +31,8 @@ async function gap() { try { last = Math.max(last, await refetch()) } catch { re
 /** Planned restart: move over quietly, without showing "offline". */
 function swap() { const old = ws; ws = null; open(); old?.close() }
 function retry() { if (stopped) return; const now = Date.now(); useLink.setState((s) => ({ state: tries > 0 ? 'offline' : s.state, since: s.since || now })); const wait = Math.min(15000, 400 * 2 ** tries++) * (0.5 + Math.random() / 2); clearTimeout(timer); timer = window.setTimeout(open, wait) }
-function emit(t: string, d: any, id?: number) { for (const h of handlers.get(t) ?? []) try { h(d, id) } catch (e) { console.error('event handler failed', t, e) } }
+/** Hands an event to whoever listens. Exported for the practice space, which has no connection. */
+export function emit(t: string, d: any, id?: number) { for (const h of handlers.get(t) ?? []) try { h(d, id) } catch (e) { console.error('event handler failed', t, e) } }
 if (typeof window !== 'undefined') {
   setInterval(() => { if (ws?.readyState === 1) { if (Date.now() - lastSeen > 45000) { ws.close(); return } send('ping') } }, 20000)
   const wake = () => { if (!stopped && !ws) { tries = 0; open() } }

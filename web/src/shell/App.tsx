@@ -10,6 +10,8 @@ import { useLink } from '@/state/socket'
 import { SectionName, Sidebar } from './Sidebar'
 import { MuteDialog } from './Mute'
 import { endGuide, showAround, useGuide } from '@/guide/state'
+import { inPractice, practice } from '@/practice/on'
+import { CHANNELS } from '@/practice/ids'
 import { Banners, Marked } from './Banners'
 import { Dialogs } from './Dialogs'
 import { SignIn, Terms } from './SignIn'
@@ -39,6 +41,8 @@ const CallDock = part(() => import('@/calls'), 'CallDock')
 const SettingsView = part(() => import('@/settings'), 'SettingsView')
 const AdminRoutes = part(() => import('@/admin'), 'AdminRoutes')
 const Guide = part(() => import('@/guide/Guide'), 'Guide')
+const Walk = part(() => import('@/guide/Walk'), 'Walk')
+const PracticeBar = part(() => import('@/practice/Bar'), 'PracticeBar')
 
 export function App() {
   const phase = useStore((s) => s.phase), error = useStore((s) => s.error), me = useStore((s) => s.me), theme = useStore((s) => s.me?.prefs.theme), density = useStore((s) => s.me?.prefs.density)
@@ -53,17 +57,17 @@ export function App() {
 }
 
 function Workspace() {
-  const panel = usePanel((s) => s.panel), link = useLink((s) => s.state); const phone = useMedia(PHONE), guide = useGuide((s) => s.on)
+  const panel = usePanel((s) => s.panel), link = useLink((s) => s.state); const phone = useMedia(PHONE), guide = useGuide((s) => s.on), example = useGuide((s) => s.example)
   useEffect(startNotifications, []); useShortcuts(); useZone(); usePhoneHistory(phone)
   return <Router><div className="app" data-panel={panel ? '' : undefined}>
-    <div className="sh-notices"><Banners />{link === 'offline' && <div className="sh-offline" role="status">Reconnecting. Messages you send now go out when the connection is back.</div>}</div>
+    <div className="sh-notices">{inPractice && <Suspense><PracticeBar /></Suspense>}<Banners />{link === 'offline' && <div className="sh-offline" role="status">Reconnecting. Messages you send now go out when the connection is back.</div>}</div>
     <Sidebar /><Track />
-    <main className="main" id="main" tabIndex={-1}><Safe><Suspense fallback={<Wait />}><Switch>
+    <main className="main" id="main" tabIndex={-1}><Safe><Suspense key={example} fallback={<Wait />}><Switch>
       <Route path="/"><Redirect to="/catch-up" replace state={{ landed: true }} /></Route>
       <Route path="/catch-up"><CatchUpView /></Route><Route path="/threads"><ThreadsView /></Route><Route path="/saved"><SavedView /></Route><Route path="/drafts"><DraftsView /></Route><Route path="/search"><SearchView /></Route>
       <Route path="/m/:id">{(p) => <Permalink key={p.id} id={p.id} />}</Route>
-      <Route path="/c/:id">{(p) => <ChannelView key={p.id} channelId={p.id} />}</Route>
-      <Route path="/c/:id/pages/:page?">{(p) => <PagesView channelId={p.id} pageId={p.page} />}</Route>
+      <Route path="/c/:id">{(p) => <ChannelView key={p.id} channelId={example === 'channel' ? CHANNELS.help : p.id} />}</Route>
+      <Route path="/c/:id/pages/:page?">{(p) => <PagesView channelId={example === 'pages' ? CHANNELS.help : p.id} pageId={p.page} />}</Route>
       <Route path="/work/*?"><WorkRoutes /></Route><Route path="/settings/:tab?">{(p) => <SettingsView tab={p.tab} />}</Route><Route path="/admin/*?"><AdminRoutes /></Route>
       <Route><Empty title="There is nothing at this address">Pick a channel on the left, or check the link.</Empty></Route>
     </Switch></Suspense></Safe></main>
@@ -71,7 +75,7 @@ function Workspace() {
       {panel.kind === 'thread' && <ThreadPanel key={panel.rootId} rootId={panel.rootId} focusId={panel.focusId} />}{panel.kind === 'channel' && <ChannelPanel key={panel.channelId} channelId={panel.channelId} tab={panel.tab} />}{panel.kind === 'user' && <UserPanel key={panel.userId} userId={panel.userId} />}{panel.kind === 'jira' && <JiraPanel key={panel.key} issueKey={panel.key} />}{panel.kind === 'run' && <RunPanel key={panel.runId} runId={panel.runId} />}{panel.kind === 'running' && <RunningPanel key={panel.environment + panel.app + panel.teamId} teamId={panel.teamId} environment={panel.environment} app={panel.app} />}
     </Suspense></Safe></aside>}
     {phone && <BottomBar />}
-    <Suspense><Safe quiet><CallDock /></Safe></Suspense><Dialogs /><SectionName /><MuteDialog />{guide && <Suspense><Safe quiet><Guide /></Safe></Suspense>}
+    <Suspense><Safe quiet><CallDock /></Safe></Suspense><Dialogs /><SectionName /><MuteDialog />{guide && <Suspense><Safe quiet><Guide /></Safe></Suspense>}{practice?.walk && !guide && <Suspense><Safe quiet><Walk /></Safe></Suspense>}
   </div></Router>
 }
 

@@ -4,6 +4,7 @@ import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwareness
 import { api, Failure } from '@/api/client'
 import { on, send, useLink } from '@/state/socket'
 import { drop, keep, unsent } from './outbox'
+import { inPractice } from '@/practice/on'
 
 export const COMPACT_OVER = 200
 const REMOTE = 'remote', RESTORED = 'restored'
@@ -177,7 +178,7 @@ export class PageSync {
     clearTimeout(this.timer); this.timer = 0
     const batch = this.batch()
     const body = JSON.stringify(this.body(batch))
-    if (body.length > KEEPALIVE_LIMIT) return void this.flush() // still in IndexedDB if this does not finish
+    if (inPractice || body.length > KEEPALIVE_LIMIT) return void this.flush() // still in IndexedDB if this does not finish
     fetch(api.url(`/pages/${this.pageId}/updates`), { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body })
       .then(async (r) => { if (r.ok) { await this.sent(batch); this.set({ unsent: this.pending.length }) } else this.schedule() })
       .catch(() => this.schedule())

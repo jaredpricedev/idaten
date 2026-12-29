@@ -9,8 +9,11 @@ import { create } from 'zustand'
 import type { Presence, User } from '@/api/types'
 import './ui.css'
 
-/** Room between a menu and the window's edge; the marking bars take some of it. */
-export const edge = () => (document.documentElement.hasAttribute('data-marked') ? 28 : 8)
+/** Room between a menu and the window's edge; the marking bars take some of it, and so does a walkthrough beside the page. */
+export const edge = () => {
+  const n = document.documentElement.hasAttribute('data-marked') ? 28 : 8, w = document.querySelector('.gd-walk')?.getBoundingClientRect(); if (!w) return n
+  return w.left > 0 ? { top: n, bottom: n, left: 8, right: innerWidth - w.left + 8 } : { top: n, bottom: innerHeight - w.top + 8, left: 8, right: 8 }
+}
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
 export { cx }
 
@@ -56,15 +59,17 @@ export function Dialog({ open, onClose, title, children, footer, width, onSubmit
     {onSubmit ? <form style={{ display: 'contents' }} onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); onSubmit() }}>{inner}</form> : inner}
   </D.Content></D.Portal></D.Root>
 }
+/** Made when it is opened, not with the button: the room beside it may have changed since. */
+const Opened = ({ children }: { children: () => ReactElement }) => children()
 export interface MenuEntry { label: string; icon?: ReactNode; onSelect?: () => void; danger?: boolean; disabled?: boolean; shortcut?: string; checked?: boolean; hidden?: boolean }
 export function Menu({ trigger, items, align = 'start', side }: { trigger: ReactElement; items: (MenuEntry | 'sep' | { heading: string })[]; align?: 'start' | 'end'; side?: 'top' | 'bottom' | 'right' }) {
-  return <M.Root modal={false}><M.Trigger asChild>{trigger}</M.Trigger><M.Portal><M.Content className="menu" align={align} side={side} sideOffset={4} collisionPadding={edge()} onCloseAutoFocus={keepDialogFocus}>
+  return <M.Root modal={false}><M.Trigger asChild>{trigger}</M.Trigger><M.Portal><Opened>{() => <M.Content className="menu" align={align} side={side} sideOffset={4} collisionPadding={edge()} onCloseAutoFocus={keepDialogFocus}>
     {items.map((i, n) => i === 'sep' ? <M.Separator key={n} className="menu-sep" /> : 'heading' in i ? <M.Label key={n} className="menu-label">{i.heading}</M.Label> : i.hidden ? null :
       <M.Item key={n} className={cx('menu-item', i.danger && 'danger')} disabled={i.disabled} onSelect={i.onSelect}>{i.icon}<span className="grow">{i.label}</span>{i.checked && <span aria-label="selected">✓</span>}{i.shortcut && <kbd>{i.shortcut}</kbd>}</M.Item>)}
-  </M.Content></M.Portal></M.Root>
+  </M.Content>}</Opened></M.Portal></M.Root>
 }
 export function Popover({ trigger, children, open, onOpenChange, align = 'start', side, className }: { trigger: ReactElement; children: ReactNode; open?: boolean; onOpenChange?: (o: boolean) => void; align?: 'start' | 'end' | 'center'; side?: 'top' | 'bottom' | 'left' | 'right'; className?: string }) {
-  return <P.Root open={open} onOpenChange={onOpenChange}><P.Trigger asChild>{trigger}</P.Trigger><P.Portal><P.Content className={cx('menu', className)} align={align} side={side} sideOffset={5} collisionPadding={edge()}>{children}</P.Content></P.Portal></P.Root>
+  return <P.Root open={open} onOpenChange={onOpenChange}><P.Trigger asChild>{trigger}</P.Trigger><P.Portal><Opened>{() => <P.Content className={cx('menu', className)} align={align} side={side} sideOffset={5} collisionPadding={edge()}>{children}</P.Content>}</Opened></P.Portal></P.Root>
 }
 
 const HUES = ['#0b6b7d', '#7a4fa3', '#a8483f', '#2f6db3', '#4d7a2c', '#a3591b', '#3d5a8a', '#96406f']

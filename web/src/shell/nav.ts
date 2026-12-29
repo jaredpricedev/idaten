@@ -4,14 +4,15 @@ import { navigate } from 'wouter/use-browser-location'
 import { api } from '@/api/client'
 import type { ID, SidebarSection } from '@/api/types'
 import { get, savePrefs, set, useStore } from '@/state/store'
+import { inPractice } from '@/practice/on'
 import { fail, isPhone } from './hooks'
 import { buildLayout, isUnread, type LayoutUI, type Sort } from './sections'
 
 interface Nav extends LayoutUI { team: ID | null; drawer: boolean; stop: string; recent: ID[]; asked: number /* times a count was pressed to see it in Catch up */ }
 const KEY = 'muster.sidebar'
 const saved = (): Partial<Nav> => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') } catch { return {} } }
-export const useNav = create<Nav>(() => ({ unreadOnly: false, folded: {}, sort: {}, recent: [], ...saved(), team: null, drawer: false, stop: '', asked: 0 }))
-useNav.subscribe((s) => { try { localStorage.setItem(KEY, JSON.stringify({ unreadOnly: s.unreadOnly, folded: s.folded, sort: s.sort, recent: s.recent })) } catch { /* private window */ } })
+export const useNav = create<Nav>(() => ({ unreadOnly: false, folded: {}, sort: {}, recent: [], ...(inPractice ? {} : saved()), team: null, drawer: false, stop: '', asked: 0 }))
+useNav.subscribe((s) => { if (!inPractice) try { localStorage.setItem(KEY, JSON.stringify({ unreadOnly: s.unreadOnly, folded: s.folded, sort: s.sort, recent: s.recent })) } catch { /* private window */ } })
 
 const pick = (chosen: ID | null) => { const { teams, me } = get(); const mine = (i?: ID | null) => !!i && !!teams[i]?.role && !teams[i].archivedAt; return mine(chosen) ? chosen : mine(me?.prefs.lastTeamId) ? me!.prefs.lastTeamId! : (Object.values(teams).filter((t) => t.role && !t.archivedAt).sort((a, b) => a.name.localeCompare(b.name))[0]?.id ?? null) }
 export const currentTeam = () => pick(useNav.getState().team)

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BAR, PANELS, PLACES, SIDEBAR, nextStop, placeFor, type Spot } from './spots'
 import { placeTags, rectOf, type Box } from './tags'
+import { WALKS, type Target } from './walks'
 
 const files = import.meta.glob(['../**/*.tsx', '!./**'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 const source = Object.values(files).join('\n')
@@ -25,6 +26,25 @@ describe('the spots', () => {
   it('are written the way the rest of the interface is', () => {
     for (const t of texts) { expect(t).toMatch(/[.]$/); expect(t).not.toMatch(/[!—·→]/); expect(t.split(/\.\s/).length, t).toBeLessThanOrEqual(3) }
     for (const [, l] of groups) for (const s of l) expect(s.name).not.toMatch(/[.!]$/)
+  })
+})
+
+describe('the walkthroughs', () => {
+  const targets = WALKS.flatMap((w) => w.steps.flatMap((x) => [x.at, ...(x.or ? [x.or] : [])]))
+  it('point only at classes, labels and words the interface has', () => {
+    const gone: string[] = [], made = new Set(['Maya', 'Theo', 'Start work', 'network']) // these come from the practice team
+    for (const { css, text } of targets as Target[]) {
+      for (const [, c] of css.replace(/\[[^\]]*\]/g, '').matchAll(/\.([a-z][\w-]*)/g)) if (!new RegExp(`(?<![\\w-])${c}(?![\\w-])`).test(source)) gone.push(`${css}: .${c}`)
+      for (const [, label] of css.matchAll(/aria-label="([^"]+)"/g)) if (!source.includes(label.replace('Options for Channels', 'Options for '))) gone.push(`${css}: ${label}`)
+      if (typeof text === 'string' && text && !made.has(text) && !source.includes(text) && !/^Tomorrow at/.test(text)) gone.push(`${css}: ${text}`)
+    }
+    expect(gone).toEqual([])
+  })
+  it('lead from one to the next through all of them, and are written like the rest', () => {
+    const seen = new Set<string>(); for (let w: string | undefined = WALKS[0].id; w && !seen.has(w); w = WALKS.find((x) => x.id === w)!.next) seen.add(w)
+    expect(seen.size).toBe(WALKS.length)
+    for (const w of WALKS) for (const t of [w.say, w.end, ...w.steps.map((x) => x.say)]) { expect(t).toMatch(/[.?]$/); expect(t).not.toMatch(/[!—·→]/) }
+    for (const w of WALKS) expect(new Set(w.steps.map((x) => x.name)).size, w.id).toBe(w.steps.length)
   })
 })
 

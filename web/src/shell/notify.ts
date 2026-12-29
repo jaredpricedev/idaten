@@ -6,6 +6,7 @@ import { addUsers, channelTitle, displayName, get, useStore } from '@/state/stor
 import { usePanel } from '@/state/panel'
 import { on } from '@/state/socket'
 import { plain } from '@/catchup/text'
+import { inPractice } from '@/practice/on'
 
 export const canNotify = () => 'Notification' in window && Notification.permission === 'granted'
 /** Quiet hours in the person's own clock; a range may cross midnight and then belongs to the day it starts on. */
@@ -62,6 +63,7 @@ async function show(title: string, body: string, tag: string, open: () => void, 
 }
 
 async function announce(m: Message, reason: string) {
+  if (inPractice) return
   const s = get(), me = s.me, c = s.channels[m.channelId]; if (!me || m.userId === me.id) return
   const p = me.prefs; const pressing = m.priority === 'urgent' || m.persistent
   if (!(await claim(m.id, looking(m.channelId, m.rootId)))) return

@@ -6,6 +6,7 @@ import { api, Failure, setSignedOut } from '@/api/client'
 import type { CatchUp, Channel, ChannelEdits, Draft, Group, ID, Me, Message, MessagePage, MyChannel, Prefs, PublicSettings, SidebarSection, Team, ThreadSummary, User } from '@/api/types'
 import { countNew, fromPage, mergeEdits, MOST_EDITS, onlySeen, sawIt, seenThrough, tellsMe, unseen, withReply, without, type Edits, type NewReplies } from './changes'
 import { usePanel } from './panel'
+import { inPractice, isMadeUp, leave } from '@/practice/on'
 import { connect, disconnect, on, send } from './socket'
 
 export interface LocalMessage extends Message { pending?: boolean; failed?: string }
@@ -71,7 +72,7 @@ export async function start() {
     })
   } catch (e) { if ((e as Failure).status === 401) set({ phase: 'signed-out' }); else set({ phase: 'failed', error: (e as Error).message }) }
 }
-export async function signOut() { const r = await api.post<{ redirect: string }>('/auth/logout'); disconnect(); sessionStorage.setItem('muster.signed-out', '1'); location.assign(r?.redirect || '/') }
+export async function signOut() { if (inPractice) return leave(); const r = await api.post<{ redirect: string }>('/auth/logout'); disconnect(); sessionStorage.setItem('muster.signed-out', '1'); location.assign(r?.redirect || '/') }
 
 // ───── people
 const wanted = new Set<ID>(); let wantTimer = 0
@@ -189,7 +190,7 @@ export async function followThread(root: ID, following: boolean) {
 export function markThreadRead(root: ID, seq: number) { readReplies(root, seq); const i = get().threadInfo[root]; if (!i || i.lastReadSeq >= seq) return; set((s) => ({ threadInfo: patch(s.threadInfo, root, { lastReadSeq: seq }) })); api.post(`/messages/${root}/thread/read`, { seq }).catch(() => {}) }
 export function openChannel(ch: ID | null) {
   const s = get(); const c = ch ? s.channels[ch] : null; if (s.viewing && s.viewing !== ch) leaveReplies(s.viewing); placeAt = c?.lastReadSeq ?? 0
-  set({ viewing: ch, newFrom: c ? { ...s.newFrom, [c.id]: c.unread ? c.lastReadSeq : -1 } : s.newFrom }); send('view', { channelId: ch })
+  set({ viewing: ch, newFrom: c ? { ...s.newFrom, [c.id]: c.unread ? c.lastReadSeq : -1 } : s.newFrom }); if (!isMadeUp(ch)) send('view', { channelId: ch })
 }
 const readTimers = new Map<ID, number>()
 /** Mark read up to seq. Call when the newest message is actually on screen and the window is focused. */
@@ -321,6 +322,7 @@ export function setDraft(channelId: ID, rootId: ID | null, body: string) {
 }
 /** Sends every draft the server has not confirmed; run again when the connection returns and when the page is closed. */
 export function saveDrafts(leaving = false) {
+  if (leaving === true && inPractice) return
   for (const [k, { channelId, rootId }] of [...unsaved]) {
     const now = () => get().drafts[k]?.body ?? ''; let body = now()
     if (leaving === true) { void fetch('/api/v1/drafts', { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channelId, rootId, body, props: {} }) }).catch(() => {}); continue }
