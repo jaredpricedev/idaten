@@ -1090,7 +1090,8 @@ func TestCatchingUpGoesByIndexes(t *testing.T) {
 	} {
 		var plan strings.Builder
 		if err := w.App.Tx(ctx, func(tx *core.Tx) error {
-			if _, err := tx.Exec(ctx, `SET LOCAL enable_seqscan=off`); err != nil {
+			// With this little data a plan that reads and sorts everything looks cheap; it must also be possible without.
+			if _, err := tx.Exec(ctx, `SET LOCAL enable_seqscan=off; SET LOCAL enable_sort=off; SET LOCAL enable_incremental_sort=off`); err != nil {
 				return err
 			}
 			rows, err := tx.Query(ctx, `EXPLAIN `+q.sql, q.args...)

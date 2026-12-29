@@ -154,8 +154,8 @@ func (s *messages) marks(c *core.Ctx) error {
 		return err
 	}
 	limit, before := max(1, c.QueryInt("limit", 30, 100)), querySeq(c, "cursor")
-	ms, err := queryMsgs(ctx, s.app.DB, `SELECT `+msgCols+` FROM messages m WHERE m.channel_id=$1 AND m.props ? 'mark' AND m.deleted_at IS NULL
-		AND ($2='' OR m.props->'mark'->>'kind'=$2) AND ($3::bigint=0 OR m.seq<$3) ORDER BY m.seq DESC LIMIT $4`, ch, c.Query("kind"), before, limit+1)
+	ms, err := queryMsgs(ctx, s.app.DB, `SELECT `+msgCols+` FROM messages m WHERE (m.channel_id,m.seq)<($1,CASE WHEN $3::bigint>0 THEN $3::bigint ELSE 9223372036854775807 END) AND (m.channel_id,m.seq)>=($1,0) AND m.props ? 'mark' AND m.deleted_at IS NULL
+		AND ($2='' OR m.props->'mark'->>'kind'=$2) ORDER BY m.channel_id DESC, m.seq DESC LIMIT $4`, ch, c.Query("kind"), before, limit+1)
 	if err != nil {
 		return err
 	}

@@ -37,11 +37,12 @@ func registerChanges(s *messages) {
 // goes down: whatever is erased leaves a row with a higher number, and what is forgotten moves the start up.
 const positionSQL = `SELECT s.position, GREATEST(s.position, (SELECT max(seq) FROM messages), (SELECT max(position) FROM message_changes)) FROM message_changes_start s`
 
-// windowSQL is what happened in channel $1 after position $2, up to $3: two walks along an index, merged.
+// windowSQL is what happened in channel $1 after position $2, up to $3: two walks along an index, merged. The channel and
+// the position are compared and ordered as a pair, so that the walk stays within the channel.
 const windowSQL = `SELECT * FROM (
-	(SELECT m.seq AS position, m.id, 'new', NULL::uuid FROM messages m WHERE m.channel_id=$1 AND m.seq>$2 AND m.seq<=$3 ORDER BY m.seq LIMIT $4)
+	(SELECT m.seq AS position, m.id, 'new', NULL::uuid FROM messages m WHERE (m.channel_id,m.seq)>($1,$2) AND (m.channel_id,m.seq)<=($1,$3) ORDER BY m.channel_id, m.seq LIMIT $4)
 	UNION ALL
-	(SELECT position, message_id, kind, root_id FROM message_changes WHERE channel_id=$1 AND position>$2 AND position<=$3 ORDER BY position LIMIT $4)
+	(SELECT position, message_id, kind, root_id FROM message_changes WHERE (channel_id,position)>($1,$2) AND (channel_id,position)<=($1,$3) ORDER BY channel_id, position LIMIT $4)
 	) x ORDER BY position LIMIT $4`
 
 type channelChange struct {
@@ -331,7 +332,8 @@ type channelPage struct {
 // newRepliesSQL counts, for the threads $1 of channel $2, the replies of others after the place of $3, and finds the first.
 const newRepliesSQL = `SELECT r.id, count(*), (array_agg(x.id ORDER BY x.seq))[1] FROM unnest($1::uuid[]) r(id) JOIN channel_members cm ON cm.channel_id=$2 AND cm.user_id=$3
 	LEFT JOIN threads_followed f ON f.root_id=r.id AND f.user_id=cm.user_id CROSS JOIN LATERAL (SELECT m.id,m.seq FROM messages m
-		WHERE m.root_id=r.id AND m.seq>read_place(f.following,f.last_read_seq,cm.last_read_seq) AND m.deleted_at IS NULL AND m.kind<>'system' AND m.user_id<>cm.user_id ORDER BY m.seq LIMIT 100) x
+		WHERE m.root_id IS NOT NULL AND (m.root_id,m.seq)>(r.id,read_place(f.following,f.last_read_seq,cm.last_read_seq)) AND (m.root_id,m.seq)<=(r.id,9223372036854775807)
+			AND m.deleted_at IS NULL AND m.kind<>'system' AND m.user_id<>cm.user_id ORDER BY m.root_id, m.seq LIMIT 100) x
 	GROUP BY r.id`
 
 // about queues what fills NewReplies and Answers for the messages of a page, to go in the trip that hydrates them.

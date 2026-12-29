@@ -27,9 +27,10 @@ type myChannel struct {
 }
 
 // unreadSQL counts what other people posted in the channel since the membership row cm was read, stopping at 100.
-// Joins, renames and other system messages do not make a channel unread.
-const unreadSQL = `(SELECT count(*) FROM (SELECT 1 FROM messages m WHERE m.channel_id=cm.channel_id AND (m.root_id IS NULL OR m.props ? 'broadcast') AND m.deleted_at IS NULL
- AND m.kind<>'system' AND m.seq>cm.last_read_seq AND m.user_id<>cm.user_id LIMIT 100) q)`
+// Joins, renames and other system messages do not make a channel unread. The channel and the place are compared and ordered
+// as a pair: otherwise PostgreSQL may read all messages of the server, expecting to find 100 of this channel soon.
+const unreadSQL = `(SELECT count(*) FROM (SELECT 1 FROM messages m WHERE (m.channel_id,m.seq)>(cm.channel_id,cm.last_read_seq) AND (m.channel_id,m.seq)<=(cm.channel_id,9223372036854775807)
+ AND (m.root_id IS NULL OR m.props ? 'broadcast') AND m.deleted_at IS NULL AND m.kind<>'system' AND m.user_id<>cm.user_id ORDER BY m.channel_id, m.seq LIMIT 100) q)`
 
 const liveCallSQL = `(SELECT id FROM calls WHERE channel_id=c.id AND ended_at IS NULL)`
 

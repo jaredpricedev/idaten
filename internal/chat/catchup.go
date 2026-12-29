@@ -260,9 +260,10 @@ func (s *messages) catchUp(c *core.Ctx) error {
 	for _, m := range msgs {
 		addressed[m.ChannelID] = true
 	}
+	// By channel and place as a pair, as in messages.list: a quiet channel must not cost a walk through all the others.
 	latest, err := queryMsgs(ctx, s.app.DB, `SELECT `+msgCols+` FROM channel_members cm JOIN channels c ON c.id=cm.channel_id CROSS JOIN LATERAL
-		(SELECT * FROM messages x WHERE x.channel_id=c.id AND x.seq>cm.last_read_seq AND x.user_id<>cm.user_id AND x.kind<>'system' AND x.deleted_at IS NULL
-			AND (x.root_id IS NULL OR x.props ? 'broadcast') ORDER BY x.seq DESC LIMIT 1) m
+		(SELECT * FROM messages x WHERE (x.channel_id,x.seq)>(c.id,cm.last_read_seq) AND (x.channel_id,x.seq)<=(c.id,9223372036854775807) AND x.user_id<>cm.user_id AND x.kind<>'system' AND x.deleted_at IS NULL
+			AND (x.root_id IS NULL OR x.props ? 'broadcast') ORDER BY x.channel_id DESC, x.seq DESC LIMIT 1) m
 		WHERE cm.user_id=$1 AND NOT cm.muted AND NOT cm.hidden AND c.archived_at IS NULL AND c.last_seq>cm.last_read_seq AND c.id=ANY($2)
 		ORDER BY m.seq DESC LIMIT 100`, u.ID, ids)
 	if err != nil {

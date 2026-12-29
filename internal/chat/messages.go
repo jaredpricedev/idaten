@@ -84,8 +84,16 @@ func (s *messages) list(c *core.Ctx) error {
 	}
 	limit := max(1, c.QueryInt("limit", 50, 200))
 	before, after, around := querySeq(c, "before"), querySeq(c, "after"), querySeq(c, "around")
+	// The channel and the place in it are compared and ordered as a pair. Ordered by seq alone, PostgreSQL may walk through
+	// the messages of every channel to find the few of a quiet one.
+	side := func(cond string) string {
+		if cond[0] == '<' {
+			return `(m.channel_id,m.seq)` + cond + `($1,$2) AND (m.channel_id,m.seq)>=($1,0)`
+		}
+		return `(m.channel_id,m.seq)` + cond + `($1,$2) AND (m.channel_id,m.seq)<=($1,9223372036854775807)`
+	}
 	fetch := func(cond, order string, seq int64, n int) ([]*core.Message, bool, error) {
-		ms, err := queryMsgs(ctx, s.app.DB, `SELECT `+msgCols+` FROM messages m WHERE m.channel_id=$1 AND `+visible+` AND m.seq`+cond+`$2 ORDER BY m.seq `+order+` LIMIT $3`, ch, seq, n+1)
+		ms, err := queryMsgs(ctx, s.app.DB, `SELECT `+msgCols+` FROM messages m WHERE `+side(cond)+` AND `+visible+` ORDER BY m.channel_id `+order+`, m.seq `+order+` LIMIT $3`, ch, seq, n+1)
 		more := len(ms) > n
 		if more {
 			ms = ms[:n]
@@ -96,7 +104,7 @@ func (s *messages) list(c *core.Ctx) error {
 		return ms, more, err
 	}
 	exists := func(cond string, seq int64) (ok bool, err error) {
-		err = s.app.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM messages m WHERE m.channel_id=$1 AND `+visible+` AND m.seq`+cond+`$2)`, ch, seq).Scan(&ok)
+		err = s.app.DB.QueryRow(ctx, `SELECT (SELECT true FROM messages m WHERE `+side(cond)+` AND `+visible+` ORDER BY m.channel_id, m.seq LIMIT 1) IS NOT NULL`, ch, seq).Scan(&ok)
 		return
 	}
 	var ms []*core.Message
