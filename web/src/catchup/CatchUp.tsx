@@ -94,7 +94,7 @@ function Entry({ r, on, pick }: { r: Row; on: boolean; pick: () => void }) {
         {(d.where || urgent) && <span className="cu-where">{urgent && <span className={'cu-urgent ' + urgent}>{urgent === 'urgent' ? 'Urgent' : 'Important'}</span>}{d.where}</span>}
         <span className="cu-snip">{d.text}</span></span>
     </button>
-    <span className="cu-act">{item?.type === 'ack' ? <IconButton small label="Acknowledge" shortcut="A" onClick={() => void acknowledge(r)}><CheckCheck size={17} /></IconButton> : <IconButton small label={r.kind === 'channel' ? 'Mark read' : 'Done'} shortcut="E" onClick={() => void done(r)}><Check size={17} /></IconButton>}</span>
+    <span className="cu-act">{item?.type === 'ack' ? <IconButton small label="Acknowledge" shortcut="A" onClick={() => void acknowledge(r)}><CheckCheck size={16} /></IconButton> : <IconButton small label={r.kind === 'channel' ? 'Mark read' : 'Done'} shortcut="E" onClick={() => void done(r)}><Check size={16} /></IconButton>}</span>
   </li>
 }
 
