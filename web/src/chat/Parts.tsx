@@ -1,5 +1,5 @@
 // The pieces under a message's text.
-import { Check, Eye, Flame, Phone, SmilePlus, ListChecks } from 'lucide-react'
+import { Check, Eye, Flame, Phone, SmilePlus, ListChecks, Milestone } from 'lucide-react'
 import { Component, Suspense, lazy, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { api, Failure } from '@/api/client'
 import type { Attachment, ChannelMember, Message, MessageProps } from '@/api/types'
@@ -7,6 +7,7 @@ import { Emoji } from '@/lib/emoji'
 import { Markdown, appPath } from '@/lib/markdown'
 import { clock, full, stamp } from '@/lib/time'
 import { openDialog, openPanel } from '@/state/panel'
+import { go } from '@/shell/nav'
 import { displayName, get, need, putMessages, useMe, useShared, useStore } from '@/state/store'
 import { Avatar, Button, Popover, Spinner, Tip, cx } from '@/ui'
 import { acknowledge, startCall, toggleReaction, useMemberCount } from './actions'
@@ -23,6 +24,7 @@ export function Cards({ m }: { m: Message }) {
   return <>
     {!!p.jiraKeys?.length && <Slot><JiraCards keys={p.jiraKeys} /></Slot>}
     {p.pageId && <Slot><PageCard pageId={p.pageId} /></Slot>}
+    {p.upgradeId && !m.rootId && <Button small onClick={() => go('/work/upgrades/' + p.upgradeId)}><Milestone size={15} aria-hidden />Open upgrade</Button>}
     {p.runId && <Button small onClick={() => openPanel({ kind: 'run', runId: p.runId! })}><ListChecks size={15} aria-hidden />Open run</Button>}
     {p.suggestPlaybookId && <Button small onClick={() => openDialog({ kind: 'run-start', playbookId: p.suggestPlaybookId, messageId: m.rootId ?? m.id })}><ListChecks size={15} aria-hidden />Start this run</Button>}
   </>

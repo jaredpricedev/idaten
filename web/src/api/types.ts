@@ -60,7 +60,7 @@ export interface MessageProps {
   previews?: { url: string; title: string; description: string; site: string }[]
   jiraKeys?: string[]                              // issue keys found in the body; render a live card for each
   mentionsSuppressed?: { limit: number; members: number } // @channel/@here reached more members than allowed; nobody was notified by it
-  runId?: ID; pageId?: ID; callId?: ID
+  upgradeId?: ID; runId?: ID; pageId?: ID; callId?: ID
   endedAt?: Time; durationSeconds?: number        // call messages, once the call has ended
   broadcast?: boolean                              // reply also shown in channel
   dataRemoved?: boolean                            // spillage removal; body is gone
@@ -84,6 +84,7 @@ export type CatchUpItem =
   | { type: 'reminder'; message: Message; channel: { id: ID; name: string; kind: Channel['kind'] }; at: Time }
   | { type: 'task'; runId: ID; runName: string; taskId: ID; title: string; dueAt: Time | null; at: Time }
   | { type: 'card'; boardId: ID; boardName: string; cardId: ID; title: string; dueOn: string | null; at: Time }
+  | { type: 'upgrade'; upgradeId: ID; teamId: ID; app: string; label: string; at: Time } // the next step of an upgrade is mine
 
 export interface SearchResult { messages: { message: Message; channel: { id: ID; name: string; kind: Channel['kind'] }; snippet: string /* HTML-escaped, matches wrapped in <mark> */ }[]; files: { file: FileInfo; messageId: ID; channelId: ID; userId: ID; createdAt: Time }[]; pages: { id: ID; channelId: ID; title: string; snippet: string }[]; users: User[]; nextCursor: string; tookMs: number }
 
@@ -100,6 +101,17 @@ export interface PlaybookDefinition { checklists: { name: string; tasks: { title
 export interface Run { id: ID; playbookId: ID | null; teamId: ID; channelId: ID | null; name: string; summary: string; ownerId: ID | null; status: 'active' | 'finished'; severity: string; severities: string[]; updateEveryMinutes: number | null; nextUpdateAt: Time | null; retrospective: string; retrospectiveDoneAt: Time | null; jiraKey: string | null; startedAt: Time; finishedAt: Time | null; taskCounts: { total: number; done: number; overdue: number } }
 export interface RunTask { id: ID; checklist: string; position: number; title: string; description: string; command: string; assigneeId: ID | null; dueAt: Time | null; state: 'open' | 'in_progress' | 'done' | 'skipped'; changedBy: ID | null; changedAt: Time | null }
 export interface RunDetail extends Run { tasks: RunTask[]; timeline: { id: number; kind: string; actorId: ID | null; messageId: ID | null; text: string; at: Time }[] }
+
+// ─── upgrade paths. Muster keeps the record; it approves, pauses and deploys nothing.
+export interface UpgradeStage { id: string; name: string; environments: string[] /* empty: people mark it */; pauseName: string; pauseRole: string; upgradeRole: string; signoffs: { id: string; name: string; role: string }[] }
+export interface UpgradeFlow { approvedStatuses: string[]; ticketRole: string; approvedRole: string; stages: UpgradeStage[]; roles: { name: string; userIds: ID[] }[]; channelId: ID | null; version: number /* 0: never saved */ }
+export interface UpgradeMark { userId: ID | null; at: Time; text: string; for: string; from: Time | null; to: Time | null }
+export interface UpgradeStep { id: string; kind: 'ticket' | 'approved' | 'signoff' | 'pause' | 'upgraded'; label: string; role: string; stageId: string; version: string; state: 'done' | 'now' | 'blocked' | 'unsure' | 'later'; mark: UpgradeMark | null; seen: UpgradeMark | null; liftedAt: Time | null; differs: string; detail: string }
+export interface UpgradeEvent { id: number; action: 'start' | 'path' | 'done' | 'saw' | 'undo' | 'lift' | 'blocked' | 'unblocked' | 'ticket' | 'finish' | 'cancel' | 'reopen'; step: string; text: string; data: { versions?: string[]; ticket?: string; from?: Time; to?: Time; for?: string }; userId: ID | null; at: Time }
+export interface Upgrade { id: ID; teamId: ID; app: string; fromVersion: string; versions: string[] /* the stops, in order; the last is the target */; ticket: { key: string; title: string; status: string; category: string } | null; stageTickets: Record<string, string>; steps: UpgradeStep[]; currentId: string; blocked: UpgradeMark | null; liftable: string[]; since: Time; startsAt: Time | null; endsAt: Time | null; ended: UpgradeMark | null; how: '' | 'finish' | 'cancel'; creatorId: ID | null; createdAt: Time; messageId: ID | null; events?: UpgradeEvent[] }
+export interface Pause { id: string; stageId: string; text: string; from: Time; to: Time | null; userId: ID | null; upgradeId: ID | null; liftedAt: Time | null }
+export interface RunningVersion { environment: string; app: string; versions: string[]; reportedAt: Time; reporterId: ID | null }
+export interface UpgradeBoard { flow: UpgradeFlow; upgrades: Upgrade[]; pauses: Pause[]; running: RunningVersion[] }
 
 // ─── pages and calls
 export interface Page { id: ID; channelId: ID; parentId: ID | null; title: string; emoji: string; creatorId: ID | null; updatedBy: ID | null; position: number; createdAt: Time; updatedAt: Time; canEdit: boolean; initialText?: string /* only in the reply to create */ }

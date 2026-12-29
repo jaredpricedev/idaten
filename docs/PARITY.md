@@ -17,6 +17,7 @@ The list on the left follows Mattermost's public plan comparison (mattermost.com
 | Burn-on-read | Yes | |
 | Search beyond 3 million posts | Partly | PostgreSQL full-text and partial-word search, no Elasticsearch to run. Tested at 300,000 messages, not at millions. |
 | Playbooks, checklists, retrospectives | Yes | No analytics dashboard beyond run status and overdue counts |
+| Upgrade paths | Not in Mattermost | Modelled on QUIRK. Tracks only: approves, pauses and deploys nothing. [How it works](UPGRADES.md) |
 | Boards | Yes | Kanban only, plus boards driven by Jira. No calendar or table view. |
 | Pages co-edited live | Yes | Beyond Mattermost: pages live in the channel, with history |
 | Voice, screen share, camera | Partly | Direct connections between browsers, up to 8 people. No media server, no recording, no transcription. |
