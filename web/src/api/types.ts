@@ -92,7 +92,7 @@ export interface ChannelEdits { items: { message: Message; root: Message | null;
 export interface Audience {
   people: number // everyone who can read it, me and guests included
   members: number // of the channel
-  teams: { id: ID; name: string; people: number; home: boolean }[] // whose people can open it without being invited; empty for a private channel
+  teams: { id: ID; name: string; people: number; home: boolean; open: boolean /* anybody who is not a guest may join it */ }[] // whose people can open it without being invited; empty for a private channel
   guests: ID[] /* at most 50 */; guestCount: number; users: User[] // the guests
   auditors: boolean // somebody holds a role that can export messages
 }

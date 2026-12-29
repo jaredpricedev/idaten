@@ -16,6 +16,7 @@ type audienceReply struct {
 		Name   string  `json:"name"`
 		People int     `json:"people"`
 		Home   bool    `json:"home"`
+		Open   bool    `json:"open"`
 	} `json:"teams"`
 	Guests     []core.ID `json:"guests"`
 	GuestCount int       `json:"guestCount"`
@@ -129,6 +130,30 @@ func TestAudienceUnderAnAccessRule(t *testing.T) {
 	w.expect(w.pub, 3, 2, 1, "ops:2*")
 	w.Exec(`UPDATE channels SET access_policy='{"all":[{"attr":"nation","op":"not_in","values":["x"]}]}' WHERE id=$1`, w.pub)
 	w.expect(w.pub, 4, 2, 0, "ops:4*")
+}
+
+func TestAudienceSaysWhichTeamsAreOpen(t *testing.T) {
+	w := newWorld(t)
+	other := w.Team("net", w.User("n1"))
+	w.Exec(`UPDATE channels SET shared_team_ids=ARRAY[$2::uuid] WHERE id=$1`, w.pub, other)
+	open := func() (out []bool) {
+		for _, t := range w.audience(w.owner, w.pub).Teams {
+			out = append(out, t.Open)
+		}
+		return out
+	}
+	if got := open(); !slices.Equal(got, []bool{false, false}) {
+		t.Errorf("closed teams read as %v", got)
+	}
+	w.Exec(`UPDATE teams SET open=true WHERE id=$1`, other)
+	if got := open(); !slices.Equal(got, []bool{false, true}) {
+		t.Errorf("open = %v, want only net", got)
+	}
+	// Nobody can join an archived team, open or not.
+	w.Exec(`UPDATE teams SET archived_at=now() WHERE id=$1`, other)
+	if got := open(); !slices.Equal(got, []bool{false, false}) {
+		t.Errorf("an archived team reads as %v", got)
+	}
 }
 
 // The number must be the number of people the server would actually let in, whatever the mix.

@@ -16,12 +16,13 @@ type readerTeam struct {
 	Name   string  `json:"name"`
 	People int     `json:"people"`
 	Home   bool    `json:"home"`
+	Open   bool    `json:"open"` // anybody who is not a guest may join it
 }
 
 type readers struct {
 	People     int             `json:"people"`
 	Members    int             `json:"members"`
-	Teams      []readerTeam  `json:"teams"`
+	Teams      []readerTeam    `json:"teams"`
 	Guests     []core.ID       `json:"guests"`
 	GuestCount int             `json:"guestCount"`
 	Users      []core.WireUser `json:"users"`
@@ -112,8 +113,8 @@ func channelReaders(ctx context.Context, app *core.App, ch core.Channel) (*reade
 	}
 
 	if ch.Kind == "public" {
-		out.Teams, err = collect(ctx, app, func(t *readerTeam) []any { return []any{&t.ID, &t.Name, &t.Home} },
-			`SELECT id,name,id=$2 FROM teams WHERE id=ANY($1) ORDER BY id<>$2, name, id`, teams, ch.TeamID)
+		out.Teams, err = collect(ctx, app, func(t *readerTeam) []any { return []any{&t.ID, &t.Name, &t.Home, &t.Open} },
+			`SELECT id,name,id=$2,open AND archived_at IS NULL FROM teams WHERE id=ANY($1) ORDER BY id<>$2, name, id`, teams, ch.TeamID)
 		if err != nil {
 			return nil, err
 		}

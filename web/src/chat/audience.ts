@@ -21,10 +21,28 @@ export function audienceRule(a: Audience): string {
   return `${from} can open this channel without being invited. A guest has to be added.`
 }
 
+const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
+
+/** An open team lets people in without anybody inviting them, so its count can grow by itself. */
+export function audienceOpen(a: Audience, rule: boolean): string {
+  const open = a.teams.filter((t) => t.open).map((t) => t.name), who = rule ? 'anybody here who meets the access rule' : 'anybody here'
+  if (!open.length) return ''
+  return open.length === 1 ? `${open[0]} is an open team, so ${who} can join it and read this.` : `${list(open)} are open teams, so ${who} can join one of them and read this.`
+}
+
+/** What administrators can do that the count does not show. */
+export function audienceAdmins(a: Audience): string[] {
+  const out: string[] = []
+  if (a.auditors) out.push('Server administrators and compliance officers can export these messages without being counted. This is recorded.')
+  // They can get in either way: into any team, or into a private channel through a group.
+  out.push(a.teams.length ? 'Administrators who manage teams can join any team.' : 'A server administrator can add themselves, and is then counted.')
+  return out
+}
+
 /** What the team rows do not say by themselves: overlap between teams, and how many have joined. */
 export function audienceNotes(a: Audience, rule: boolean): string[] {
   const out: string[] = []
-  if (a.teams.length > 1) out.push(`Each person is counted once, so the total is ${a.people.toLocaleString('en')}.`)
+  if (a.teams.length > 1) out.push(`Each person is counted once: ${people(a.people)} in all.`)
   if (a.teams.length) out.push(a.members === a.people ? (a.people === 1 ? 'That one person is a member of the channel.' : 'All of them are members of the channel.') : `${a.members.toLocaleString('en')} of them ${a.members === 1 ? 'is a member' : 'are members'} of the channel.`)
   if (rule) out.push('This channel has an access rule. Only people who meet it are counted.')
   return out

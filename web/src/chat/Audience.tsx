@@ -8,7 +8,7 @@ import { openPanel } from '@/state/panel'
 import { on } from '@/state/socket'
 import { addUsers, displayName, useStore } from '@/state/store'
 import { Avatar, Popover, cx } from '@/ui'
-import { audienceLine, audienceNotes, audienceRule, lineText } from './audience'
+import { audienceAdmins, audienceLine, audienceNotes, audienceOpen, audienceRule, lineText } from './audience'
 
 // The last known answer for each channel stays here, and stays on screen while a newer one is fetched.
 const useAudiences = create<{ by: Record<ID, Audience>; failed: Record<ID, boolean> }>(() => ({ by: {}, failed: {} }))
@@ -84,18 +84,20 @@ export function AudienceLine({ channel, rootId = null, firm = false }: { channel
 
 function Details({ a, channel, old, close }: { a: Audience; channel: MyChannel; old: boolean; close: () => void }) {
   const users = useStore((s) => s.users), more = a.guestCount - a.guests.length
-  const byId = new Map(a.users.map((u) => [u.id, u]))
+  const byId = new Map(a.users.map((u) => [u.id, u])), rule = !!channel.accessPolicy?.all.length
+  const notes = audienceNotes(a, rule).join(' '), open = audienceOpen(a, rule)
   return <div className="aud-box" role="group" aria-label="Who can read this">
     <h3>Who can read this</h3>
     <p>{audienceRule(a)}</p>
     {a.teams.length > 0 && <ul className="aud-teams">{a.teams.map((t) => <li key={t.id}><span className="truncate">{t.name}</span><span className="num">{t.people === 1 ? '1 person' : `${t.people.toLocaleString('en')} people`}</span></li>)}</ul>}
-    {audienceNotes(a, !!channel.accessPolicy?.all.length).map((t) => <p key={t}>{t}</p>)}
+    {notes && <p>{notes}</p>}
+    {open && <p>{open}</p>}
     <h4>{a.guestCount === 0 ? 'No guests' : a.guestCount === 1 ? '1 guest' : `${a.guestCount.toLocaleString('en')} guests`}</h4>
     {a.guests.length > 0 && <ul className="aud-guests">{a.guests.map((g) => { const u = users[g] ?? byId.get(g); return <li key={g}><Avatar user={u} size={20} /><span className="truncate">{displayName(u)}</span></li> })}</ul>}
     {more > 0 && <p>And {more.toLocaleString('en')} more.</p>}
     <div className="aud-foot">
       <p>Bots and deactivated accounts are not counted.</p>
-      {a.auditors && <p>People with a compliance role can also export these messages.</p>}
+      {audienceAdmins(a).map((t) => <p key={t}>{t}</p>)}
       {old && <p role="status">This could not be refreshed, so it may be out of date.</p>}
     </div>
     <button type="button" className="aud-link" onClick={() => { close(); openPanel({ kind: 'channel', channelId: channel.id, tab: 'members' }) }}>See the members</button>
