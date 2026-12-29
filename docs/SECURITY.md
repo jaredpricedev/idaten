@@ -97,7 +97,7 @@ The chart has a value for the common ones, including `tokenRequiresLoginWithin`,
 ## Known limitations
 
 - **No end-to-end encryption.** The server, the database and their administrators can read everything, including direct messages.
-- **Burn-on-read is a courtesy, not a guarantee.** Readers can take screenshots. Unread text stays in the database for up to seven days. Compliance review and exports can read it until it burns, and a legal hold keeps it.
+- **Disappearing after reading is a courtesy, not a guarantee.** Readers can take screenshots. Unread text stays in the database for up to seven days. Compliance review and exports can read it until it burns, and a legal hold keeps it.
 - **Spillage removal covers this server's live data:** the message, its history, files, events, queued notifications and exact quotes. It reports other messages that repeat the text but does not remove them. It does not reach pages, runs, finished exports, Jira issues, emails and push messages already sent, outgoing webhooks already delivered, browsers, database backups and write-ahead logs, or storage versions. Follow your spillage procedure for those.
 - **Classification markings are labels.** A channel cannot be marked CONFIDENTIAL or higher than the system's own marking; markings you add yourself are not compared. They block forwarding to a differently marked channel, and AI unless an admin allows it. They do not stop copy and paste, uploads, or a member copying a thread to Jira (the marking goes with it). A channel admin can change the marking; the change is audited.
 - **Access rules are set by channel admins,** who can also loosen or remove them. The change is audited.

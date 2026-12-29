@@ -37,7 +37,7 @@ A webhook sends new messages from people to a URL. Choose one channel, or all pu
 
 - A trigger word must be the first word. A word that starts with `@`, such as `@deploybot`, matches anywhere. This is how bots hear mentions.
 - Only public channels are sent, unless the webhook names a private channel and its creator is a member and admin of it. The rule is checked when the message is queued and again when it is sent.
-- Burn-on-read, system, bot and webhook messages are never sent.
+- Disappearing, system, bot and webhook messages are never sent.
 - A failed delivery is retried after 10 s, 30 s, 2 min, 10 min and 1 h. A 4xx answer other than 408 or 429 is not retried.
 - A reply of `{"text": "...", "attachments": [...]}` is posted back. `"response_type": "comment"` puts it in the thread. If the trigger was `@name` and the webhook's creator owns that bot, the reply is from the bot.
 
@@ -55,7 +55,7 @@ Compare in constant time, and refuse timestamps more than five minutes old.
 
 ### Internal addresses
 
-Muster refuses URLs that resolve to private, loopback or link-local addresses. To reach a Service in the cluster, list its host or suffix in `MUSTER_ALLOWED_INTERNAL_HOSTS`, for example `.ci.svc.cluster.local`. If your site uses public address ranges internally, list them in `MUSTER_BLOCKED_NETWORKS`, for example `11.0.0.0/8,21.0.0.0/8`.
+Muster refuses URLs that resolve to private, loopback or link-local addresses. To reach a Service in the cluster, list its host or suffix in `MUSTER_ALLOWED_INTERNAL_HOSTS`, for example `.ci.svc.cluster.local`. If your site uses public address ranges internally, list them in `MUSTER_BLOCKED_NETWORKS`, for example `198.51.100.0/24,203.0.113.0/24`.
 
 ## Slash commands
 
@@ -81,7 +81,7 @@ An integration manager creates bots. The owner or an integration manager creates
 
 Off unless `MUSTER_AI_BASE_URL` is set to an OpenAI-compatible server (vLLM, Ollama). Also set `MUSTER_AI_MODEL`, and if needed `MUSTER_AI_API_KEY` and `MUSTER_AI_CA_FILE`.
 
-- Only messages the caller can read are sent. Burn-on-read messages never are.
+- Only messages the caller can read are sent. Messages that disappear after reading never are.
 - Channels with a classification marking are refused unless the setting `ai` has `{"allowClassified": true}`.
 - Message text is marked as untrusted data and the model has no tools. Citations that do not match a supplied message are removed. A summary can still be wrong: follow the citations.
 - Each request is counted in `ai_usage`.
@@ -114,7 +114,7 @@ Service worker payload: `{title, body, url, tag, messageId, channelId, rootId}`.
 
 Set `MUSTER_SMTP_HOST`, `_PORT`, `_FROM`, `_TLS` (`starttls`, `tls` or `none`), and if needed `_USERNAME`, `_PASSWORD`, `_CA_FILE`. `starttls` never falls back to clear text.
 
-Email is off until a person chooses immediate or hourly. Hourly sends at most one digest an hour of what is still unread, after a 15 minute wait. Message text is left out when push is ID-only or the message is burn-on-read. Marked channels also lose the sender and channel name.
+Email is off until a person chooses immediate or hourly. Hourly sends at most one digest an hour of what is still unread, after a 15 minute wait. Message text is left out when push is ID-only or the message disappears after reading. Marked channels also lose the sender and channel name.
 
 The interface must serve `/m/<messageId>` and `/settings/notifications`, which emails link to.
 

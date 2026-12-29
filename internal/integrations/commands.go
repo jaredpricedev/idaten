@@ -54,7 +54,7 @@ func init() {
 		{"online", "", "Clear away or do not disturb", (*service).cmdPresence},
 		{"offline", "", "Show yourself as offline", (*service).cmdPresence},
 		{"dnd", "[for 2 hours | until 5pm]", "Stop notifications for a while", (*service).cmdPresence},
-		{"status", "[:emoji:] [text] | clear", "Set or clear your status", (*service).cmdStatus},
+		{"status", "[:emoji:] [text] | clear", "Change or remove your status", (*service).cmdStatus},
 		{"me", "[action]", "Post an action in italics", (*service).cmdMe},
 		{"shrug", "[text]", "Add ¯\\_(ツ)_/¯ to a message", (*service).cmdShrug},
 		{"topic", "[text]", "Set the channel header", (*service).cmdTopic},
@@ -62,7 +62,7 @@ func init() {
 		{"leave", "", "Leave this channel", (*service).cmdLeave},
 		{"mute", "", "Mute or unmute this channel", (*service).cmdMute},
 		{"remind", "[what] [in 20 minutes | tomorrow at 9am | friday 14:00]", "Get a reminder", (*service).cmdRemind},
-		{"msg", "@name [message]", "Open a direct message", (*service).cmdMsg},
+		{"msg", "@name [message]", "Write to one person", (*service).cmdMsg},
 		{"call", "", "Start or join a call here", (*service).cmdOpen},
 		{"page", "@name [message]", "Urgent message that repeats until acknowledged", (*service).cmdPage},
 		{"jira", "view KEY | create | assign KEY @name | transition KEY status", "Work with Jira issues", (*service).cmdJira},
@@ -383,7 +383,7 @@ func (s *service) cmdLeave(v *invocation) error {
 	if v.x.Channel.Direct() {
 		return core.BadRequest("You cannot leave a direct message. Close it from the sidebar instead.")
 	}
-	v.reply.Ephemeral = "You left the channel."
+	v.reply.Ephemeral = "You are no longer in this channel."
 	return s.self(v.c, "POST", "/api/v1/channels/"+v.x.Channel.ID.String()+"/leave", nil, nil)
 }
 

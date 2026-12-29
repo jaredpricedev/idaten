@@ -15,6 +15,7 @@ One 21 MB binary holds the server and the interface. It needs PostgreSQL and a p
 | [docs/SECURITY.md](docs/SECURITY.md) | Trust boundaries, access rules, known limits |
 | [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | Webhooks, commands, bots, notifications, AI |
 | [docs/API.md](docs/API.md) | REST and socket reference |
+| [docs/PROVENANCE.md](docs/PROVENANCE.md) | Where the code, formats and dependencies come from, and how to keep that clean |
 
 ## Try it on a laptop
 
@@ -50,3 +51,9 @@ Every base image is a build argument, and Go dependencies are vendored, so it bu
 MUSTER_TEST_DATABASE_URL=postgres://… go test ./...
 (cd web && npm run check && npm test)
 ```
+
+## Names
+
+Mattermost, Slack, Jira, Atlassian, Keycloak, GitLab and other product names are trademarks of their owners. They appear here to say what Muster works with or imports from. Muster is not affiliated with, endorsed by or sponsored by any of them.
+
+The running server lists the third-party software it contains, with licence texts, at `/third-party-notices.txt`.

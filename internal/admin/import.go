@@ -42,7 +42,12 @@ const (
 	insertBatch  = 300
 )
 
-// ───────── the export's shapes (server/channels/app/imports/import_types.go in Mattermost)
+// ───────── the export's shapes: field names and JSON types as the file holds them
+//
+// Mattermost's public "Bulk import data" page documents most of these fields, but not acknowledged_at,
+// acknowledgements, deleted_at, edit_at, is_pinned, owner, participants, priority, requested_ack or thread_followers.
+// An earlier version of this comment named server/channels/app/imports/import_types.go, which is AGPL-3.0, as the
+// reference. See docs/PROVENANCE.md before adding a field.
 
 type mmLine struct {
 	Type          string     `json:"type"`

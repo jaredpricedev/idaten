@@ -555,7 +555,7 @@ func removeTeamMember(c *core.Ctx, teamID, uid core.ID) error {
 		if self {
 			system(ctx, app, c.User, general, "leave", "@"+c.User.Username+" left the team.", map[string]any{"userId": uid})
 		} else {
-			system(ctx, app, c.User, general, "removed", usernames(ctx, app, []core.ID{uid})+" was removed from the team.", map[string]any{"userId": uid})
+			system(ctx, app, c.User, general, "removed", usernames(ctx, app, []core.ID{uid})+" is no longer on the team.", map[string]any{"userId": uid})
 		}
 	}
 	return c.NoContent()

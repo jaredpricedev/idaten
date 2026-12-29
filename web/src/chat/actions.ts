@@ -9,7 +9,7 @@ import { on } from '@/state/socket'
 import { addUsers, deleteMessage, get, markUnread, react, saveMessage, set, type LocalMessage } from '@/state/store'
 import { ask, toast } from '@/ui'
 
-export const fail = (e: unknown) => toast((e as Error)?.message || 'Something went wrong. Try again.', { error: true })
+export const fail = (e: unknown) => toast((e as Error)?.message || 'That did not work. Try again.', { error: true })
 export const patchMessage = (id: ID, p: Partial<LocalMessage>) => set((s) => (s.messages[id] ? { messages: { ...s.messages, [id]: { ...s.messages[id], ...p } } } : {}))
 
 /** Start the channel's call, or join the one that is running. The call dock owns everything after this. */
