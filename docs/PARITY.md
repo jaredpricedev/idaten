@@ -32,7 +32,7 @@ Things people asked for in chat tools, built from the request and not from anoth
 |---|---|
 | Move or split messages | Pick messages, then another channel or a conversation in this one. Replies, files and reactions come along, old links keep working, and a legal hold still covers them where they were |
 | Decisions and answers | Mark the message that settled something. The channel lists its decisions, including ones that no longer stand; a question shows that it was answered, and by which reply. Search has `is:decision` and `is:answered` |
-| Ownership of alerts | One person takes an alert from Alertmanager, Grafana or Flux, hands it over or lets it go. A rota with swaps says who hears about it first |
+| [Ownership of alerts](images/alerts.png) | One person takes an alert from Alertmanager, Grafana or Flux, hands it over or lets it go. A rota with swaps says who hears about it first |
 | Playbooks in upgrade steps | A stage names its playbook. Muster offers to start it when the upgrade gets there, and to mark the step when the run is done |
 | "Mark read" on a notification | Without opening the app. Also "Acknowledge" where one was asked for |
 | A channel shared by several teams | One channel in more than one team's list, run by the team that made it |

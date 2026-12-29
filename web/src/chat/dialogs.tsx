@@ -87,16 +87,23 @@ function Line({ m, on, toggle, start }: { m: Message; on: boolean; toggle: () =>
 function Choice({ on, pick, icon, name }: { on: boolean; pick: () => void; icon: ReactNode; name: string }) {
   return <label className={cx('mv-choice', on && 'on')}><input type="radio" className="sr" name="mv-where" checked={on} onChange={pick} />{icon}<span>{name}</span></label>
 }
+/** Arrows walk the results from the search field; Enter takes the first one, and then sends the form. */
+const pickKeys = (ids: ID[], now: ID | null, set: (id: ID) => void) => (e: React.KeyboardEvent) => {
+  const i = ids.indexOf(now ?? ''), d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+  if (!ids.length || !(d || (e.key === 'Enter' && i < 0))) return
+  e.preventDefault(); set(ids[Math.max(0, Math.min(ids.length - 1, i < 0 ? 0 : i + d))])
+}
 function Channels({ from, to, setTo }: { from: MyChannel; to: ID | null; setTo: (id: ID) => void }) {
   const [q, setQ] = useState(''), teams = useStore((s) => s.teams), many = Object.values(teams).filter((t) => t.role).length > 1
   const list = useMemo(() => { const s = get(), rec = useNav.getState().recent, l = Object.values(s.channels).filter((c) => c.canPost && !c.archivedAt && c.id !== from.id && c.teamId), near = (c: MyChannel) => { const i = rec.indexOf(c.id); return i < 0 ? 0 : 60 - i }; return q.trim() ? rank(q, l, (c) => [c.name, c.slug], near, 6) : l.sort((x, y) => near(y) - near(x)).slice(0, 6) }, [q, from.id])
-  return <div className="mv-sub"><Input type="search" autoFocus aria-label="Find a channel" placeholder="Find a channel" value={q} onChange={(e) => setQ(e.target.value)} />
+  return <div className="mv-sub"><Input type="search" autoFocus aria-label="Find a channel" placeholder="Find a channel" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={pickKeys(list.map((c) => c.id), to, setTo)} />
     <div role="radiogroup" aria-label="Channel">{list.map((c) => <button key={c.id} type="button" role="radio" aria-checked={to === c.id} className={cx('sh-pick', to === c.id && 'on')} onClick={() => setTo(c.id)}><span className="sh-pick-icon">{icon(c)}</span><span className="grow truncate">{c.name}</span>{many && <span className="small muted sh-pick-end">{teams[c.teamId!]?.name}</span>}</button>)}{!list.length && <p className="mv-hint">No channel you can post in matches.</p>}</div></div>
 }
 function Conversations({ from, skip, root, setRoot }: { from: MyChannel; skip: ID[]; root: ID | null; setRoot: (id: ID) => void }) {
   const l = useLoad(async (s) => { const p = await api.get<MessagePage>(`/channels/${from.id}/messages`, { limit: 100 }, s); addUsers(p.users); return p.messages.filter((m) => !m.rootId && !m.deletedAt && m.kind !== 'system' && !m.burnSeconds).reverse() }, [from.id]), [q, setQ] = useState(''), users = useStore((s) => s.users)
-  return <div className="mv-sub"><Input type="search" autoFocus aria-label="Find a conversation" placeholder="Find a conversation by its first message" value={q} onChange={(e) => setQ(e.target.value)} />
-    <Load from={l} lines={3}>{(all) => { const list = all.filter((m) => !skip.includes(m.id) && line(m).toLowerCase().includes(q.trim().toLowerCase())).slice(0, 6); return <div role="radiogroup" aria-label="Conversation">{list.map((m) => <button key={m.id} type="button" role="radio" aria-checked={root === m.id} className={cx('sh-pick', root === m.id && 'on')} onClick={() => setRoot(m.id)}><Avatar user={users[m.userId]} size={22} /><span className="grow truncate">{line(m)}</span><span className="small muted num sh-pick-end">{stamp(m.createdAt)}</span></button>)}{!list.length && <p className="mv-hint">No recent conversation matches.</p>}</div> }}</Load></div>
+  const find = (all: Message[]) => all.filter((m) => !skip.includes(m.id) && line(m).toLowerCase().includes(q.trim().toLowerCase())).slice(0, 6)
+  return <div className="mv-sub"><Input type="search" autoFocus aria-label="Find a conversation" placeholder="Find a conversation by its first message" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={pickKeys(find(l.data ?? []).map((m) => m.id), root, setRoot)} />
+    <Load from={l} lines={3}>{(all) => { const list = find(all); return <div role="radiogroup" aria-label="Conversation">{list.map((m) => <button key={m.id} type="button" role="radio" aria-checked={root === m.id} className={cx('sh-pick', root === m.id && 'on')} onClick={() => setRoot(m.id)}><Avatar {...faceOf(m, users[m.userId])} size={22} /><span className="grow truncate">{line(m)}</span><span className="small muted num sh-pick-end">{stamp(m.createdAt)}</span></button>)}{!list.length && <p className="mv-hint">No recent conversation matches.</p>}</div> }}</Load></div>
 }
 
 // ───── who has read a message

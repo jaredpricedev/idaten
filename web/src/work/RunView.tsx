@@ -49,6 +49,7 @@ export function Runs({ teamId }: { teamId: ID }) {
 }
 
 export function Progress({ counts }: { counts: Run['taskCounts'] }) {
+  if (!counts.total) return <span className="muted">No tasks</span>
   return <span className="wk-progress"><progress max={counts.total || 1} value={counts.done} aria-label={`${counts.done} of ${counts.total} tasks done`} /><span className="num muted">{counts.done}/{counts.total}</span>{counts.overdue > 0 && <span className="wk-bad num">{counts.overdue} overdue</span>}</span>
 }
 function UpdateDue({ run }: { run: Run }) {
@@ -203,7 +204,7 @@ function TaskItem({ task: t, run, change, reorder, remove, first, last, compact 
         {t.command.startsWith('/') && !locked && <Button small busy={running} onClick={runIt}><Play size={12} aria-hidden />Run</Button>}</div>}
       {out && <div className="wk-note" role="status">{out}</div>}
       <div className="wk-taskmeta">
-        <Person id={t.assigneeId} teamId={run.teamId} onPick={locked ? undefined : (assigneeId) => void change({ assigneeId })} />
+        {(t.assigneeId || !t.changedBy || (t.state !== 'done' && t.state !== 'skipped')) && <Person id={t.assigneeId} teamId={run.teamId} onPick={locked ? undefined : (assigneeId) => void change({ assigneeId })} />}
         {editDue ? <span className="row"><input type="datetime-local" autoFocus className="input wk-date" aria-label={'Due time of ' + t.title} defaultValue={toLocalInput(t.dueAt)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); setEditDue(false) } }} onBlur={(e) => { setEditDue(false); const v = e.target.value ? new Date(e.target.value).toISOString() : null; if (v !== t.dueAt) void change({ dueAt: v }) }} /></span>
           : t.dueAt && !done && <button type="button" className={cx('wk-chip wk-due', late && 'late')} disabled={locked} onClick={() => setEditDue(true)} title={full(t.dueAt)}>{late && mine && <Flag label="Overdue" />}{late ? 'Overdue, due' : 'Due'} {ago(t.dueAt)}</button>}
         {t.state !== 'open' && t.changedBy && t.changedAt && <By id={t.changedBy} at={t.changedAt} />}

@@ -38,7 +38,7 @@ export const heldPauses = (u: Upgrade, now: number) => u.steps.filter((s) => s.k
 /** "dev on 18.2.0", also when a path without stops labels the step "dev upgraded". */
 export const stepName = (label: string, stepId: string) => label.replace(/ upgraded$/, ' on ' + stepId.split(':').slice(2).join(':'))
 /** "6 of 9 done" */
-export const progress = (r: { done: number; total: number }) => `${r.done} of ${r.total} done`
+export const progress = (r: { done: number; total: number }) => (r.total ? `${r.done} of ${r.total} done` : 'no tasks')
 
 /** Plain text for an email or a status report. */
 export function brief(u: Upgrade, now: number, href: string): string {

@@ -59,7 +59,7 @@ export function Week({ team }: { team: Team }) {
 
   const issue = (i: JiraIssue): Item => ({ id: i.key, key: i.key, title: i.summary, who: i.assigneeDisplay, note: i.dueDate && i.statusCategory !== 'done' ? `${i.status}, due ${shortDay(i.dueDate)}` : i.status, issue: true })
   const card = (b: Board, c: Card): Item => ({ id: c.id, key: c.jiraKey ?? undefined, title: c.title, who: name(c.assigneeId), note: `${b.columns.find((x) => x.id === c.columnId)?.name ?? ''} on ${b.name}${c.dueOn && !c.doneAt ? ', due ' + shortDay(c.dueOn) : ''}`, href: `/work/boards/${b.id}?card=${c.id}` })
-  const run = (r: Run): Item => ({ id: r.id, title: r.name, who: name(r.ownerId), note: `Run, ${r.taskCounts.done} of ${r.taskCounts.total} tasks done`, href: '/work/runs/' + r.id })
+  const run = (r: Run): Item => ({ id: r.id, title: r.name, who: name(r.ownerId), note: r.taskCounts.total ? `Run, ${r.taskCounts.done} of ${r.taskCounts.total} tasks done` : 'Run', href: '/work/runs/' + r.id })
   const inWeek = (t: string | null) => !!t && new Date(t) >= start && new Date(t) < end
   // Cards of Jira boards are the issues themselves, which the Jira lists already hold.
   const local = (boards.data?.local ?? []).flatMap((b) => b.cards.map((c) => ({ b: b.board, c })))
