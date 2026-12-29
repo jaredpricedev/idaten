@@ -117,7 +117,7 @@ func hydrate(ctx context.Context, q msgQuerier, viewer core.ID, msgs []*core.Mes
 
 	if len(roots) > 0 {
 		rows, err = q.Query(ctx, `SELECT root_id,user_id FROM (SELECT root_id,user_id,row_number() OVER (PARTITION BY root_id ORDER BY max(seq) DESC) n
-			FROM messages WHERE root_id=ANY($1) AND deleted_at IS NULL GROUP BY root_id,user_id) x WHERE n<=4 ORDER BY root_id,n`, roots)
+			FROM messages WHERE root_id=ANY($1) AND deleted_at IS NULL AND kind<>'system' GROUP BY root_id,user_id) x WHERE n<=4 ORDER BY root_id,n`, roots)
 		if err != nil {
 			return err
 		}
@@ -231,17 +231,27 @@ type chanRef struct {
 type readableChan struct {
 	chanRef
 	TeamID core.ID
+	Shared []core.ID
 	Slug   string
 	Member bool
+}
+
+func (c *readableChan) inTeam(team core.ID) bool {
+	return c.TeamID == team || slices.Contains(c.Shared, team)
 }
 
 // readable lists every channel u may read, by the same rules as core.AccessVia. Queries restrict to these ids in SQL,
 // so results are never filtered after the fact.
 func readable(ctx context.Context, q msgQuerier, u *core.User) (map[core.ID]*readableChan, []core.ID, error) {
-	rows, err := q.Query(ctx, `SELECT c.id,c.kind,c.team_id,c.slug,c.name,c.access_policy,true FROM channel_members cm JOIN channels c ON c.id=cm.channel_id
-			WHERE cm.user_id=$1 AND (c.team_id IS NULL OR EXISTS(SELECT 1 FROM team_members t WHERE t.team_id=c.team_id AND t.user_id=$1))
-		UNION ALL SELECT c.id,c.kind,c.team_id,c.slug,c.name,c.access_policy,false FROM team_members t JOIN channels c ON c.team_id=t.team_id AND c.kind='public'
-			WHERE t.user_id=$1 AND NOT $2 AND NOT EXISTS(SELECT 1 FROM channel_members m WHERE m.channel_id=c.id AND m.user_id=$1)`, u.ID, u.IsGuest)
+	const cols = `c.id,c.kind,c.team_id,c.shared_team_ids,c.slug,c.name,c.access_policy`
+	const mine = `EXISTS(SELECT 1 FROM channel_members m WHERE m.channel_id=c.id AND m.user_id=$1)`
+	rows, err := q.Query(ctx, `SELECT `+cols+`,true FROM channel_members cm JOIN channels c ON c.id=cm.channel_id
+			WHERE cm.user_id=$1 AND (c.team_id IS NULL OR EXISTS(SELECT 1 FROM team_members t WHERE t.user_id=$1 AND `+core.TeamHas+`))
+		UNION ALL SELECT `+cols+`,false FROM team_members t JOIN channels c ON c.team_id=t.team_id AND c.kind='public'
+			WHERE t.user_id=$1 AND NOT $2 AND NOT `+mine+`
+		UNION ALL SELECT `+cols+`,false FROM channels c WHERE c.shared_team_ids<>'{}' AND c.kind='public' AND NOT $2 AND NOT `+mine+`
+			AND EXISTS(SELECT 1 FROM team_members t WHERE t.user_id=$1 AND t.team_id=ANY(c.shared_team_ids))
+			AND NOT EXISTS(SELECT 1 FROM team_members t WHERE t.user_id=$1 AND t.team_id=c.team_id)`, u.ID, u.IsGuest)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -249,13 +259,13 @@ func readable(ctx context.Context, q msgQuerier, u *core.User) (map[core.ID]*rea
 	ids := []core.ID{}
 	var c readableChan
 	var pol *core.Policy
-	_, err = pgx.ForEachRow(rows, []any{&c.ID, &c.Kind, &c.TeamID, &c.Slug, &c.Name, &pol, &c.Member}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&c.ID, &c.Kind, &c.TeamID, &c.Shared, &c.Slug, &c.Name, &pol, &c.Member}, func() error {
 		if pol.Allows(u.Attributes) {
 			v := c
 			out[v.ID] = &v
 			ids = append(ids, v.ID)
 		}
-		pol = nil
+		pol, c.Shared = nil, nil
 		return nil
 	})
 	return out, ids, err

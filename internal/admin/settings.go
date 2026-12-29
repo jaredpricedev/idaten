@@ -19,6 +19,7 @@ type Site struct {
 	EditWindowSeconds      int    `json:"editWindowSeconds"` // -1 = no limit
 	AllowBurnOnRead        bool   `json:"allowBurnOnRead"`
 	TeamCreation           string `json:"teamCreation"` // admins | members
+	AllowReceipts          bool   `json:"allowReceipts"`
 	PublicChannelCreation  string `json:"publicChannelCreation"`
 	PrivateChannelCreation string `json:"privateChannelCreation"`
 	ChannelMentionLimit    int    `json:"channelMentionLimit"` // @channel is refused above this many members
@@ -71,7 +72,7 @@ const (
 // Defaults is what applies until an administrator saves something else.
 func Defaults() Settings {
 	return Settings{
-		Site:   Site{Name: "Muster", EditWindowSeconds: -1, AllowBurnOnRead: true, TeamCreation: "admins", PublicChannelCreation: "members", PrivateChannelCreation: "members", ChannelMentionLimit: 250},
+		Site:   Site{Name: "Muster", EditWindowSeconds: -1, AllowBurnOnRead: true, AllowReceipts: true, TeamCreation: "admins", PublicChannelCreation: "members", PrivateChannelCreation: "members", ChannelMentionLimit: 250},
 		Banner: Banner{Tone: "info", Dismissible: true},
 		Classification: Classification{System: "unclassified", Markings: []Marking{
 			{"unclassified", "UNCLASSIFIED", "#007a33", "#ffffff"},

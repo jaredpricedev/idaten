@@ -281,7 +281,7 @@ func putSections(c *core.Ctx) error {
 			}
 			if _, err := tx.Exec(ctx, `INSERT INTO sidebar_sections(id,user_id,team_id,name,position,collapsed,sort,channel_ids) VALUES($1,$2,$3,$4,$5,$6,$7,
 				ARRAY(SELECT x.id FROM unnest($8::uuid[]) WITH ORDINALITY x(id,n) JOIN channel_members m ON m.channel_id=x.id AND m.user_id=$2
-				  JOIN channels c ON c.id=x.id WHERE c.team_id=$3 OR c.team_id IS NULL ORDER BY x.n))`,
+				  JOIN channels c ON c.id=x.id WHERE c.team_id=$3 OR $3=ANY(c.shared_team_ids) OR c.team_id IS NULL ORDER BY x.n))`,
 				id, u.ID, teamID, s.Name, s.Position, s.Collapsed, s.Sort, ids); err != nil {
 				return err
 			}

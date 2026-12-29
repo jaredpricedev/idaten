@@ -47,6 +47,10 @@ func registerMessages(app *core.App) {
 	h("PUT /api/v1/messages/{id}/saved", s.save)
 	h("DELETE /api/v1/messages/{id}/saved", s.unsave)
 	h("GET /api/v1/saved", s.saved)
+	h("PUT /api/v1/messages/{id}/mark", s.mark, core.Rate(60))
+	h("DELETE /api/v1/messages/{id}/mark", s.unmark, core.Rate(60))
+	h("GET /api/v1/channels/{id}/marks", s.marks)
+	h("POST /api/v1/messages/move", s.move, core.Rate(30))
 	registerThreads(s)
 	registerSearch(s)
 	registerCatchUp(s)
@@ -475,7 +479,7 @@ func (s *messages) forward(c *core.Ctx) error {
 	case m.Kind == "system":
 		return core.BadRequest("System messages cannot be forwarded.")
 	}
-	if src.Channel.ID != dst.Channel.ID && (src.Channel.Policy != nil || (src.Channel.Classification != "" && src.Channel.Classification != dst.Channel.Classification)) {
+	if !mayLeave(&src.Channel, &dst.Channel) {
 		s.app.Audit(c, "message.forward", "message", id.String(), map[string]any{"from": src.Channel.ID, "to": dst.Channel.ID}, "denied")
 		return core.Forbidden("This channel is marked or access restricted, so its messages cannot be forwarded to a channel with a different marking or rule.")
 	}

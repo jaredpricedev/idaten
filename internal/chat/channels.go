@@ -18,6 +18,8 @@ func registerChannels(app *core.App) {
 	registerChannelCore(app)    // browse, create, update, archive, direct, read state
 	registerChannelMembers(app) // channels_members.go
 	registerChannelExtras(app)  // channels_extras.go: sections, bookmarks, files, export
+	registerSharing(app)        // channels_share.go
+	registerReceipts(app)       // receipts.go
 }
 
 var attrRE = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
@@ -157,21 +159,23 @@ func registerChannelCore(app *core.App) {
 		sql := `SELECT ` + core.ChannelCols + `,
 			(SELECT count(*) FROM channel_members m JOIN users x ON x.id=m.user_id AND x.deactivated_at IS NULL WHERE m.channel_id=c.id),
 			EXISTS(SELECT 1 FROM channel_members m WHERE m.channel_id=c.id AND m.user_id=$2)
-			FROM channels c WHERE c.team_id=$1 AND c.kind='public' AND (c.archived_at IS NOT NULL)=$3 AND c.slug>$4
+			FROM channels c WHERE (c.team_id=$1 OR c.shared_team_ids<>'{}' AND $1=ANY(c.shared_team_ids)) AND c.kind='public' AND (c.archived_at IS NOT NULL)=$3 AND (c.slug,c.id::text)>($4,$7)
 			AND (c.name || ' ' || c.slug || ' ' || c.purpose) ILIKE $5`
 		if u.IsGuest {
 			sql += ` AND EXISTS(SELECT 1 FROM channel_members m WHERE m.channel_id=c.id AND m.user_id=$2)`
 		}
 		archived := c.Query("archived") == "true" || c.Query("archived") == "1"
+		// Shared channels keep their address, so two in one list may have the same one: the id settles the order.
+		slug, after, _ := strings.Cut(c.Query("cursor"), " ")
 		rows, err := collect(ctx, app, func(r *row) []any { return append(r.Channel.Dest(), &r.MemberCount, &r.Joined) },
-			sql+` ORDER BY c.slug LIMIT $6`, id, u.ID, archived, c.Query("cursor"), likeContains(c.Query("q")), limit+1)
+			sql+` ORDER BY c.slug,c.id::text LIMIT $6`, id, u.ID, archived, slug, likeContains(c.Query("q")), limit+1, after)
 		if err != nil {
 			return err
 		}
 		p := items[row]{}
 		if len(rows) > limit {
 			rows = rows[:limit]
-			p.NextCursor = rows[limit-1].Channel.Slug
+			p.NextCursor = rows[limit-1].Channel.Slug + " " + rows[limit-1].Channel.ID.String()
 		}
 		p.Items = slices.DeleteFunc(rows, func(r row) bool { return !r.Channel.Policy.Allows(u.Attributes) })
 		return c.OK(p)
@@ -363,8 +367,8 @@ func patchChannel(c *core.Ctx) error {
 	switch {
 	case old.Direct():
 		for k := range in {
-			if k != "header" && !(k == "name" && old.Kind == "group") {
-				return core.BadRequest("In a direct or group message you can change only the header, and the name of a group.")
+			if k != "header" && k != "receipts" && !(k == "name" && old.Kind == "group") {
+				return core.BadRequest("In a direct or group message you can change only the header, read receipts, and the name of a group.")
 			}
 		}
 	case !x.CanManage && !onlyKind:
@@ -373,7 +377,7 @@ func patchChannel(c *core.Ctx) error {
 	if old.ArchivedAt != nil {
 		return core.Conflict("This channel is archived. Unarchive it before changing it.")
 	}
-	next := old
+	next, receipts := old, old.ReceiptsSince != nil
 	for k, raw := range in {
 		var s string
 		switch k {
@@ -421,6 +425,13 @@ func patchChannel(c *core.Ctx) error {
 				return core.Invalid(k, "Send a number of days, or null to use the default.")
 			}
 			next.RetentionDays = d
+		case "receipts":
+			if json.Unmarshal(raw, &receipts) != nil {
+				return core.Invalid(k, "Send true or false.")
+			}
+			if receipts && old.ReceiptsSince == nil {
+				err = receiptsAllowed(ctx, app, &old)
+			}
 		}
 		if err != nil {
 			return err
@@ -448,8 +459,9 @@ func patchChannel(c *core.Ctx) error {
 	}
 	removed := 0
 	err = lockedTx(ctx, app, func(tx *core.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE channels SET name=$2,slug=$3,purpose=$4,header=$5,posting=$6,classification=$7,kind=$8,access_policy=$9,retention_days=$10,updated_at=now() WHERE id=$1`,
-			old.ID, next.Name, next.Slug, next.Purpose, next.Header, next.Posting, next.Classification, next.Kind, next.Policy, next.RetentionDays); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE channels SET name=$2,slug=$3,purpose=$4,header=$5,posting=$6,classification=$7,kind=$8,access_policy=$9,retention_days=$10,
+			receipts_since=CASE WHEN $11 THEN COALESCE(receipts_since,last_seq) END,updated_at=now() WHERE id=$1`,
+			old.ID, next.Name, next.Slug, next.Purpose, next.Header, next.Posting, next.Classification, next.Kind, next.Policy, next.RetentionDays, receipts); err != nil {
 			return err
 		}
 		if policyChanged {
@@ -497,6 +509,14 @@ func patchChannel(c *core.Ctx) error {
 	}
 	if next.Kind != old.Kind {
 		system(ctx, app, u, old.ID, "privacy", by+" made the channel "+next.Kind+".", map[string]any{"kind": next.Kind})
+	}
+	if receipts != (old.ReceiptsSince != nil) {
+		body := by + " turned off read receipts."
+		if receipts {
+			body = by + " turned on read receipts. From here on, people in this conversation can see who has read each message."
+		}
+		app.Audit(c, "channel.receipts", "channel", old.ID.String(), map[string]any{"on": receipts}, "")
+		system(ctx, app, u, old.ID, "receipts", body, map[string]any{"on": receipts})
 	}
 	return replyChannel(c, 200, old.ID)
 }
@@ -593,8 +613,8 @@ func markRead(c *core.Ctx) error {
 		return c.NoContent() // a previewed public channel has no read position
 	}
 	ch := x.Channel.ID
+	var seq int64
 	err = lockedTx(ctx, app, func(tx *core.Tx) error {
-		var seq int64
 		var mentions, unread int
 		// Marking unread from an older message puts its mentions back, so the badge and the catch-up list agree.
 		if !in.KeepCleared {
@@ -628,6 +648,9 @@ func markRead(c *core.Ctx) error {
 	})
 	if err != nil {
 		return err
+	}
+	if x.Channel.ReceiptsSince != nil {
+		noteRead(app, ch, core.ID{}, u.ID, seq)
 	}
 	return c.NoContent()
 }

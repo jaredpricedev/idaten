@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"muster/internal/core"
@@ -34,11 +35,10 @@ const liveCallSQL = `(SELECT id FROM calls WHERE channel_id=c.id AND ended_at IS
 // myChannels returns the caller's memberships, or only one of them when only is set. Channels an access rule
 // now excludes are left out even if the membership row is still there.
 func myChannels(ctx context.Context, app *core.App, u *core.User, only core.ID) ([]myChannel, error) {
-	rows, err := app.DB.Query(ctx, `SELECT `+core.ChannelCols+`, cm.role, COALESCE(tm.role,''), cm.last_read_seq, cm.mention_count, cm.notify, cm.muted, cm.hidden, `+
+	rows, err := app.DB.Query(ctx, `SELECT `+core.ChannelCols+`, cm.role, COALESCE(`+strings.ReplaceAll(core.TeamRoleSQL, "$2", "cm.user_id")+`,''), cm.last_read_seq, cm.mention_count, cm.notify, cm.muted, cm.hidden, `+
 		unreadSQL+`, CASE WHEN c.team_id IS NULL THEN ARRAY(SELECT x.user_id FROM channel_members x WHERE x.channel_id=c.id ORDER BY x.user_id) ELSE '{}'::uuid[] END, `+liveCallSQL+`
 		FROM channel_members cm JOIN channels c ON c.id=cm.channel_id
 		LEFT JOIN teams t ON t.id=c.team_id
-		LEFT JOIN team_members tm ON tm.team_id=c.team_id AND tm.user_id=cm.user_id
 		WHERE cm.user_id=$1 AND ($2::uuid IS NULL OR cm.channel_id=$2) AND t.archived_at IS NULL
 		ORDER BY c.name, c.id`, u.ID, only)
 	if err != nil {

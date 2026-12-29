@@ -264,7 +264,7 @@ func (s *messages) Post(ctx context.Context, author *core.User, in core.PostInpu
 	if len(files) > maxFiles {
 		return nil, core.Invalid("fileIds", "A message can carry at most 20 files.")
 	}
-	person := in.Kind == "user" || in.Kind == "bot"
+	person, note := in.Kind == "user" || in.Kind == "bot", in.Kind == "system"
 	if person && strings.TrimSpace(in.Body) == "" && len(files) == 0 && in.Props["attachments"] == nil {
 		return nil, core.Invalid("body", "Write a message or attach a file.")
 	}
@@ -394,10 +394,18 @@ func (s *messages) Post(ctx context.Context, author *core.User, in core.PostInpu
 		if _, err := tx.Exec(ctx, `UPDATE channels SET last_seq=$2,last_message_at=$3 WHERE id=$1`, ch.ID, msg.Seq, msg.CreatedAt); err != nil {
 			return err
 		}
-		var replies int
 		if root != nil {
-			if err := tx.QueryRow(ctx, `UPDATE messages SET reply_count=reply_count+1,last_reply_at=$2,last_reply_seq=$3 WHERE id=$1 RETURNING reply_count`, root.ID, msg.CreatedAt, msg.Seq).Scan(&replies); err != nil {
+			// The conversation may have been moved since it was looked up. A note Muster leaves is not a reply.
+			sql, args := `UPDATE messages SET reply_count=reply_count+1,last_reply_at=$3,last_reply_seq=$4 WHERE id=$1 AND channel_id=$2 AND root_id IS NULL`, []any{root.ID, ch.ID, msg.CreatedAt, msg.Seq}
+			if note {
+				sql, args = `SELECT 1 FROM messages WHERE id=$1 AND channel_id=$2 AND root_id IS NULL`, args[:2]
+			}
+			tag, err := tx.Exec(ctx, sql, args...)
+			if err != nil {
 				return err
+			}
+			if tag.RowsAffected() == 0 {
+				return core.Conflict("This conversation was moved while you were writing. Open it in its new place and send it there.")
 			}
 		}
 
@@ -426,7 +434,7 @@ func (s *messages) Post(ctx context.Context, author *core.User, in core.PostInpu
 				return err
 			}
 		}
-		if root != nil {
+		if root != nil && !note {
 			if err := followThread(ctx, tx, root, msg, author.ID, followers); err != nil {
 				return err
 			}
@@ -484,7 +492,7 @@ func (s *messages) Post(ctx context.Context, author *core.User, in core.PostInpu
 				return err
 			}
 		}
-		if root != nil {
+		if root != nil && !note {
 			if err := emitThreadUpdated(ctx, tx, ch.ID, root.ID); err != nil {
 				return err
 			}
@@ -528,7 +536,7 @@ func emitThreadUpdated(ctx context.Context, tx *core.Tx, channel, root core.ID) 
 	if err := tx.QueryRow(ctx, `SELECT reply_count,last_reply_at FROM messages WHERE id=$1`, root).Scan(&count, &last); err != nil {
 		return err
 	}
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(array_agg(user_id ORDER BY s DESC),'{}') FROM (SELECT user_id,max(seq) s FROM messages WHERE root_id=$1 AND deleted_at IS NULL GROUP BY user_id ORDER BY s DESC LIMIT 4) x`, root).Scan(&repliers); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(array_agg(user_id ORDER BY s DESC),'{}') FROM (SELECT user_id,max(seq) s FROM messages WHERE root_id=$1 AND deleted_at IS NULL AND kind<>'system' GROUP BY user_id ORDER BY s DESC LIMIT 4) x`, root).Scan(&repliers); err != nil {
 		return err
 	}
 	return tx.Emit(ctx, core.ToChannel(channel), "thread.updated", map[string]any{"rootId": root, "channelId": channel, "replyCount": count, "lastReplyAt": last, "repliers": repliers})
@@ -885,7 +893,7 @@ func (s *messages) remove(ctx context.Context, c *core.Ctx, id core.ID) error {
 				return err
 			}
 			if _, err := tx.Exec(ctx, `UPDATE messages r SET reply_count=x.n, last_reply_at=x.at, last_reply_seq=x.seq
-				FROM (SELECT count(*) n, max(created_at) at, max(seq) seq FROM messages WHERE root_id=$1 AND deleted_at IS NULL) x WHERE r.id=$1`, m.RootID); err != nil {
+				FROM (SELECT count(*) n, max(created_at) at, max(seq) seq FROM messages WHERE root_id=$1 AND deleted_at IS NULL AND kind<>'system') x WHERE r.id=$1`, m.RootID); err != nil {
 				return err
 			}
 		}
@@ -898,6 +906,9 @@ func (s *messages) remove(ctx context.Context, c *core.Ctx, id core.ID) error {
 			}
 		}
 		if !m.RootID.IsZero() {
+			if err := dropAnswers(ctx, tx, []core.ID{m.RootID}); err != nil {
+				return err
+			}
 			return emitThreadUpdated(ctx, tx, m.ChannelID, m.RootID)
 		}
 		return nil

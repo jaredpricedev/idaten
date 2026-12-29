@@ -331,7 +331,7 @@ func recountThreads(ctx context.Context, tx *core.Tx, roots []core.ID) error {
 	}
 	_, err := tx.Exec(ctx, `UPDATE messages r SET reply_count=x.n, last_reply_at=x.at, last_reply_seq=x.seq FROM (
 		SELECT t.root, count(m.id) AS n, max(m.created_at) AS at, max(m.seq) AS seq
-		FROM (SELECT DISTINCT unnest($1::uuid[]) AS root) t LEFT JOIN messages m ON m.root_id=t.root AND m.deleted_at IS NULL GROUP BY t.root) x
+		FROM (SELECT DISTINCT unnest($1::uuid[]) AS root) t LEFT JOIN messages m ON m.root_id=t.root AND m.deleted_at IS NULL AND m.kind<>'system' GROUP BY t.root) x
 		WHERE r.id=x.root`, roots)
 	return err
 }

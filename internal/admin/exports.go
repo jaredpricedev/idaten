@@ -297,6 +297,7 @@ type exportRow struct {
 	DeletedAt *time.Time      `json:"deletedAt"`
 	Revisions json.RawMessage `json:"revisions"`
 	Reactions json.RawMessage `json:"reactions"`
+	Moves     json.RawMessage `json:"moves"` // the channels it was in before, oldest first
 	Files     []exportFile    `json:"files"`
 	kind      string          // channel kind
 }
@@ -315,10 +316,11 @@ const exportQuery = `SELECT m.id,m.seq,m.channel_id,CASE WHEN c.team_id IS NULL 
  m.user_id,u.username,u.email,m.root_id,m.kind,m.body,m.props,m.priority,m.created_at,m.edited_at,m.deleted_at,
  COALESCE((SELECT json_agg(json_build_object('action',v.action,'body',v.body,'props',v.props,'actorId',v.actor_id,'at',v.created_at) ORDER BY v.created_at) FROM message_revisions v WHERE v.message_id=m.id),'[]'),
  COALESCE((SELECT json_agg(json_build_object('userId',r.user_id,'emoji',r.emoji,'at',r.created_at) ORDER BY r.created_at) FROM reactions r WHERE r.message_id=m.id),'[]'),
+ COALESCE((SELECT json_agg(json_build_object('fromChannelId',v.from_channel,'toChannelId',v.to_channel,'fromRootId',v.from_root,'actorId',v.mover_id,'at',v.at) ORDER BY v.id) FROM message_moves v WHERE v.message_id=m.id),'[]'),
  COALESCE((SELECT json_agg(json_build_object('id',f.id,'name',f.name,'mime',f.mime,'size',f.size,'sha256',f.sha256,'key',f.storage_key) ORDER BY f.id) FROM files f WHERE f.message_id=m.id AND f.storage_key<>''),'[]')
  FROM messages m JOIN channels c ON c.id=m.channel_id LEFT JOIN teams t ON t.id=c.team_id JOIN users u ON u.id=m.user_id
  WHERE ($1::timestamptz IS NULL OR m.created_at>=$1) AND ($2::timestamptz IS NULL OR m.created_at<=$2)
-   AND (cardinality($3::uuid[])=0 OR m.user_id=ANY($3)) AND (cardinality($4::uuid[])=0 OR m.channel_id=ANY($4))
+   AND (cardinality($3::uuid[])=0 OR m.user_id=ANY($3)) AND (cardinality($4::uuid[])=0 OR m.channel_id=ANY($4) OR m.id IN (SELECT message_id FROM message_moves WHERE from_channel=ANY($4)))
  ORDER BY m.channel_id, m.created_at, m.seq`
 
 func channelDir(r *exportRow) string {
@@ -359,7 +361,7 @@ func (s *service) build(ctx context.Context, e *claimed) error {
 		var r exportRow
 		var rawFiles []byte
 		if err := rows.Scan(&r.ID, &r.Seq, &r.ChannelID, &r.Channel, &r.Team, &r.kind, &r.UserID, &r.Username, &r.Email, &r.RootID, &r.Kind, &r.Body, &r.Props,
-			&r.Priority, &r.CreatedAt, &r.EditedAt, &r.DeletedAt, &r.Revisions, &r.Reactions, &rawFiles); err != nil {
+			&r.Priority, &r.CreatedAt, &r.EditedAt, &r.DeletedAt, &r.Revisions, &r.Reactions, &r.Moves, &rawFiles); err != nil {
 			return err
 		}
 		var fs []struct {
@@ -558,7 +560,7 @@ func (d csvDay) write(r *exportRow) error {
 		names[i] = f.Name
 	}
 	rec := []string{id(r.ID), itoa(r.Seq), r.CreatedAt.Format(time.RFC3339Nano), r.Team, r.Channel, id(r.UserID), r.Username, r.Email, id(r.RootID), r.Kind,
-		r.Body, string(r.Props), r.Priority, when(r.EditedAt), when(r.DeletedAt), string(r.Revisions), string(r.Reactions), strings.Join(names, "; ")}
+		r.Body, string(r.Props), r.Priority, when(r.EditedAt), when(r.DeletedAt), string(r.Revisions), string(r.Reactions), strings.Join(names, "; "), string(r.Moves)}
 	for i := range rec {
 		rec[i] = csvSafe(rec[i])
 	}
@@ -605,7 +607,7 @@ func newDayWriter(format string, w io.Writer, host string, r *exportRow) (dayWri
 	switch format {
 	case "csv":
 		c := csv.NewWriter(w)
-		return csvDay{c}, c.Write([]string{"id", "seq", "createdAt", "team", "channel", "userId", "username", "email", "rootId", "kind", "body", "props", "priority", "editedAt", "deletedAt", "revisions", "reactions", "files"})
+		return csvDay{c}, c.Write([]string{"id", "seq", "createdAt", "team", "channel", "userId", "username", "email", "rootId", "kind", "body", "props", "priority", "editedAt", "deletedAt", "revisions", "reactions", "files", "moves"})
 	case "eml":
 		day := r.CreatedAt.Truncate(24 * time.Hour)
 		subject := fmt.Sprintf("%s %s", strings.TrimPrefix(r.Team+"/"+r.Channel, "/"), day.Format(time.DateOnly))

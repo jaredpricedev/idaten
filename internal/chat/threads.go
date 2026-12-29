@@ -34,7 +34,7 @@ func (s *messages) summaries(ctx context.Context, u *core.User, chans map[core.I
 		ids[i] = r.ID
 	}
 	last, err := queryMsgs(ctx, s.app.DB, `SELECT `+msgCols+` FROM unnest($1::uuid[]) r(id) CROSS JOIN LATERAL
-		(SELECT * FROM messages WHERE root_id=r.id AND deleted_at IS NULL ORDER BY seq DESC LIMIT 1) m`, ids)
+		(SELECT * FROM messages WHERE root_id=r.id AND deleted_at IS NULL AND kind<>'system' ORDER BY seq DESC LIMIT 1) m`, ids)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -56,7 +56,7 @@ func (s *messages) summaries(ctx context.Context, u *core.User, chans map[core.I
 		byID[m.RootID].LastReply = m
 	}
 	rows, err := s.app.DB.Query(ctx, `SELECT r.id, COALESCE(f.following,false), COALESCE(f.last_read_seq,0), COALESCE(f.mention_count,0),
-		CASE WHEN f.user_id IS NULL THEN 0 ELSE (SELECT count(*) FROM (SELECT 1 FROM messages x WHERE x.root_id=r.id AND x.seq>f.last_read_seq AND x.deleted_at IS NULL AND x.user_id<>$1 LIMIT 100) c) END
+		CASE WHEN f.user_id IS NULL THEN 0 ELSE (SELECT count(*) FROM (SELECT 1 FROM messages x WHERE x.root_id=r.id AND x.seq>f.last_read_seq AND x.deleted_at IS NULL AND x.kind<>'system' AND x.user_id<>$1 LIMIT 100) c) END
 		FROM unnest($2::uuid[]) r(id) LEFT JOIN threads_followed f ON f.root_id=r.id AND f.user_id=$1`, u.ID, ids)
 	if err != nil {
 		return nil, nil, err
@@ -212,6 +212,9 @@ func (s *messages) threadRead(c *core.Ctx) error {
 		})
 		if err != nil {
 			return err
+		}
+		if x.Channel.ReceiptsSince != nil {
+			noteRead(s.app, x.Channel.ID, root.ID, c.User.ID, in.Seq)
 		}
 	}
 	return c.NoContent()
