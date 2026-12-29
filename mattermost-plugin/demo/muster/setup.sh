@@ -12,7 +12,7 @@ MUSTER_SRC=$2
 ENV
 sed -i "s|^PUBLIC_URL=.*|PUBLIC_URL=$1|" .env
 docker compose up -d db files
-docker compose run --rm -T muster migrate
+docker compose run --rm -T muster migrate < /dev/null
 [ -f passwords.txt ] || for u in jared alice bob carol; do
   p="Demo-$(openssl rand -hex 8)"; echo "$u $p" >> passwords.txt
   echo "$p" | docker compose run --rm -T muster admin $u $u@example.test
