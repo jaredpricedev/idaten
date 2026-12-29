@@ -100,6 +100,11 @@ describe('edits to what I have read', () => {
     answer = (m, p, b) => { if (m === 'POST') { sent.push([p, b]); return reply(null, 204) } return p.endsWith('/edits') ? { items: [{ message: S.get().messages.m1, root: null, position: 40, at: S.get().messages.m1.editedAt }], users: [], position: 44 } : {} }
     await S.sawAllEdits('c1', true); expect(count()).toBe(0); expect(S.get().edits.c1).toBeUndefined(); expect(sent).toEqual([['/channels/c1/edits/seen', { position: 44 }]]); stop()
   })
+  it('marked as seen in another window of mine: the line goes here too', async () => {
+    const stop = S.watchEdits('c1'), read = (edited?: number) => event('channel.read', { channelId: 'c1', seq: 3, unread: 0, mentionCount: 0, edited })
+    await edited(1); await edited(2); S.sawEdit(S.get().messages.m2); await read(); expect(count()).toBe(1); await read(0); expect(count()).toBe(0); expect(Object.keys(S.get().edits.c1)).toEqual(['m2']); stop()
+    await read(3); expect(count()).toBe(3)
+  })
   it('one that is deleted leaves the list', async () => { const stop = S.watchEdits('c1'); await edited(1); await edited(2); await event('message.deleted', { id: 'm1', channelId: 'c1', rootId: null }); expect(Object.keys(S.get().edits.c1)).toEqual(['m2']); expect(count()).toBe(1); stop() })
   it('after a long gap the server says it again', async () => {
     const stop = S.watchEdits('c1'); S.openChannel('c1'); await edited(1); expect(count()).toBe(1); await event('refetch', {}); await vi.waitFor(() => expect(S.get().edits.c1).toBeUndefined()); expect(count()).toBe(0); expect(ids()).toEqual(['m1', 'm2', 'm3']); stop()

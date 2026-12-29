@@ -10,8 +10,9 @@ import { openDialog } from '@/state/panel'
 import { fail, Failed, typing, useLoad, useMedia, Wait } from '@/shell/hooks'
 import { go } from '@/shell/nav'
 import { FirstRun, useFirstRun } from '@/shell/FirstRun'
+import { Changes } from '@/chat/Changed'
 import { Context, type Around } from './Context'
-import { acknowledge, clearFrom, currentRows, done, hasMessage, move, rowsOf, select, undo, useQueue, type Row } from './queue'
+import { acknowledge, clearFrom, currentRows, done, hasMessage, move, onlyChanged, rowsOf, select, undo, useQueue, type Row } from './queue'
 import { plain } from './text'
 
 const UpgradeEmbed = lazy(() => import('@/work').then((m) => ({ default: m.UpgradeEmbed as (p: { id: ID }) => ReactNode })))
@@ -36,7 +37,7 @@ export function CatchUpView() {
     addEventListener('keydown', f); return () => removeEventListener('keydown', f)
   }, [wide, setOpen])
   const back = () => { (document.activeElement as HTMLElement | null)?.blur?.(); list.current?.focus({ preventScroll: true }) }
-  const n = items.length, changed = chans.filter((r) => r.kind === 'channel' && r.edited > 0 && !channels.find((c) => c?.id === r.channelId)?.unread).length, heading = !changed ? 'Unread channels' : changed < chans.length ? 'Unread or changed channels' : 'Changed since you read them'
+  const n = items.length, changed = chans.filter(onlyChanged).length, heading = !changed ? 'Unread channels' : changed < chans.length ? 'Unread or changed channels' : 'Changed since you read them'
   if (first && data && !n) return <><header className="view-head"><h1 className="grow">Get started</h1></header><FirstRun /></>
   return <div className="cu" data-open={(open && !wide) || undefined} data-clear={(!!data && !rows.length) || undefined}>
     <div className="cu-left">
@@ -91,11 +92,11 @@ function Entry({ r, on, pick }: { r: Row; on: boolean; pick: () => void }) {
   return <li className={cx('cu-row', r.kind === 'item' && 'owed', on && 'on')} aria-current={on || undefined}>
     <button className="cu-main" onClick={pick} onDoubleClick={() => openRow(r)}>
       <span className="cu-face">{item && hasMessage(item) ? <Avatar {...faceOf(item.message, u)} size={32} presence={item.channel.kind === 'dm' ? u?.presence : undefined} /> : c ? <ChannelIcon kind={c.kind} size={18} /> : item?.type === 'upgrade' ? <Milestone size={18} aria-hidden /> : item?.type === 'card' ? <SquareKanban size={18} aria-hidden /> : <ListChecks size={18} aria-hidden />}{c?.kind === 'dm' && <Avatar user={get().users[c.memberIds.find((i) => i !== get().me?.id) ?? '']} size={26} />}</span>
-      <span className="cu-text"><span className="cu-line"><span className="cu-who truncate"><b>{d.who}</b>{d.does && <span className="muted"> {d.does}</span>}</span>{c && c.edited > 0 && <span className="cu-changed num">{c.edited >= MOST_EDITS ? c.edited + '+' : c.edited} changed</span>}{c && c.unread > 0 && <span className="cu-n num">{c.unread > 99 ? '99+' : c.unread}<span className="sr"> unread</span></span>}{d.at && <time className="cu-at num" dateTime={d.at} title={full(d.at)}>{stamp(d.at)}</time>}</span>
+      <span className="cu-text"><span className="cu-line"><span className="cu-who truncate"><b>{d.who}</b>{d.does && <span className="muted"> {d.does}</span>}</span>{c && c.edited > 0 && <span className="cu-changed num">{c.edited >= MOST_EDITS ? c.edited + '+' : c.edited} changed</span>}{c && c.unread > 0 && !onlyChanged(r) && <span className="cu-n num">{c.unread > 99 ? '99+' : c.unread}<span className="sr"> unread</span></span>}{d.at && <time className="cu-at num" dateTime={d.at} title={full(d.at)}>{stamp(d.at)}</time>}</span>
         {(d.where || urgent) && <span className="cu-where">{urgent && <span className={'cu-urgent ' + urgent}>{urgent === 'urgent' ? 'Urgent' : 'Important'}</span>}{d.where}</span>}
         <span className="cu-snip">{d.text}</span></span>
     </button>
-    <span className="cu-act">{item?.type === 'ack' ? <IconButton small label="Acknowledge" shortcut="A" onClick={() => void acknowledge(r)}><CheckCheck size={16} /></IconButton> : <IconButton small label={r.kind === 'channel' ? 'Mark read' : 'Done'} shortcut="E" onClick={() => void done(r)}><Check size={16} /></IconButton>}</span>
+    <span className="cu-act">{item?.type === 'ack' ? <IconButton small label="Acknowledge" shortcut="A" onClick={() => void acknowledge(r)}><CheckCheck size={16} /></IconButton> : <IconButton small label={onlyChanged(r) ? 'Mark as seen' : r.kind === 'channel' ? 'Mark read' : 'Done'} shortcut="E" onClick={() => void done(r)}><Check size={16} /></IconButton>}</span>
   </li>
 }
 
@@ -113,10 +114,11 @@ function Detail({ r, back, onEscape }: { r: Row; back?: () => void; onEscape: ()
   return <>
     <header className="view-head">{back && <IconButton label="Back to the list" onClick={back}><ArrowLeft size={18} /></IconButton>}<h2 className="grow truncate">{kind && !inThread && <ChannelIcon kind={kind} size={16} />}{title}</h2>
       <Button small kind="quiet" onClick={() => openRow(r)} title="Enter">Open</Button>
-      {i?.type !== 'ack' && i?.type !== 'upgrade' && <Button small kind="primary" title="E" onClick={() => void done(r)}><Check size={15} aria-hidden />{r.kind === 'channel' ? 'Mark read' : 'Done'}</Button>}</header>
+      {i?.type !== 'ack' && i?.type !== 'upgrade' && <Button small kind="primary" title="E" onClick={() => void done(r)}><Check size={15} aria-hidden />{onlyChanged(r) ? 'Mark as seen' : r.kind === 'channel' ? 'Mark read' : 'Done'}</Button>}</header>
     {around ? <Context around={around} onEscape={onEscape} onSent={i?.type === 'ack' ? undefined : () => void done(r, 'Replied and cleared.').catch(fail)} />
       : i?.type === 'task' ? <div className="cu-embed"><Suspense fallback={<Wait />}><RunPanel runId={i.runId} /></Suspense></div>
       : i?.type === 'upgrade' ? <div className="cu-embed"><Suspense fallback={<Wait />}><UpgradeEmbed id={i.upgradeId} /></Suspense></div>
+      : r.kind === 'channel' && onlyChanged(r) ? <Changes channelId={r.channelId} />
       : <div className="page"><p className={cx('muted', d.text.startsWith('Was') && 'sh-warn-text')}>{d.text}</p><p>{d.where}</p></div>}
   </>
 }

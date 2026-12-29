@@ -25,11 +25,13 @@ const HOLD = 10000 // how long a cleared entry stays hidden while the server's l
 export function rowsOf(c: CatchUp | null, gone: Record<string, number>, channels: Record<ID, MyChannel>, now = Date.now()): Row[] {
   if (!c) return []; const hidden = (s: string) => s in gone && gone[s] > now - HOLD; const out: Row[] = []
   for (const item of c.items) { const sig = sigOf(item); if (!hidden(sig)) out.push({ kind: 'item', key: keyOf(item), sig, item }) }
-  const only: Row[] = [] // channels where nothing is unread, but something I read has changed
+  const only: Row[] = [] // nothing new to list for the channel, but something I read has changed: no latest message
   for (const x of c.channels) { const sig = chSig(x), mine = channels[x.channelId]; if (hidden(sig) || !mine) continue; const edited = mine.edited ?? 0, row: Row = { kind: 'channel', key: 'c' + x.channelId, sig, ...x, edited }
-    if (!(x.latest?.kind === 'system' && !mine.unread) && (mine.unread > 0 || mine.lastReadSeq < (x.latest?.seq ?? 0))) out.push(row); else if (edited > 0) only.push(row) }
+    if (x.latest && !(x.latest.kind === 'system' && !mine.unread) && (mine.unread > 0 || mine.lastReadSeq < x.latest.seq)) out.push(row); else if (edited > 0) only.push({ ...row, latest: null }) }
   return [...out, ...only]
 }
+/** A channel that is listed for its changes alone. */
+export const onlyChanged = (r: Row): boolean => r.kind === 'channel' && !r.latest
 export const currentRows = () => rowsOf(get().catchUp, useQueue.getState().gone, get().channels)
 export const select = (at: string | null) => useQueue.setState({ at })
 export function move(dir: number) { const l = currentRows(); if (!l.length) return; const i = l.findIndex((r) => r.key === useQueue.getState().at); select(l[Math.max(0, Math.min(l.length - 1, i < 0 ? 0 : i + dir))].key) }
@@ -70,6 +72,7 @@ async function finishWork(i: CatchUpItem): Promise<() => Promise<unknown>> {
 }
 /** Done with one entry. An acknowledgement is a statement to the sender, so it is never given by "done". */
 export async function done(r: Row, label?: string) {
+  if (r.kind === 'channel' && onlyChanged(r)) { hide([r]); if (!(await sawAllEdits(r.channelId, true))) { unhide([r]); fail(new Error('The changes could not be marked as seen. Try again.')) } return } // what is unread there has its own entry
   if (r.kind === 'channel') return commit([r], label ?? 'Marked read.', async () => { const c = get().channels[r.channelId], back = c?.lastReadSeq ?? 0; await Promise.all([readTo(r.channelId, Math.max(c?.lastSeq ?? 0, r.latest?.seq ?? 0)), r.edited > 0 && sawAllEdits(r.channelId)]); return () => readTo(r.channelId, back) })
   if (r.item.type === 'upgrade') return void toast('This step stays here until it is marked on the upgrade.')
   if (r.item.type === 'ack') return void toast('The sender asked for an acknowledgement. Press A to give it.')
@@ -86,7 +89,7 @@ export async function clearFrom(key: string | null) {
   const kept = from.length - rows.length
   await commit(rows, `Cleared ${rows.length}.${kept ? ` ${kept} still ${kept === 1 ? 'needs' : 'need'} you.` : ''}`, async () => {
     const back = messages.length ? await clearMessages(messages.map((r) => (r as Row & { kind: 'item' }).item as WithMessage)) : async () => {}
-    const reads = chans.map((r) => { const id = (r as Row & { kind: 'channel' }).channelId, c = get().channels[id]; return { id, back: c?.lastReadSeq ?? 0, seq: Math.max(c?.lastSeq ?? 0, (r as Row & { kind: 'channel' }).latest?.seq ?? 0) } })
+    const reads = chans.filter((r) => !onlyChanged(r)).map((r) => { const id = (r as Row & { kind: 'channel' }).channelId, c = get().channels[id]; return { id, back: c?.lastReadSeq ?? 0, seq: Math.max(c?.lastSeq ?? 0, (r as Row & { kind: 'channel' }).latest?.seq ?? 0) } })
     await Promise.all([...reads.map((x) => readTo(x.id, x.seq)), ...chans.map((r) => (r.kind === 'channel' && r.edited > 0 ? sawAllEdits(r.channelId) : null))]); return async () => { await Promise.allSettled(reads.map((x) => readTo(x.id, x.back))); await back() }
   })
 }

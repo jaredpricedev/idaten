@@ -46,5 +46,11 @@ export function useScroller(follow: () => boolean, moved?: () => void): Scroller
   useLayoutEffect(() => { const o = new ResizeObserver(() => s.hold()); o.observe(s.box.current!); o.observe(s.body.current!); return () => o.disconnect() }, [s])
   return s
 }
-/** Rows are laid out once in full, so the browser knows their real height, and only then skipped while off screen. */
-export function settle(body: HTMLElement | null) { requestAnimationFrame(() => requestAnimationFrame(() => { for (const r of body?.querySelectorAll<HTMLElement>(':scope > :not([data-settled])') ?? []) r.dataset.settled = '' })) }
+/** Rows are laid out once in full, and only then skipped while off screen. Each keeps the height it had: without it the
+ * browser takes a guess for a frame, the list is suddenly shorter, and the place in it is lost. */
+export function settle(body: HTMLElement | null) {
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const rows = [...(body?.querySelectorAll<HTMLElement>(':scope > :not([data-settled])') ?? [])], tall = rows.map((r) => r.offsetHeight)
+    rows.forEach((r, i) => { if (tall[i]) r.style.containIntrinsicBlockSize = `auto ${tall[i]}px`; r.dataset.settled = '' })
+  }))
+}

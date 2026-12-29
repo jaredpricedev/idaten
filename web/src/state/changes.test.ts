@@ -50,6 +50,7 @@ describe('the list of changes', () => {
     const live = (id: string, came: number) => ({ id, at: at(50), seen: false, came })
     expect(Object.keys(mergeEdits(items, { x: live('x', 1000), y: live('y', 900) }, new Map(), 950)).sort()).toEqual(['a', 'b', 'c', 'x'])
   })
+  it('keeps what I saw on this visit after the server has taken it off my list', () => expect(Object.keys(mergeEdits([], { a: { id: 'a', at: at(10), seen: true }, b: { id: 'b', at: at(20), seen: false } }, new Map(), 5))).toEqual(['a']))
   it('clears the server only as far as there is no gap', () => {
     const saw = (...l: string[]) => new Map(l.map((i) => [i, at({ a: 10, b: 20, c: 30 }[i]!)]))
     expect(seenThrough(items, saw('c'), 200)).toBe(0); expect(seenThrough(items, saw('a'), 200)).toBe(110); expect(seenThrough(items, saw('a', 'c'), 200)).toBe(110)

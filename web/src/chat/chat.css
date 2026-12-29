@@ -92,6 +92,7 @@
 /* what changed since I read it */
 .tl-top.changed { gap: var(--s2); max-width: calc(100% - 16px); padding-left: 14px; } .tl-top.changed .link-btn { flex: none; font-weight: 650; }
 .changed-list { width: 420px; max-width: calc(100vw - 16px); }
+.changed-page { flex: 1; min-height: 0; padding: var(--s3) var(--s4); } .changed-page ul { max-width: 720px; }
 .changed-row { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px 9px; border: 0; border-radius: var(--r1); background: none; font-size: var(--t-sm); text-align: left; outline-offset: -2px; } .changed-row:hover, .changed-row:focus-visible { background: var(--selected); }
 .changed-text { display: grid; flex: 1; min-width: 0; } .changed-who { display: flex; align-items: baseline; gap: var(--s2); min-width: 0; } .changed-who b { flex: 1; font-weight: 650; } .changed-who time, .changed-where { color: var(--ink-2); font-size: var(--t-xs); }
 .changed-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-top: 2px; overflow-wrap: anywhere; } .changed-row.been .changed-body { color: var(--ink-2); }

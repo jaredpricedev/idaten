@@ -50,17 +50,20 @@ export interface Edit { id: ID; at: Time; seen: boolean; came?: number /* when i
 export type Edits = Record<ID, Edit>
 export const newestFirst = (e: Edits | undefined): Edit[] => Object.values(e ?? {}).sort((a, b) => +new Date(b.at) - +new Date(a.at))
 export const unseen = (e: Edits | undefined) => Object.values(e ?? {}).filter((x) => !x.seen).length
+/** What I saw on this visit keeps its label until I leave; the rest was dealt with in another window. */
+export function onlySeen(e: Edits | undefined): Edits | undefined { const l = Object.entries(e ?? {}).filter(([, x]) => x.seen); return l.length ? Object.fromEntries(l) : undefined }
 /** Which edits I have seen: message id → the time of the edit. */
 export type Seen = ReadonlyMap<ID, Time>
 export const sawIt = (seen: Seen, id: ID, at: Time) => { const t = seen.get(id); return !!t && +new Date(t) >= +new Date(at) }
 
 type Listed = ChannelEdits['items'][number]
 const editOf = (x: Listed) => x.message.editedAt ?? x.at
-/** The server's list as this visit shows it: without what I saw on an earlier visit, and with what came by socket after I asked. */
+/** The server's list as this visit shows it: without what I saw on an earlier visit, with what I saw on this one, and with
+ * what came by socket after I asked. */
 export function mergeEdits(items: Listed[], old: Edits | undefined, seen: Seen, asked: number): Edits {
   const out: Edits = {}
   for (const x of items) { const saw = sawIt(seen, x.message.id, editOf(x)); if (!saw || old?.[x.message.id]) out[x.message.id] = { id: x.message.id, at: x.at, seen: saw } }
-  for (const x of Object.values(old ?? {})) if (x.came !== undefined && x.came >= asked && !out[x.id]) out[x.id] = x
+  for (const x of Object.values(old ?? {})) if (!out[x.id] && (x.seen || (x.came ?? 0) >= asked)) out[x.id] = x
   return out
 }
 /** How far my list can be cleared. The server takes everything up to one position off it, so this stops before the first

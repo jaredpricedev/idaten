@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { api, Failure, setSignedOut } from '@/api/client'
 import type { CatchUp, Channel, ChannelEdits, Draft, Group, ID, Me, Message, MessagePage, MyChannel, Prefs, PublicSettings, SidebarSection, Team, ThreadSummary, User } from '@/api/types'
-import { countNew, fromPage, mergeEdits, MOST_EDITS, sawIt, seenThrough, tellsMe, unseen, withReply, without, type Edits, type NewReplies } from './changes'
+import { countNew, fromPage, mergeEdits, MOST_EDITS, onlySeen, sawIt, seenThrough, tellsMe, unseen, withReply, without, type Edits, type NewReplies } from './changes'
 import { usePanel } from './panel'
 import { connect, disconnect, on, send } from './socket'
 
@@ -67,7 +67,7 @@ export async function start() {
       const e = await load(); const { viewing, timelines, edits } = get(), p = usePanel.getState().panel, here = viewing ? timelines[viewing] : undefined; counted.clear()
       set({ timelines: here?.loaded ? { [viewing!]: here } : {}, threads: {} })
       if (viewing) await (here?.loaded ? rereadTimeline(viewing) : loadTimeline(viewing))
-      await Promise.all([...(p?.kind === 'thread' ? [loadThread(p.rootId)] : []), ...Object.keys(edits).map((c) => (get().channels[c]?.edited ? loadEdits(c) : setEdits(c, undefined)))]); return e
+      await Promise.all([...(p?.kind === 'thread' ? [loadThread(p.rootId)] : []), ...Object.keys(edits).map((c) => (get().channels[c]?.edited ? loadEdits(c) : setEdits(c, onlySeen(edits[c]), 0)))]); return e
     })
   } catch (e) { if ((e as Failure).status === 401) set({ phase: 'signed-out' }); else set({ phase: 'failed', error: (e as Error).message }) }
 }
@@ -276,11 +276,11 @@ export function sawEdit(m: Message) {
   const e = get().edits[m.channelId], x = e?.[m.id]; if (!x || x.seen) return; noteSeen(m.id, m.editedAt ?? x.at)
   const next = { ...e, [m.id]: { ...x, seen: true } }; setEdits(m.channelId, next, unseen(next)); tell(m.channelId)
 }
-/** I opened the list of changes, or put it away: all of them are seen. */
-export async function sawAllEdits(ch: ID, drop = false) {
+/** I opened the list of changes, or put it away: all of them are seen. Says whether the server knows it now. */
+export async function sawAllEdits(ch: ID, drop = false): Promise<boolean> {
   const all = () => { const e = get().edits[ch] ?? {}; setEdits(ch, drop ? undefined : Object.fromEntries(Object.values(e).map((x) => [x.id, { ...x, seen: true }])), 0) }
   all(); clearTimeout(telling.get(ch)); telling.delete(ch)
-  try { if (behind.has(ch) || !listed.has(ch)) { if (drop) await askEdits(ch); else { await asking.get(ch); await loadEdits(ch); all() } } await sendSeen(ch, listed.get(ch)!.end) } catch { /* it is listed again next time */ }
+  try { if (behind.has(ch) || !listed.has(ch)) { if (drop) await askEdits(ch); else { await asking.get(ch); await loadEdits(ch); all() } } await sendSeen(ch, listed.get(ch)!.end); return true } catch { return false /* it is listed again next time */ }
 }
 /** Is this message in front of me: in the window I am using, most of it in view and nothing on top of it. */
 export function inView(id: ID): boolean {
@@ -373,7 +373,11 @@ export const onMoved = (f: (roots: Set<ID>) => void) => { movedSubs.add(f); retu
 const emitMoved = (roots: Set<ID>) => movedSubs.forEach((f) => f(roots))
 on('thread.read', (d: { rootId: ID; seq: number }) => { set((s) => ({ threadInfo: patch(s.threadInfo, d.rootId, { lastReadSeq: d.seq }) })); readReplies(d.rootId, d.seq) })
 on('thread.updated', (d) => { set((s) => ({ messages: patch(s.messages, d.rootId, { replyCount: d.replyCount, lastReplyAt: d.lastReplyAt, repliers: d.repliers }) })); need(d.repliers) })
-on('channel.read', (d) => set((s) => ({ channels: patch(s.channels, d.channelId, { lastReadSeq: d.seq, unread: d.unread, mentionCount: d.mentionCount }) })))
+on('channel.read', (d: { channelId: ID; seq: number; unread: number; mentionCount: number; edited?: number }) => {
+  set((s) => ({ channels: patch(s.channels, d.channelId, { lastReadSeq: d.seq, unread: d.unread, mentionCount: d.mentionCount }) }))
+  if (d.edited === undefined) return; const e = get().edits[d.channelId], n = unseen(e) // changes were marked as seen, here or in another window of mine
+  if (!e) setEdits(d.channelId, undefined, d.edited); else if (!d.edited) setEdits(d.channelId, n ? onlySeen(e) : e, 0); else if (d.edited < n) void loadEdits(d.channelId)
+})
 on('mention', (d: { channelId: ID; messageId: ID; reason: string }) => { if (d.reason !== 'thread') set((s) => { const c = s.channels[d.channelId]; return s.viewing === d.channelId && !document.hidden ? {} : { channels: patch(s.channels, d.channelId, { mentionCount: (c?.mentionCount ?? 0) + 1 }) } }) })
 let cu = 0; on('catchup.changed', () => { clearTimeout(cu); cu = window.setTimeout(() => refreshCatchUp().catch(() => {}), 400) })
 for (const t of ['channel.created', 'channel.updated', 'channel.archived']) on(t, (d: { channel: Channel }) => {

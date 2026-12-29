@@ -3,6 +3,7 @@ import * as P from '@radix-ui/react-popover'
 import { X } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import type { ID, Message, MyChannel } from '@/api/types'
+import { navigate } from 'wouter/use-browser-location'
 import { plain } from '@/catchup/text'
 import { full, stamp } from '@/lib/time'
 import { changedLine, newestFirst, unseen, type Edit } from '@/state/changes'
@@ -55,6 +56,12 @@ export function ChangedBar({ ch, box, go, listing, setListing }: { ch: ID; box: 
     <P.Portal><P.Content className="menu changed-list" align="center" sideOffset={8} collisionPadding={edge()} aria-label="Messages that changed" onKeyDown={arrows} onCloseAutoFocus={(e) => { if (chosen.current || !now.current.length) e.preventDefault() }}>
       <ul>{list.map((x) => <li key={x.id}><Change x={x} been={visited.has(keyOf(x))} choose={(keys) => choose(x, keys)} /></li>)}</ul>
     </P.Content></P.Portal></P.Root>
+}
+/** The same list on its own, for a channel in Catch up. Looking at it there leaves it on the list until it is marked as seen. */
+export function Changes({ channelId: ch }: { channelId: ID }) {
+  const c = useStore((s) => s.channels[ch]), edits = useStore((s) => s.edits[ch]); useEdits(c, true)
+  const open = (x: Edit) => navigate('/m/' + x.id)
+  return <div className="changed-page scroll" onKeyDown={arrows}><ul>{newestFirst(edits).map((x) => <li key={x.id}><Change x={x} been={false} choose={() => open(x)} /></li>)}</ul></div>
 }
 function arrows(e: KeyboardEvent<HTMLElement>) {
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
