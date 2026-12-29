@@ -34,7 +34,7 @@ export function ThreadPanel({ rootId, focusId }: { rootId: ID; focusId?: ID }) {
   const [editing, setEditing] = useState<ID | null>(null), [wide, setWide] = useState(false), [error, setError] = useState('')
   const [first] = useState(() => get().newReplies[rootId]?.first), [keys] = useState(() => arrival.keys && arrival.rootId === rootId) // what the channel said is new, before anything here is read
   const [line, setLine] = useState(() => (t.loaded && info ? startLine(info.lastReadSeq, first) : null)) // the "New" line sits after this seq
-  const [away, setAway] = useState(false), [past, setPast] = useState(false) // past: the question itself is out of view
+  const [below, setBelow] = useState<'' | 'some' | 'far'>(''), [past, setPast] = useState(false) // past: the question itself is out of view
   const frame = useRef<HTMLDivElement>(null), composer = useRef<ComposerHandle>(null), placed = useRef(false), end = useRef(false), last = useRef<ID[]>([])
   const load = useCallback(() => { setError(''); if (!get().messages[rootId]) api.get<Message>('/messages/' + rootId).then((m) => putMessages([m]), (e) => setError(e.message)); void loadThread(rootId) }, [rootId])
   useEffect(() => { load() }, [load])
@@ -51,7 +51,7 @@ export function ThreadPanel({ rootId, focusId }: { rootId: ID; focusId?: ID }) {
   const read = useCallback(() => { if (!document.hasFocus() || !placed.current || !s.atEnd()) return; const { threads, messages } = get(); const m = (threads[rootId]?.ids ?? []).map((i) => messages[i]).findLast((x) => x?.seq && !x.pending); if (m) markThreadRead(rootId, m.seq) }, [rootId]) // eslint-disable-line react-hooks/exhaustive-deps
   const moved = useCallback(() => {
     const b = s.box.current, q = b && row(rootId); if (!b) return
-    setAway(b.scrollHeight - b.scrollTop - b.clientHeight > 400); setPast(!!q && placed.current && q.getBoundingClientRect().bottom < b.getBoundingClientRect().top + PINNED); read()
+    const rest = b.scrollHeight - b.scrollTop - b.clientHeight; setBelow(rest > 400 ? 'far' : rest > 40 ? 'some' : ''); setPast(!!q && placed.current && q.getBoundingClientRect().bottom < b.getBoundingClientRect().top + PINNED); read()
   }, [rootId, read]) // eslint-disable-line react-hooks/exhaustive-deps
   const s = useScroller(() => true, moved)
   useEffect(() => { addEventListener('focus', read); return () => removeEventListener('focus', read) }, [read])
@@ -91,7 +91,7 @@ export function ThreadPanel({ rootId, focusId }: { rootId: ID; focusId?: ID }) {
         {root && (t.loaded || ids.length > 0) && <div className="thread-line" role="separator"><span className="num">{replies ? (replies === 1 ? '1 reply' : `${replies} replies`) : 'No replies yet'}</span></div>}
         {root && ids.map((id, i) => <MessageItem key={keyOf(id)} id={id} prev={ids[i - 1]} isNew={id === firstNew} editing={editing === id} reads={id === lastRead} />)}
       </div>{failed ? <Empty title="The thread did not load" action={<Button onClick={load}>Try again</Button>}>{failed}</Empty> : (!t.loaded || !root) && slow && !ids.length && <Skeleton lines={5} />}</div>
-        {away && placed.current && <button type="button" className="tl-jump" onClick={() => s.toEnd()}><ArrowDown size={15} aria-hidden />{fresh ? newReplies(fresh) : 'Jump to latest'}</button>}</div></MessageHost>
+        {placed.current && (below === 'far' || (below === 'some' && fresh > 0)) && <button type="button" className="tl-jump" onClick={() => s.toEnd()}><ArrowDown size={15} aria-hidden />{fresh ? newReplies(fresh) : 'Jump to latest'}</button>}</div></MessageHost>
       {channel && root && !root.deletedAt && (channel.canPost ? <Composer ref={composer} channel={channel} rootId={rootId} onSent={() => { end.current = true }} onUp={lastMine} autoFocus={!focusId && !keys && matchMedia('(hover: hover)').matches} /> : <CannotPost channel={channel} thread />)}
     </DropZone>
   </div>

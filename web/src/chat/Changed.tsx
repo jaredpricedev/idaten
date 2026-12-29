@@ -48,14 +48,13 @@ export function ChangedBar({ ch, box, go, listing, setListing }: { ch: ID; box: 
     if (!chosen.current) finish() // read in the list itself
   }
   const choose = (x: Edit, keys: boolean) => { const been = new Set([...visited, keyOf(x)]); chosen.current = { id: x.id, keys }; setVisited(been); setListing(false); if (list.every((y) => been.has(keyOf(y)))) finish(); go(x.id, keys) }
-  return <div className="tl-top changed">
+  return <P.Root open={listing} onOpenChange={show}><P.Anchor asChild><div className="tl-top changed">
     <span className="truncate" role="status">{changedLine(list.length)}</span>
-    <P.Root open={listing} onOpenChange={show}><P.Trigger asChild><button type="button" className="link-btn">Show</button></P.Trigger>
-      <P.Portal><P.Content className="menu changed-list" align="center" sideOffset={8} collisionPadding={edge()} aria-label="Messages that changed" onKeyDown={arrows} onCloseAutoFocus={(e) => { if (chosen.current || !now.current.length) e.preventDefault() }}>
-        <ul>{list.map((x) => <li key={x.id}><Change x={x} been={visited.has(keyOf(x))} choose={(keys) => choose(x, keys)} /></li>)}</ul>
-      </P.Content></P.Portal></P.Root>
-    <IconButton small label="Mark as seen" onClick={() => void sawAllEdits(ch, true)}><X size={15} /></IconButton>
-  </div>
+    <P.Trigger asChild><button type="button" className="link-btn">Show</button></P.Trigger>
+    <IconButton small label="Mark as seen" onClick={() => void sawAllEdits(ch, true)}><X size={15} /></IconButton></div></P.Anchor>
+    <P.Portal><P.Content className="menu changed-list" align="center" sideOffset={8} collisionPadding={edge()} aria-label="Messages that changed" onKeyDown={arrows} onCloseAutoFocus={(e) => { if (chosen.current || !now.current.length) e.preventDefault() }}>
+      <ul>{list.map((x) => <li key={x.id}><Change x={x} been={visited.has(keyOf(x))} choose={(keys) => choose(x, keys)} /></li>)}</ul>
+    </P.Content></P.Portal></P.Root>
 }
 function arrows(e: KeyboardEvent<HTMLElement>) {
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
