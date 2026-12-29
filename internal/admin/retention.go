@@ -260,7 +260,12 @@ func (s *service) purgeFiles(ctx context.Context, stop, cutoff time.Time) (purge
 			if gone, err = retireFiles(ctx, tx, `f.id=ANY($1)`, ids); err != nil {
 				return err
 			}
-			return emitUpdated(ctx, tx, msgs)
+			if err := emitUpdated(ctx, tx, msgs); err != nil {
+				return err
+			}
+			// Everything else that is erased here leaves its row through the triggers on messages.
+			_, err = tx.Exec(ctx, `SELECT message_changed(m.channel_id,m.id,'updated') FROM messages m WHERE m.id=ANY($1) AND m.deleted_at IS NULL`, msgs)
+			return err
 		})
 		if err != nil {
 			return total, err

@@ -55,6 +55,7 @@ func registerMessages(app *core.App) {
 	registerThreads(s)
 	registerSearch(s)
 	registerCatchUp(s)
+	registerChanges(s)
 	registerDrafts(s)
 	registerScheduled(s)
 	app.Job("burn-on-read", time.Minute, s.burnExpired)
@@ -129,26 +130,19 @@ func (s *messages) list(c *core.Ctx) error {
 			return err
 		}
 	}
-	return s.page(c, ms, older, newer, nil)
-}
-
-// page hydrates raw messages and answers with them; extra adds fields beside MessagePage.
-func (s *messages) page(c *core.Ctx, ms []*core.Message, older, newer bool, thread *threadSummary) error {
-	ctx := c.Context()
-	if err := hydrate(ctx, s.app.DB, c.User.ID, ms); err != nil {
+	// What is new in the threads of these messages, and answers that are not among them, come in the trip that fills them.
+	p := channelPage{messagePage: messagePage{HasOlder: older, HasNewer: newer}, NewReplies: map[core.ID]newReplies{}, Answers: map[core.ID]answerLine{}}
+	if err := hydrateWith(ctx, s.app.DB, c.User.ID, ms, func(b *pgx.Batch) { p.about(b, c.User.ID, ch, ms) }); err != nil {
 		return err
 	}
-	users, err := people(ctx, s.app, ms)
-	if err != nil {
+	var by []core.ID
+	for _, a := range p.Answers {
+		by = append(by, a.UserID)
+	}
+	if p.Users, err = people(ctx, s.app, ms, by...); err != nil {
 		return err
 	}
-	p := messagePage{values(ms), users, older, newer}
-	if thread != nil {
-		return c.OK(struct {
-			messagePage
-			Thread *threadSummary `json:"thread"`
-		}{p, thread})
-	}
+	p.Messages = values(ms)
 	return c.OK(p)
 }
 

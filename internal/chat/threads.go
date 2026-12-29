@@ -111,7 +111,17 @@ func (s *messages) thread(c *core.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return s.page(c, ms, after > 0, newer, sum[0])
+	if err := hydrate(ctx, s.app.DB, c.User.ID, ms); err != nil {
+		return err
+	}
+	users, err := people(ctx, s.app, ms)
+	if err != nil {
+		return err
+	}
+	return c.OK(struct {
+		messagePage
+		Thread *threadSummary `json:"thread"`
+	}{messagePage{values(ms), users, after > 0, newer}, sum[0]})
 }
 
 func (s *messages) threads(c *core.Ctx) error {
