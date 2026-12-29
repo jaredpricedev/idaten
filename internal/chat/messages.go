@@ -42,6 +42,7 @@ func registerMessages(app *core.App) {
 	h("PUT /api/v1/messages/{id}/pin", s.pin)
 	h("DELETE /api/v1/messages/{id}/pin", s.pin)
 	h("POST /api/v1/messages/{id}/ack", s.ack)
+	h("POST /api/v1/messages/{id}/read", s.readMessage)
 	h("POST /api/v1/messages/{id}/reveal", s.reveal)
 	h("POST /api/v1/messages/{id}/forward", s.forward, core.Rate(60))
 	h("PUT /api/v1/messages/{id}/saved", s.save)

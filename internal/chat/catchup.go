@@ -371,30 +371,8 @@ func (s *messages) catchUpDone(c *core.Ctx) error {
 		} else if _, err := tx.Exec(ctx, `UPDATE saved_messages SET remind_at=NULL WHERE user_id=$1 AND remind_at<=now() AND ($2 OR message_id=ANY($3))`, c.User.ID, in.All, in.MessageIDs); err != nil {
 			return err
 		}
-		// Badges follow: what is still unread and still open.
-		if len(touched) > 0 {
-			rows, err := tx.Query(ctx, `UPDATE channel_members cm SET mention_count=(SELECT count(*) FROM mentions n JOIN messages m ON m.id=n.message_id
-				WHERE n.user_id=$1 AND n.done_at IS NULL AND n.reason<>'thread' AND m.channel_id=cm.channel_id AND n.seq>cm.last_read_seq AND (m.root_id IS NULL OR m.props ? 'broadcast'))
-				FROM channels c WHERE c.id=cm.channel_id AND cm.user_id=$1 AND cm.channel_id=ANY($2) RETURNING cm.channel_id,cm.last_read_seq,cm.mention_count,
-				`+unreadSQL, c.User.ID, touched)
-			if err != nil {
-				return err
-			}
-			type read struct {
-				ChannelID    core.ID `json:"channelId"`
-				Seq          int64   `json:"seq"`
-				MentionCount int     `json:"mentionCount"`
-				Unread       int     `json:"unread"`
-			}
-			changed, err := pgx.CollectRows(rows, pgx.RowToStructByPos[read])
-			if err != nil {
-				return err
-			}
-			for _, r := range changed {
-				if err := tx.Emit(ctx, core.ToUser(c.User.ID), "channel.read", r); err != nil {
-					return err
-				}
-			}
+		if err := recount(ctx, tx, c.User.ID, touched); err != nil {
+			return err
 		}
 		return tx.Emit(ctx, core.ToUser(c.User.ID), "catchup.changed", nil)
 	})
@@ -402,4 +380,34 @@ func (s *messages) catchUpDone(c *core.Ctx) error {
 		return err
 	}
 	return c.NoContent()
+}
+
+// recount makes the badges of these channels follow what is still unread and still open, and says so to the person.
+func recount(ctx context.Context, tx *core.Tx, user core.ID, channels []core.ID) error {
+	if len(channels) == 0 {
+		return nil
+	}
+	rows, err := tx.Query(ctx, `UPDATE channel_members cm SET mention_count=(SELECT count(*) FROM mentions n JOIN messages m ON m.id=n.message_id
+		WHERE n.user_id=$1 AND n.done_at IS NULL AND n.reason<>'thread' AND m.channel_id=cm.channel_id AND n.seq>cm.last_read_seq AND (m.root_id IS NULL OR m.props ? 'broadcast'))
+		FROM channels c WHERE c.id=cm.channel_id AND cm.user_id=$1 AND cm.channel_id=ANY($2) RETURNING cm.channel_id,cm.last_read_seq,cm.mention_count,
+		`+unreadSQL, user, channels)
+	if err != nil {
+		return err
+	}
+	type read struct {
+		ChannelID    core.ID `json:"channelId"`
+		Seq          int64   `json:"seq"`
+		MentionCount int     `json:"mentionCount"`
+		Unread       int     `json:"unread"`
+	}
+	changed, err := pgx.CollectRows(rows, pgx.RowToStructByPos[read])
+	if err != nil {
+		return err
+	}
+	for _, r := range changed {
+		if err := tx.Emit(ctx, core.ToUser(user), "channel.read", r); err != nil {
+			return err
+		}
+	}
+	return nil
 }

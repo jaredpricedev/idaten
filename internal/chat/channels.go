@@ -592,42 +592,48 @@ func markRead(c *core.Ctx) error {
 	if !x.Member {
 		return c.NoContent() // a previewed public channel has no read position
 	}
-	ch := x.Channel.ID
-	err = lockedTx(ctx, app, func(tx *core.Tx) error {
+	if err := readChannelTo(ctx, app, u.ID, x.Channel.ID, *in.Seq, false, in.KeepCleared); err != nil {
+		return err
+	}
+	return c.NoContent()
+}
+
+// readChannelTo records that a member has read a channel up to seq and clears the mentions that covers. With forward
+// the position never moves back and nothing cleared comes back.
+func readChannelTo(ctx context.Context, app *core.App, user, ch core.ID, to int64, forward, keepCleared bool) error {
+	return lockedTx(ctx, app, func(tx *core.Tx) error {
 		var seq int64
 		var mentions, unread int
 		// Marking unread from an older message puts its mentions back, so the badge and the catch-up list agree.
-		if !in.KeepCleared {
+		if !forward && !keepCleared {
 			if _, err := tx.Exec(ctx, `UPDATE mentions n SET done_at=NULL FROM messages g, channel_members m WHERE g.id=n.message_id AND n.user_id=$2 AND n.done_at IS NOT NULL
-				AND m.channel_id=$1 AND m.user_id=$2 AND n.seq>$3 AND n.seq<=m.last_read_seq AND g.channel_id=$1 AND g.deleted_at IS NULL AND (g.root_id IS NULL OR g.props ? 'broadcast')`, ch, u.ID, *in.Seq); err != nil {
+				AND m.channel_id=$1 AND m.user_id=$2 AND n.seq>$3 AND n.seq<=m.last_read_seq AND g.channel_id=$1 AND g.deleted_at IS NULL AND (g.root_id IS NULL OR g.props ? 'broadcast')`, ch, user, to); err != nil {
 				return err
 			}
 		}
-		err := tx.QueryRow(ctx, `UPDATE channel_members m SET last_read_seq=LEAST($3, c.last_seq),
+		const position = `GREATEST(LEAST($3, c.last_seq), CASE WHEN $4 THEN m.last_read_seq ELSE 0 END)`
+		err := tx.QueryRow(ctx, `UPDATE channel_members m SET last_read_seq=`+position+`,
 			mention_count=(SELECT count(*) FROM mentions n JOIN messages g ON g.id=n.message_id
-			  WHERE n.user_id=$2 AND n.done_at IS NULL AND n.seq>LEAST($3, c.last_seq) AND g.channel_id=$1 AND g.deleted_at IS NULL AND (g.root_id IS NULL OR g.props ? 'broadcast')
+			  WHERE n.user_id=$2 AND n.done_at IS NULL AND n.seq>`+position+` AND g.channel_id=$1 AND g.deleted_at IS NULL AND (g.root_id IS NULL OR g.props ? 'broadcast')
 			  AND n.reason<>'thread' AND NOT (m.muted AND n.reason IN ('channel','here')))
-			FROM channels c WHERE c.id=m.channel_id AND m.channel_id=$1 AND m.user_id=$2 RETURNING m.last_read_seq, m.mention_count`, ch, u.ID, *in.Seq).Scan(&seq, &mentions)
+			FROM channels c WHERE c.id=m.channel_id AND m.channel_id=$1 AND m.user_id=$2 RETURNING m.last_read_seq, m.mention_count`, ch, user, to, forward).Scan(&seq, &mentions)
 		if core.IsNoRows(err) {
 			return nil // removed meanwhile
 		}
 		if err != nil {
 			return err
 		}
-		if err := tx.QueryRow(ctx, `SELECT `+unreadSQL+` FROM channel_members cm WHERE cm.channel_id=$1 AND cm.user_id=$2`, ch, u.ID).Scan(&unread); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT `+unreadSQL+` FROM channel_members cm WHERE cm.channel_id=$1 AND cm.user_id=$2`, ch, user).Scan(&unread); err != nil {
 			return err
 		}
+		// Going forward, clear only up to the message that was named, even if the position was already further on.
 		if _, err := tx.Exec(ctx, `UPDATE mentions n SET done_at=now() FROM messages g JOIN channels c ON c.id=g.channel_id
-			WHERE g.id=n.message_id AND n.user_id=$2 AND n.done_at IS NULL AND n.seq<=$3 AND g.channel_id=$1 AND (g.root_id IS NULL OR g.props ? 'broadcast' OR c.kind='dm')`, ch, u.ID, seq); err != nil {
+			WHERE g.id=n.message_id AND n.user_id=$2 AND n.done_at IS NULL AND n.seq<=$3 AND g.channel_id=$1 AND (g.root_id IS NULL OR g.props ? 'broadcast' OR c.kind='dm')`, ch, user, min(seq, to)); err != nil {
 			return err
 		}
-		if err := tx.Emit(ctx, core.ToUser(u.ID), "channel.read", map[string]any{"channelId": ch, "seq": seq, "unread": unread, "mentionCount": mentions}); err != nil {
+		if err := tx.Emit(ctx, core.ToUser(user), "channel.read", map[string]any{"channelId": ch, "seq": seq, "unread": unread, "mentionCount": mentions}); err != nil {
 			return err
 		}
-		return tx.Emit(ctx, core.ToUser(u.ID), "catchup.changed", nil)
+		return tx.Emit(ctx, core.ToUser(user), "catchup.changed", nil)
 	})
-	if err != nil {
-		return err
-	}
-	return c.NoContent()
 }

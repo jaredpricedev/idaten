@@ -388,9 +388,11 @@ func (s *service) postAlert(ctx context.Context, bot *core.User, h *incomingHook
 			if err != nil || in.Resolved {
 				return err
 			}
-			_, err = tx.Exec(ctx, `INSERT INTO webhook_alerts(webhook_id,channel_id,key,message_id) VALUES($1,$2,$3,$4)
-				ON CONFLICT (webhook_id,channel_id,key) DO UPDATE SET message_id=$4,count=1,updated_at=now()`, h.ID, channel, in.Key, m.ID)
-			return err
+			if _, err = tx.Exec(ctx, `INSERT INTO webhook_alerts(webhook_id,channel_id,key,message_id) VALUES($1,$2,$3,$4)
+				ON CONFLICT (webhook_id,channel_id,key) DO UPDATE SET message_id=$4,count=1,updated_at=now()`, h.ID, channel, in.Key, m.ID); err != nil || !in.Firing {
+				return err
+			}
+			return s.startAlert(ctx, &core.Tx{Tx: tx}, m.ID, channel)
 		case err != nil:
 			return err
 		}
@@ -403,14 +405,28 @@ func (s *service) postAlert(ctx context.Context, bot *core.User, h *incomingHook
 				at[0].Fields = append(at[0].Fields, field{"Failures", itoa(count), true})
 			}
 		}
-		if err := s.app.Messages.UpdateProps(ctx, msg, map[string]any{"attachments": at}); err != nil {
+		// The message, the alert's state and what is tracked change together. The publication lock comes first, as it
+		// does when somebody takes the alert, so the two cannot deadlock.
+		t := &core.Tx{Tx: tx}
+		if err := t.LockOrder(ctx); err != nil {
+			return err
+		}
+		if err := s.messages().UpdatePropsTx(ctx, t, msg, map[string]any{"attachments": at}); err != nil {
 			return err
 		}
 		if in.Resolved {
+			if err := s.resolveAlert(ctx, t, msg); err != nil {
+				return err
+			}
 			_, err = tx.Exec(ctx, `DELETE FROM webhook_alerts WHERE webhook_id=$1 AND channel_id=$2 AND key=$3`, h.ID, channel, in.Key)
-		} else {
-			_, err = tx.Exec(ctx, `UPDATE webhook_alerts SET count=$4,updated_at=now() WHERE webhook_id=$1 AND channel_id=$2 AND key=$3`, h.ID, channel, in.Key, count)
+			return err
 		}
+		if in.Firing {
+			if err := s.startAlert(ctx, t, msg, channel); err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec(ctx, `UPDATE webhook_alerts SET count=$4,updated_at=now() WHERE webhook_id=$1 AND channel_id=$2 AND key=$3`, h.ID, channel, in.Key, count)
 		return err
 	})
 }

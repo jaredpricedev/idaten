@@ -282,6 +282,7 @@ type facts struct {
 	priority                    string
 	persistent, burn            bool
 	mentioned, read, acked      bool
+	asks, broadcast             bool // asks this person for an acknowledgement; a reply also shown in the channel
 	muted, active, canRead      bool
 	deactivated                 bool
 	notify, email, timezone     string
@@ -310,13 +311,14 @@ func (s *service) facts(ctx context.Context, user, message core.ID) (*facts, err
 		EXISTS(SELECT 1 FROM mentions x WHERE x.message_id=m.id AND x.user_id=u.id),
 		CASE WHEN m.root_id IS NULL THEN COALESCE(cm.last_read_seq,0) ELSE COALESCE((SELECT t.last_read_seq FROM threads_followed t WHERE t.root_id=m.root_id AND t.user_id=u.id),0) END >= m.seq,
 		EXISTS(SELECT 1 FROM acknowledgements k WHERE k.message_id=m.id AND k.user_id=u.id),
+		m.ack_requested AND m.user_id<>u.id AND EXISTS(SELECT 1 FROM mentions x WHERE x.message_id=m.id AND x.user_id=u.id AND x.reason<>'thread'), m.props ? 'broadcast',
 		COALESCE(cm.muted,false), EXISTS(SELECT 1 FROM connections x WHERE x.user_id=u.id AND x.active AND x.updated_at>now()-interval '75 seconds'),
 		u.deactivated_at IS NOT NULL, COALESCE(cm.notify,'default'), u.email, u.timezone, u.manual_status, u.status_until, u.prefs
 		FROM messages m JOIN channels c ON c.id=m.channel_id JOIN users a ON a.id=m.user_id JOIN users u ON u.id=$2
 		LEFT JOIN channel_members cm ON cm.channel_id=c.id AND cm.user_id=u.id
 		WHERE m.id=$1 AND m.deleted_at IS NULL AND (m.expires_at IS NULL OR m.expires_at>now())`, message, user).
 		Scan(&f.channel, &f.root, &f.seq, &f.at, &f.text, &f.author, &f.channelName, &f.channelKind, &f.classification, &f.priority, &f.persistent, &f.burn,
-			&f.mentioned, &f.read, &f.acked, &f.muted, &f.active, &f.deactivated, &f.notify, &f.email, &f.timezone, &f.manualStatus, &f.statusUntil, &f.prefs)
+			&f.mentioned, &f.read, &f.acked, &f.asks, &f.broadcast, &f.muted, &f.active, &f.deactivated, &f.notify, &f.email, &f.timezone, &f.manualStatus, &f.statusUntil, &f.prefs)
 	if core.IsNoRows(err) {
 		return nil, nil
 	}
@@ -399,6 +401,10 @@ func (s *service) deliver(ctx context.Context, q *row) (outcome string, again ti
 	// messages a "persistent" row that repeats. A saved-message reminder is a push row about a message already read.
 	reason, _ := q.payload["reason"].(string)
 	reminder := reason == "reminder"
+	// An alert that is theirs, handed over or on call, is addressed to them by name: muting the channel does not stop
+	// it. A hand-over is news even about a message they have read.
+	oncall, handed := reason == "oncall", reason == "handover"
+	personal := reminder || oncall || handed
 	byEmail, repeating := q.kind == "email", q.kind == "persistent"
 	// A persistent urgent message keeps going until acknowledged, for the people it names.
 	insist := f.persistent && f.priority == "urgent" && f.mentioned
@@ -410,11 +416,11 @@ func (s *service) deliver(ctx context.Context, q *row) (outcome string, again ti
 		return done("Not sent: you can no longer read that channel")
 	case insist && f.acked:
 		return done("Stopped: you acknowledged it")
-	case !insist && f.read && !reminder:
+	case !insist && f.read && !reminder && !handed:
 		return done("Not sent: you had already read it")
-	case !insist && !reminder && f.muted:
+	case !insist && !personal && f.muted:
 		return done("Not sent: you muted this channel")
-	case !insist && !reminder && mode == "none":
+	case !insist && !personal && mode == "none":
 		return done("Not sent: notifications are off for this channel")
 	case f.dnd(now):
 		if now.Sub(q.created) > 24*time.Hour {
@@ -465,7 +471,7 @@ func (s *service) deliver(ctx context.Context, q *row) (outcome string, again ti
 			}
 		}
 	} else {
-		if mode == "default" {
+		if mode == "default" || oncall || handed {
 			if mode = f.prefs.NotifyPush; mode == "" {
 				mode = "mentions"
 			}
@@ -535,7 +541,12 @@ func pushOutcome(sent, total, temp int) string {
 
 // payload is what the service worker receives. In ID-only mode, and for marked channels, no words or names leave.
 func (s *service) payload(f *facts, q *row) []byte {
-	p := map[string]any{"title": "Muster", "body": "New message", "messageId": f.message, "channelId": f.channel, "rootId": f.root, "url": s.link(f.message), "tag": f.channel}
+	// seq and threadOnly let an open app close the notification once that far has been read; ask offers "Acknowledge".
+	p := map[string]any{"title": "Muster", "body": "New message", "messageId": f.message, "channelId": f.channel, "rootId": f.root, "url": s.link(f.message), "tag": f.channel,
+		"seq": f.seq, "threadOnly": !f.root.IsZero() && !f.broadcast}
+	if f.asks && !f.acked && !f.burn {
+		p["ask"] = true
+	}
 	if !s.app.Cfg.Push.IDOnly && f.classification == "" {
 		title := f.author
 		if f.channelKind == "public" || f.channelKind == "private" {
