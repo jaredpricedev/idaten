@@ -1,0 +1,29 @@
+/* The app makes room, so nothing it shows is covered. */
+:root { --gd-w: 360px; }
+:root[data-guide] .sh-window-in { margin-right: var(--gd-w); overflow: hidden; } :root[data-guide] .side-more { opacity: 1; }
+.gd { position: fixed; inset: 0; z-index: 50; outline: none; }
+.gd-screen { position: absolute; inset: 0 var(--gd-w) 0 0; overflow: hidden; cursor: default; }
+.gd-dim { position: absolute; inset: 0; width: 100%; height: 100%; fill: #0b1c24; opacity: .5; animation: fade .14s; } [data-theme='dark'] .gd-dim { fill: #050c0f; opacity: .62; }
+.gd-spot { position: absolute; top: 0; left: 0; border-radius: 8px; box-shadow: inset 0 0 0 2px var(--accent); cursor: pointer; } .gd-spot[data-hot] { box-shadow: inset 0 0 0 3px var(--accent); } .gd-spot[data-on] { z-index: 1; box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 4px color-mix(in srgb, var(--accent) 45%, var(--surface)); }
+/* The point is where the middle of the number goes. The name opens beside it, away from the nearer edge. */
+.gd-tag { position: absolute; z-index: 2; width: 0; height: 0; pointer-events: none; } .gd-tag > div { position: absolute; top: -10px; left: -12px; display: flex; align-items: center; border-radius: 10px; background: var(--raised); color: var(--ink); box-shadow: 0 0 0 1px var(--accent); font-size: var(--t-sm); font-weight: 600; line-height: 20px; white-space: nowrap; }
+.gd-tag[data-end] > div { left: auto; right: -12px; flex-direction: row-reverse; } .gd-tag span { display: none; padding: 0 9px 0 5px; } .gd-tag[data-end] span { padding: 0 5px 0 9px; } .gd-tag:is([data-hot], [data-on]) { z-index: 3; } .gd-tag:is([data-hot], [data-on]) span { display: block; }
+.gd-n { flex: none; display: grid; place-items: center; min-width: 24px; height: 20px; padding: 0 4px; border-radius: 10px; color: var(--accent); font-size: var(--t-xs); font-weight: 700; line-height: 1; } .gd-tag[data-on] .gd-n, .gd-item.on .gd-n { background: var(--accent); color: var(--accent-ink); }
+
+.gd-side { position: absolute; inset: var(--mark-h) 0 var(--mark-h) auto; width: var(--gd-w); display: flex; flex-direction: column; border-left: 1px solid var(--line-strong); background: var(--raised); }
+.gd-side header { display: flex; align-items: center; gap: var(--s2); padding: 10px 10px 6px var(--s4); } .gd-side header h2 { flex: 1; font-size: var(--t-lg); outline: none; }
+.gd-list { flex: 1; min-height: 0; padding: 0 var(--s2) var(--s4); } .gd-list h3 { padding: var(--s4) var(--s2) var(--s1); font-size: var(--t-sm); color: var(--ink-2); } .gd-about { padding: 0 var(--s2) var(--s3); } .gd-about h3 { padding: 0; color: var(--ink); font-size: var(--t-md); } .gd-about p { color: var(--ink-2); font-size: var(--t-sm); }
+.gd-item { border-radius: var(--r2); } .gd-item.hot { background: var(--hover); } .gd-item.on { background: var(--accent-soft); }
+.gd-pick { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: 32px; padding: 5px var(--s2); border: 0; border-radius: var(--r2); background: none; font-size: var(--t-md); line-height: 1.35; text-align: left; } .gd-pick .gd-n { box-shadow: inset 0 0 0 1px var(--accent); } .gd-item.on .gd-pick { font-weight: 650; }
+.gd-say { display: grid; justify-items: start; gap: var(--s3); padding: 0 var(--s3) var(--s3) 40px; font-size: var(--t-sm); } .gd-say dl { display: grid; gap: 6px; width: 100%; margin: 0; } .gd-say dl > div { display: flex; align-items: baseline; gap: var(--s2); } .gd-say dt { flex: 1; min-width: 0; font-weight: 600; } .gd-say dt span { display: block; color: var(--ink-2); font-weight: 400; } .gd-say dd { flex: none; display: flex; gap: 3px; margin: 0; }
+.gd-more { padding: var(--s4) var(--s2) 0; font-size: var(--t-sm); }
+.gd-gone { padding: 5px var(--s2); font-size: var(--t-sm); } .gd-gone b { font-weight: 600; } .gd-gone p { color: var(--ink-2); }
+.gd-side footer { display: flex; align-items: center; gap: var(--s1); padding: var(--s2) var(--s3) var(--s2) 6px; border-top: 1px solid var(--line); }
+
+/* With less room beside it, it goes underneath. */
+@media (max-width: 1240px) {
+  :root { --gd-h: min(44dvh, 380px); } :root[data-guide] .sh-window-in { margin: 0 0 var(--gd-h); } :root[data-guide] .panel { bottom: calc(var(--mark-h) + var(--gd-h)); }
+  .gd-screen { inset: 0 0 calc(var(--gd-h) + var(--mark-h)); } .gd-side { inset: auto 0 var(--mark-h); width: auto; height: var(--gd-h); border-width: 1px 0 0; }
+}
+@media (min-width: 761px) and (max-width: 1240px) { .gd-list ol { display: grid; grid-template-columns: 1fr 1fr; align-items: start; column-gap: var(--s3); } .gd-item.on { grid-column: 1 / -1; } .gd-say dl { grid-template-columns: 1fr 1fr; column-gap: var(--s6); } }
+@media (max-width: 760px) { .gd-pick { min-height: 44px; } .gd-side footer .btn { height: 38px; } }

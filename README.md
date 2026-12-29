@@ -6,6 +6,10 @@ One 21 MB binary holds the server and the interface. It needs PostgreSQL and a p
 
 ![Catch up: everything waiting for you in one list](docs/images/catch-up.png)
 
+To learn your way around, press the question mark at the bottom left of the app, or F1. It outlines everything the screen in front of you can do, says what each thing is for, and takes you through the other screens.
+
+![Show me around: each control outlined and numbered, with a list that explains them](docs/images/show-me-around.png)
+
 | Read | For |
 |---|---|
 | [docs/PARITY.md](docs/PARITY.md) | What it replaces in Mattermost Enterprise, and what it does not |
