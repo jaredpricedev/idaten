@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CircleAlert, CircleCheck, RefreshCw } from 'lucide-react'
+import { CircleAlert, CircleCheck, CircleMinus, RefreshCw } from 'lucide-react'
 import { api } from '@/api/client'
 import type { SystemOverview } from '@/api/types'
 import { IconButton } from '@/ui'
@@ -15,8 +15,8 @@ export function Overview() {
   return <Section title="Overview" actions={<IconButton label="Refresh" onClick={q.reload}><RefreshCw size={16} /></IconButton>}>
     <Load from={q}>{(o) => <>
       <h3>Health checks</h3>
-      <ul className="adm-health">{[...o.health].sort((a, b) => Number(a.ok) - Number(b.ok)).map((h) => <li key={h.name} className={h.ok ? 'ok' : 'bad'}>
-        {h.ok ? <CircleCheck size={16} aria-hidden /> : <CircleAlert size={16} aria-hidden />}<strong>{h.name}</strong><span className="sr">{h.ok ? 'healthy' : 'problem'}</span><span>{!h.ok && 'Problem: '}{h.detail}</span></li>)}</ul>
+      <ul className="adm-health">{[...o.health].sort((a, b) => Number(a.ok) - Number(b.ok) || Number(a.off) - Number(b.off)).map((h) => <li key={h.name} className={h.off ? 'off' : h.ok ? 'ok' : 'bad'}>
+        {h.off ? <CircleMinus size={16} aria-hidden /> : h.ok ? <CircleCheck size={16} aria-hidden /> : <CircleAlert size={16} aria-hidden />}<strong>{h.name}</strong><span className="sr">{h.off ? 'not in use' : h.ok ? 'healthy' : 'problem'}</span><span>{!h.ok && 'Problem: '}{h.detail}</span></li>)}</ul>
 
       <h3>Pods in use</h3>
       <p className="muted small">A pod is listed while people are connected to it.</p>

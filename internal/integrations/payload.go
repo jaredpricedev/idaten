@@ -277,7 +277,7 @@ func parseAlerts(body []byte) *incoming {
 		}
 		var where []string
 		for _, k := range slices.Sorted(maps.Keys(a.Labels)) {
-			if _, common := g.CommonLabels[k]; !common || k == "instance" || k == "pod" {
+			if _, common := g.CommonLabels[k]; !common || (k == "instance" || k == "pod") && len(g.Alerts) > 1 {
 				if k != "alertname" && len(where) < 6 {
 					where = append(where, k+" "+a.Labels[k])
 				}
@@ -311,8 +311,8 @@ func parseAlerts(body []byte) *incoming {
 		lines = append(lines, fmt.Sprintf("%d alerts were left out by the sender.", g.TruncatedAlerts))
 	}
 	at.Text = clip(strings.Join(lines, "\n\n"), maxText)
-	for _, k := range []string{"severity", "cluster", "namespace", "job", "service"} {
-		if v := g.CommonLabels[k]; v != "" {
+	for _, k := range []string{"severity", "cluster", "namespace", "pod", "instance", "job", "service"} {
+		if v := g.CommonLabels[k]; v != "" && len(at.Fields) < 6 && (len(g.Alerts) == 1 || k != "pod" && k != "instance") {
 			at.Fields = append(at.Fields, field{strings.ToUpper(k[:1]) + k[1:], v, true})
 		}
 	}

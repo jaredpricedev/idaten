@@ -6,7 +6,7 @@ import { Emoji, recentEmoji } from '@/lib/emoji'
 import { Markdown, plainText } from '@/lib/markdown'
 import { clock, daysAgo, dayName, full } from '@/lib/time'
 import { openDialog, openPanel } from '@/state/panel'
-import { discardFailed, displayName, retrySend, useStore, type LocalMessage } from '@/state/store'
+import { discardFailed, displayName, faceOf, retrySend, useStore, type LocalMessage } from '@/state/store'
 import { Avatar, Button, IconButton, cx } from '@/ui'
 import { AlertBar } from './AlertBar'
 import { Files } from './Files'
@@ -60,7 +60,7 @@ function Row({ m, same, reads, editing, hot }: { m: LocalMessage; same: boolean;
   const name = m.props.overrideName || displayName(user), gone = !!m.deletedAt || !!m.props.dataRemoved
   const person = () => openPanel({ kind: 'user', userId: m.userId })
   return <article className={cx('msg', same && 'same', m.pending && 'pending', m.failed && 'failed', m.pinnedAt && 'pinned', owed && 'owed')} tabIndex={-1} data-row aria-label={`${name}, ${clock(m.createdAt)}`}>
-    <div className="msg-gutter">{same ? <Time m={m} short /> : <button type="button" className="msg-face" onClick={person} tabIndex={-1} aria-hidden><Avatar user={m.props.overrideName ? { id: m.props.overrideName, username: m.props.overrideName, displayName: m.props.overrideName, avatarFileId: null } : user} src={m.props.overrideIcon?.startsWith('/') ? m.props.overrideIcon : undefined} size={36} /></button>}</div>
+    <div className="msg-gutter">{same ? <Time m={m} short /> : <button type="button" className="msg-face" onClick={person} tabIndex={-1} aria-hidden><Avatar {...faceOf(m, user)} size={36} /></button>}</div>
     <div className="msg-main">
       {(!same || !!m.pinnedAt || m.saved || !!m.props.mark || !!m.props.moved) && <div className="msg-head">
         {!same && <><button type="button" className="msg-name" onClick={person}>{name}</button>{(user?.kind === 'bot' || m.props.overrideName) && <span className="msg-tag">Bot</span>}{user?.isGuest && <span className="msg-tag">Guest</span>}{user?.statusEmoji && <span title={user.statusText}><Emoji name={user.statusEmoji} size={14} /></span>}<Time m={m} /></>}

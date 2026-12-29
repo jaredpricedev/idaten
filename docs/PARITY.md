@@ -90,7 +90,7 @@ Drawn from G2, Capterra, TrustRadius and the Mattermost forum, December 2026.
 |---|---|
 | Missed or unreliable notifications | Notifications go through a queue with retries that survives a pod restart. **Settings, Notifications** shows why each one was or was not sent. |
 | Search is slow and cluttered; hard to find old messages | Partial words, pod names, IPs and error strings match. Results are grouped, with filters suggested as you type. |
-| Dated interface | A new design with one signal colour that means "this needs you", light and dark themes, and full keyboard use |
+| Dated interface | A new design with one signal color that means "this needs you", light and dark themes, and full keyboard use |
 | Things get lost across channels and threads | **Catch up** is one list of everything waiting for you, cleared with the keyboard |
 | Disconnects and lost messages | Clients resume from the last event they saw. Messages are sent with a key, so retries never double them. |
 | SSO, user limits and history limits behind a license | None of these exist here |

@@ -56,4 +56,4 @@ MUSTER_TEST_DATABASE_URL=postgres://… go test ./...
 
 Mattermost, Slack, Jira, Atlassian, Keycloak, GitLab and other product names are trademarks of their owners. They appear here to say what Muster works with or imports from. Muster is not affiliated with, endorsed by or sponsored by any of them.
 
-The running server lists the third-party software it contains, with licence texts, at `/third-party-notices.txt`.
+The running server lists the third-party software it contains, with license texts, at `/third-party-notices.txt`.

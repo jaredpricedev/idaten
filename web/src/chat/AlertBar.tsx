@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { api, type List } from '@/api/client'
 import type { AlertHistory, AlertState, ChannelMember, ID, Message, User } from '@/api/types'
 import { full, stamp } from '@/lib/time'
+import { openPanel } from '@/state/panel'
 import { addUsers, displayName, need, putMessages, useMe, useStore, useUser } from '@/state/store'
 import { Button, Input, Popover, Spinner, ask } from '@/ui'
 import { fail, patchMessage } from './actions'
@@ -19,9 +20,7 @@ export function lasted(from: string, to: string): string {
 }
 /** What a resolved alert says about itself. */
 export function outcome(a: AlertState, owner: string): string {
-  const head = `Resolved in ${lasted(a.firedAt, a.resolvedAt!)}.`
-  if (!a.firstTakenAt) return head + ' Nobody took it.'
-  return `${head} ${a.owner ? `${owner} had it` : 'Nobody had it at the end'}, first taken after ${lasted(a.firedAt, a.firstTakenAt)}.`
+  return `Resolved in ${lasted(a.firedAt, a.resolvedAt!)}. ${a.owner ? `${owner} had it.` : a.firstTakenAt ? 'Nobody had it at the end.' : 'Nobody took it.'}`
 }
 
 export function AlertBar({ m }: { m: Message }) {
@@ -37,19 +36,19 @@ export function AlertBar({ m }: { m: Message }) {
     setBusy(false)
   }
   const takeOver = async () => { if (await ask({ title: `Take this alert from ${name}?`, body: 'It becomes yours, and the history records that you took it over.', action: 'Take over' })) await give(me.id) }
+  const past = a.firstTakenAt && <History m={m} a={a} /> // beside the words it explains, so it never wraps onto a line of its own
   return <div className="alert-bar" role="group" aria-label="Who has this alert">
-    {a.state === 'resolved' ? <span className="muted">{outcome(a, mine ? 'You' : name)}</span>
-      : !a.owner ? <>{canPost && <Button small kind="primary" busy={busy} onClick={() => void give(me.id)}>I’ve got this</Button>}<Unclaimed channelId={m.channelId} /></>
-      : <><span title={full(a.takenAt!)}><strong>{mine ? 'You' : name}</strong> {mine ? 'have' : 'has'} this, since <span className="num">{stamp(a.takenAt!)}</span></span>
+    {a.state === 'resolved' ? <span className="muted">{outcome(a, mine ? 'You' : name)} {past}</span>
+      : !a.owner ? <>{canPost && <Button small kind="primary" busy={busy} onClick={() => void give(me.id)}>I’ve got this</Button>}<Unclaimed channelId={m.channelId} />{past}</>
+      : <><span title={full(a.takenAt!)}><strong>{mine ? 'You' : name}</strong> {mine ? 'have' : 'has'} this, since <span className="num">{stamp(a.takenAt!)}</span> {past}</span>
         {canPost && (mine ? <><HandOver channelId={m.channelId} busy={busy} pick={(id) => void give(id)} /><Button small kind="quiet" disabled={busy} onClick={() => void give(null)}>Let go</Button></>
           : <Button small kind="quiet" busy={busy} onClick={() => void takeOver()}>Take over</Button>)}</>}
-    {a.firstTakenAt && <History m={m} />}
   </div>
 }
 
 function Unclaimed({ channelId }: { channelId: ID }) {
   const on = useOnCall(channelId)
-  return <span className="muted">{on ? <>On call: <strong>{on.name}</strong></> : 'Nobody has this yet'}</span>
+  return <span className="muted">{on ? <>On call: <button type="button" className="link-btn" onClick={() => openPanel({ kind: 'channel', channelId, tab: 'alerts' })}>{on.name}</button></> : 'Nobody has this yet'}</span>
 }
 
 function HandOver({ channelId, busy, pick }: { channelId: ID; busy: boolean; pick: (id: ID) => void }) {
@@ -73,9 +72,9 @@ function People({ channelId, pick }: { channelId: ID; pick: (id: ID) => void }) 
 }
 
 const DID = { took: 'took it', handed: 'handed it to', released: 'let it go' }
-function History({ m }: { m: Message }) {
+function History({ m, a }: { m: Message; a: AlertState }) {
   const [open, setOpen] = useState(false)
-  return <Popover open={open} onOpenChange={setOpen} className="alert-history" trigger={<button type="button" className="link-btn">History</button>}>{open && <Events id={m.id} />}</Popover>
+  return <Popover open={open} onOpenChange={setOpen} className="alert-history" trigger={<button type="button" className="link-btn">History</button>}>{open && <><p>First taken {lasted(a.firedAt, a.firstTakenAt!)} after it fired.</p><Events id={m.id} /></>}</Popover>
 }
 function Events({ id }: { id: ID }) {
   const [h, setH] = useState<AlertHistory>(); const [error, setError] = useState('')

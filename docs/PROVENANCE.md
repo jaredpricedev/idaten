@@ -4,9 +4,9 @@ Checked 28 December 2026 on the branch that adds this file. These are facts and 
 
 ## Ours
 
-The code in `cmd/`, `internal/`, `web/src/`, `deploy/`, `test/`, `tools/` and `docs/`, the icon and the drawings. The git history shows that it was written by an AI model (Claude) working for the repository's owner. How much copyright protects AI-written code is a question for a lawyer, and it affects how far any licence can be enforced.
+The code in `cmd/`, `internal/`, `web/src/`, `deploy/`, `test/`, `tools/` and `docs/`, the icon and the drawings. The git history shows that it was written by an AI model (Claude) working for the repository's owner. How much copyright protects AI-written code is a question for a lawyer, and it affects how far any license can be enforced.
 
-**There is no licence yet.** The repository is public, so people can read it (and fork it on GitHub), but have no other right to use it.
+**There is no license yet.** The repository is public, so people can read it (and fork it on GitHub), but have no other right to use it.
 
 | Option | Your employer or customer using it | Others reusing it | With the dependencies |
 |---|---|---|---|
@@ -19,13 +19,13 @@ Check first who owns the work. Employment and subcontract terms can give an empl
 
 ## Third party
 
-The full list, with versions, copyright lines and licence texts, is [`web/public/third-party-notices.txt`](../web/public/third-party-notices.txt). A running server serves it at `/third-party-notices.txt`.
+The full list, with versions, copyright lines and license texts, is [`web/public/third-party-notices.txt`](../web/public/third-party-notices.txt). A running server serves it at `/third-party-notices.txt`.
 
-| Licence | What | What it asks |
+| License | What | What it asks |
 |---|---|---|
-| MIT, ISC, BSD | React, Radix, CodeMirror, Yjs, markdown-it, highlight.js, lucide (with parts from Feather), pgx, Go and others | Keep the copyright and licence text |
-| Apache-2.0 | DOMPurify, which offers "MPL-2.0 OR Apache-2.0"; we take Apache | Keep the licence and notices |
-| OFL-1.1 | Atkinson Hyperlegible Next and Mono fonts | Ship the licence; do not sell the fonts alone. Neither declares a Reserved Font Name |
+| MIT, ISC, BSD | React, Radix, CodeMirror, Yjs, markdown-it, highlight.js, lucide (with parts from Feather), pgx, Go and others | Keep the copyright and license text |
+| Apache-2.0 | DOMPurify, which offers "MPL-2.0 OR Apache-2.0"; we take Apache | Keep the license and notices |
+| OFL-1.1 | Atkinson Hyperlegible Next and Mono fonts | Ship the license; do not sell the fonts alone. Neither declares a Reserved Font Name |
 | Unicode-3.0 | Emoji names and search words | Keep the notice |
 | 0BSD, Unlicense, public domain | tslib, wouter, time zone data | Nothing |
 | PSF-2.0 | argparse: listed, but not in the build | Keep the notice |
@@ -35,7 +35,7 @@ No shipped library or font is GPL, AGPL, LGPL, BUSL, SSPL or CC-BY-SA. Two quali
 - **The container base image** (Red Hat UBI 9 micro) is expected to contain bash and coreutils (GPL) and glibc (LGPL). Muster is a static binary and links none of them; they are separate files in the same image. This list of contents is from public package lists, not from a scan of our image. The SBOM from the CI `scan` job is the check. Red Hat's [UBI FAQ](https://developers.redhat.com/articles/ubi-faq/) says images built on UBI may be redistributed under its EULA. The CA bundle copied from UBI minimal is Mozilla's list (MPL-2.0).
 - **Build and test tools** are not shipped. `lightningcss` (MPL-2.0) minifies CSS during the build. The others are permissive (npm), or are separate programs: Go and Node images, PostgreSQL, Keycloak, Playwright, buildah, Helm and Trivy.
 
-The chart ships one image, Muster's. PostgreSQL (through CloudNativePG), Keycloak, object storage, a TURN server and an AI server are yours to provide, under their own licences. MinIO, which the docs name as one object store that works, is AGPL-3.0; Muster only speaks the S3 protocol to it.
+The chart ships one image, Muster's. PostgreSQL (through CloudNativePG), Keycloak, object storage, a TURN server and an AI server are yours to provide, under their own licenses. MinIO, which the docs name as one object store that works, is AGPL-3.0; Muster only speaks the S3 protocol to it.
 
 ## Formats Muster is compatible with
 
@@ -65,19 +65,33 @@ This compares with one product only. It cannot show that no line resembles other
 
 ## Names and look
 
-Product names are used only to say what Muster works with or imports from. The trademark note is in the README and the notices file. Mattermost's licence file says use of its mark needs approval; whether naming it in a comparison (`PARITY.md`) needs that is for a lawyer.
+Product names are used only to say what Muster works with or imports from. The trademark note is in the README and the notices file. Mattermost's license file says use of its mark needs approval; whether naming it in a comparison (`PARITY.md`) needs that is for a lawyer.
 
-Muster's own: the Atkinson Hyperlegible type (a public font), the cool grey and teal palette, the flag icon, and the notched yellow flag meaning "this needs you". Sidebar, channels, threads and a side panel are the common shape of chat programs. Three overlaps to know about:
+Muster's own: the Atkinson Hyperlegible type (a public font), the cool grey and teal palette, the flag icon, and the notched yellow flag meaning "this needs you". Sidebar, channels, threads and a side panel are the common shape of chat programs. Two overlaps to know about, besides the name:
 
 - **"Catch up"** is also what Slack calls a feature for going through unread messages.
 - **"Playbooks"** and **"Boards"** are Mattermost feature names, and also ordinary words.
-- **The flag yellow `#FFC629`** is the same value Bumble, a dating app, is [listed](https://www.brandcolorcode.com/bumble) as using.
+
+The flag yellow was `#FFC629`, a value one well-known brand uses. It is now `#F6C11D`, chosen here.
+
+### The name needs a decision
+
+"Muster" is an ordinary word, but other software uses it, some of it close to this. Found with two web searches on December 28, 2026, which is not a trademark search:
+
+| Who | What | How close |
+| --- | --- | --- |
+| [MUSTR](https://trademarks.justia.com/900/18/mustr-90018290.html), Adyton PBC | A registered United States trademark (6635496) for a mobile app: readiness, accountability, quick team status checks, for defense and commercial use | Close: nearly the same word, software, teams, defense |
+| [Muster by Sandboxx](https://www.sandboxx.us/?p=85245) | Messaging between military recruiters and recruits | Close: the same word, and messaging |
+| [Muster](https://www.getapp.ca/software/128931/muster) | Advocacy campaign software, since 2014 | The same word, another purpose |
+| [The Muster App](https://apps.apple.com/app/muster-mate/id6761835361) | Safety roles on yachts | The same word, another purpose |
+
+Inside one organization this matters little. Before it is offered to anyone outside, pick another name or have a trademark lawyer clear this one. The name people see is a setting (Administration, Settings, Site name). The binary, chart, environment variables and `muster_` metrics keep the working name until somebody renames them.
 
 ## Keeping it clean
 
 1. Do not copy code, text, styles or artwork from copyleft (GPL, AGPL, LGPL, SSPL) or closed products, Mattermost and Slack included. Do not open their source while writing the same feature. This applies to AI assistants too: say so in their instructions.
 2. Learn a format from public documentation or from data your own systems send. Write down which, next to the code.
-3. Before adding a dependency, read its licence file. Permissive ones only; anything else needs the owner's decision and an entry in `allowed` in `tools/notices/main.go`.
+3. Before adding a dependency, read its license file. Permissive ones only; anything else needs the owner's decision and an entry in `allowed` in `tools/notices/main.go`.
 4. After adding or updating one, run `npm ci` in `web`, then `go run ./tools/notices`, and commit the result. `go test ./...` fails if the list is out of date.
 5. An added font, icon set, image, sound or data file does not show up in the lock file unless it is a package. Add it to `tools/notices` by hand.
 6. Use your own words for interface text, and invented names and IDs in test data.

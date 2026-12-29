@@ -9,7 +9,7 @@ import { rank } from '@/shell/fuzzy'
 import { Load, useLoad } from '@/shell/hooks'
 import { go, useNav } from '@/shell/nav'
 import type { AppDialog } from '@/state/panel'
-import { addUsers, channelTitle, displayName, get, inTeam, loadReceipts, putMessages, useShared, useStore } from '@/state/store'
+import { addUsers, channelTitle, displayName, faceOf, get, inTeam, loadReceipts, putMessages, useShared, useStore } from '@/state/store'
 import { Avatar, Button, Dialog, Input, cx, toast } from '@/ui'
 import { canMove } from './actions'
 import { Readers } from './Receipts'
@@ -82,7 +82,7 @@ const Tick = ({ label, on, set }: { label: string; on: boolean; set: (v: boolean
 
 function Line({ m, on, toggle, start }: { m: Message; on: boolean; toggle: () => void; start: boolean }) {
   const u = useStore((s) => s.users[m.userId]); useEffect(() => { if (start) document.getElementById('mv' + m.id)?.scrollIntoView({ block: 'nearest' }) }, [start, m.id])
-  return <label id={'mv' + m.id} className={cx('mv-line', on && 'on')}><input type="checkbox" checked={on} onChange={toggle} /><Avatar user={u} size={22} /><span className="mv-text"><b className="truncate">{m.props.overrideName || displayName(u)}</b><time className="num">{stamp(m.createdAt)}</time><span className="mv-body truncate">{line(m)}</span></span>{m.replyCount > 0 && <span className="small muted num mv-replies">{m.replyCount === 1 ? '1 reply' : `${m.replyCount} replies`}</span>}</label>
+  return <label id={'mv' + m.id} className={cx('mv-line', on && 'on')}><input type="checkbox" checked={on} onChange={toggle} /><Avatar {...faceOf(m, u)} size={22} /><span className="mv-text"><b className="truncate">{m.props.overrideName || displayName(u)}</b><time className="num">{stamp(m.createdAt)}</time><span className="mv-body truncate">{line(m)}</span></span>{m.replyCount > 0 && <span className="small muted num mv-replies">{m.replyCount === 1 ? '1 reply' : `${m.replyCount} replies`}</span>}</label>
 }
 function Choice({ on, pick, icon, name }: { on: boolean; pick: () => void; icon: ReactNode; name: string }) {
   return <label className={cx('mv-choice', on && 'on')}><input type="radio" className="sr" name="mv-where" checked={on} onChange={pick} />{icon}<span>{name}</span></label>

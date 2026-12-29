@@ -45,7 +45,7 @@ export function OnCall({ channelId }: { channelId: ID }) {
         : <p className="muted small">{v.rota ? 'Nobody in the rota is a member of this channel now.' : 'No rota yet.'}</p>}
       {v.rota && form !== 'rota' && <>
         <ol className="wk-steps">{v.rota.userIds.map((id, i) => <li key={i}>{name(id)}</li>)}</ol>
-        <p className="muted small">{v.rota.turnDays === 1 ? 'One day each' : `${v.rota.turnDays} days each`}, changing at {v.rota.changeAt} ({v.rota.timezone}), counted from {dayName(v.rota.startsOn + 'T12:00')}.</p>
+        <p className="muted small">{v.rota.turnDays === 1 ? 'One day each' : `${v.rota.turnDays} days each`}, changing at {v.rota.changeAt} ({v.rota.timezone}). The first turn {v.rota.startsOn > today() ? 'starts' : 'started'} {dayName(v.rota.startsOn + 'T12:00').replace(/^(Today|Yesterday|Tomorrow)/, (x) => x.toLowerCase())}.</p>
       </>}
       {!!v.swaps.length && <ul className="wk-plainlist" aria-label="Swaps">{v.swaps.map((w) => <li key={w.id}><div className="row"><span className="grow small"><strong>{name(w.userId)}</strong> from {dayTime(w.startsAt)} to {dayTime(w.endsAt)}</span>
         {canManage && <IconButton small label={'Remove the swap for ' + name(w.userId)} onClick={() => void removeSwap(w.id)}><Trash2 size={14} /></IconButton>}</div></li>)}</ul>}

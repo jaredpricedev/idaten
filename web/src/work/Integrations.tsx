@@ -3,6 +3,7 @@ import { Copy, Plus, Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { api, Failure, type List } from '@/api/client'
 import type { ID, IncomingWebhook, OutgoingWebhook, SlashCommand } from '@/api/types'
+import { openPanel } from '@/state/panel'
 import { useStore } from '@/state/store'
 import { ago } from '@/lib/time'
 import { Button, Field, IconButton, Input, Switch, Tabs, ask, toast } from '@/ui'
@@ -12,12 +13,14 @@ import { ErrorBox, Loading, copy, failed, useLoad } from './common'
 export function ChannelIntegrations({ channelId, teamId }: { channelId: ID; teamId: ID }) {
   return <div className="wk-integrations">
     <Incoming channelId={channelId} teamId={teamId} />
-    <Alerts channelId={channelId} />
-    <OnCall channelId={channelId} />
+    <section><h3>Alerts</h3><p className="muted small">Anything Alertmanager, Grafana or Flux posts here becomes an alert one person can take. A rota says who hears about it first.</p>
+      <div><Button small onClick={() => openPanel({ kind: 'channel', channelId, tab: 'alerts' })}>Alerts and on call</Button></div></section>
     <Outgoing channelId={channelId} teamId={teamId} />
     <Commands teamId={teamId} />
   </div>
 }
+
+export function ChannelAlerts({ channelId }: { channelId: ID }) { return <div className="wk-integrations"><OnCall channelId={channelId} /><Alerts channelId={channelId} /></div> }
 
 function Section({ title, about, add, children }: { title: string; about: string; add: (close: () => void) => ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(false)

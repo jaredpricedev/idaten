@@ -15,7 +15,7 @@ A sender that already posts to Mattermost or Slack needs only a new address.
 | Flux | `Provider` with `type: generic` and the hook in the `address` key of its Secret; select events with an `Alert` |
 | Argo CD | `service.webhook.muster` in `argocd-notifications-cm`, with a template that posts `{"text": "..."}` or `{"attachments": [...]}` |
 
-Accepted: JSON, or a form with `payload=`. Fields: `text`, `channel`, `username`, `icon_url`, `attachments` (colour, fields, links, image), simple Slack `blocks`, `priority`. The reply is the plain text `ok`.
+Accepted: JSON, or a form with `payload=`. Fields: `text`, `channel`, `username`, `icon_url`, `attachments` (color, fields, links, image), simple Slack `blocks`, `priority`. The reply is the plain text `ok`.
 
 - Text over 16,000 characters becomes several messages, split between lines. Code blocks stay closed.
 - `channel` is ignored while the webhook is locked (the default). Unlocked, it may name a public channel of the team, or a private channel the creator is in. Direct messages are not supported.

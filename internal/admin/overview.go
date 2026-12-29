@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 type health struct {
 	Name   string `json:"name"`
 	OK     bool   `json:"ok"`
+	Off    bool   `json:"off"` // not set up, which is a choice and not a fault
 	Detail string `json:"detail"`
 }
 type pod struct {
@@ -60,13 +62,14 @@ func (s *service) overview(c *core.Ctx) error {
 	ctx := c.Context()
 	var n counts
 	db := s.app.DB
+	zone := cmp.Or(c.User.Timezone, "UTC") // "today" is the reader's
 	err := db.QueryRow(ctx, `SELECT
 		(SELECT count(*) FROM users WHERE kind='person' AND deactivated_at IS NULL),
-		(SELECT count(*) FROM users WHERE kind='person' AND last_active_at >= date_trunc('day',now(),'UTC')),
+		(SELECT count(*) FROM users WHERE kind='person' AND last_active_at >= date_trunc('day',now(),$1)),
 		(SELECT count(*) FROM teams WHERE archived_at IS NULL),
 		(SELECT count(*) FROM channels WHERE team_id IS NOT NULL AND archived_at IS NULL),
-		(SELECT count(*) FROM messages WHERE created_at >= date_trunc('day',now(),'UTC')),
-		pg_database_size(current_database())`).Scan(&n.Users, &n.ActiveToday, &n.Teams, &n.Channels, &n.MessagesToday, &n.DatabaseBytes)
+		(SELECT count(*) FROM messages WHERE created_at >= date_trunc('day',now(),$1)),
+		pg_database_size(current_database())`, zone).Scan(&n.Users, &n.ActiveToday, &n.Teams, &n.Channels, &n.MessagesToday, &n.DatabaseBytes)
 	if err != nil {
 		return err
 	}
@@ -96,9 +99,9 @@ func (s *service) overview(c *core.Ctx) error {
 		return err
 	}
 	days, err := collect(ctx, db, func(d *dayCount) []any { return []any{&d.Day, &d.Count} }, `SELECT to_char(d,'YYYY-MM-DD'), COALESCE(x.n,0)
-		FROM generate_series((now() AT TIME ZONE 'UTC')::date - 29, (now() AT TIME ZONE 'UTC')::date, interval '1 day') d
-		LEFT JOIN (SELECT (created_at AT TIME ZONE 'UTC')::date AS day, count(*) AS n FROM messages WHERE created_at >= date_trunc('day',now(),'UTC') - interval '29 days' GROUP BY 1) x ON x.day=d::date
-		ORDER BY 1`)
+		FROM generate_series((now() AT TIME ZONE $1)::date - 29, (now() AT TIME ZONE $1)::date, interval '1 day') d
+		LEFT JOIN (SELECT (created_at AT TIME ZONE $1)::date AS day, count(*) AS n FROM messages WHERE created_at >= date_trunc('day',now(),$1) - interval '29 days' GROUP BY 1) x ON x.day=d::date
+		ORDER BY 1`, zone)
 	if err != nil {
 		return err
 	}
@@ -110,21 +113,22 @@ func (s *service) health(ctx context.Context) []health {
 	cfg := s.app.Cfg
 	checks := []struct {
 		name string
+		off  bool
 		fn   func(context.Context) (bool, string)
 	}{
-		{"Database", func(ctx context.Context) (bool, string) {
+		{"Database", false, func(ctx context.Context) (bool, string) {
 			if err := s.app.DB.Ping(ctx); err != nil {
 				return false, "Cannot reach the database: " + err.Error()
 			}
 			return true, "Reachable"
 		}},
-		{"Event listener", func(context.Context) (bool, string) {
+		{"Event listener", false, func(context.Context) (bool, string) {
 			if s.app.ListenerReady == nil || !s.app.ListenerReady() {
 				return false, "This pod is not receiving events. Check MUSTER_DATABASE_LISTEN_URL points past the connection pooler."
 			}
 			return true, "Attached"
 		}},
-		{"File storage", func(ctx context.Context) (bool, string) {
+		{"File storage", false, func(ctx context.Context) (bool, string) {
 			if s.app.Blobs == nil {
 				return false, "No storage is configured."
 			}
@@ -133,9 +137,9 @@ func (s *service) health(ctx context.Context) []health {
 			}
 			return true, "Writable"
 		}},
-		{"Keycloak", func(ctx context.Context) (bool, string) {
+		{"Keycloak", cfg.OIDC.Issuer == "", func(ctx context.Context) (bool, string) {
 			if cfg.OIDC.Issuer == "" {
-				return true, "Not configured; local sign-in only"
+				return true, "Not set up, so people sign in with a password here"
 			}
 			base := cfg.OIDC.Issuer
 			if cfg.OIDC.InternalURL != "" {
@@ -143,9 +147,9 @@ func (s *service) health(ctx context.Context) []health {
 			}
 			return reach(ctx, cfg.OIDC.CAFile, base+"/.well-known/openid-configuration")
 		}},
-		{"Jira", func(ctx context.Context) (bool, string) {
+		{"Jira", cfg.Jira.URL == "", func(ctx context.Context) (bool, string) {
 			if cfg.Jira.URL == "" {
-				return true, "Not configured"
+				return true, "Not set up"
 			}
 			ok, detail := reach(ctx, cfg.Jira.CAFile, cfg.Jira.URL+"/status")
 			if !ok { // Jira Cloud and some proxies do not serve /status; the API itself always answers, if only to refuse
@@ -153,9 +157,9 @@ func (s *service) health(ctx context.Context) []health {
 			}
 			return ok, detail
 		}},
-		{"Email", func(context.Context) (bool, string) {
+		{"Email", cfg.SMTP.Host == "", func(context.Context) (bool, string) {
 			if cfg.SMTP.Host == "" {
-				return true, "Not configured; email notifications are off"
+				return true, "Not set up, so nothing is sent by email"
 			}
 			return true, fmt.Sprintf("Configured: %s:%d", cfg.SMTP.Host, cfg.SMTP.Port)
 		}},
@@ -171,12 +175,12 @@ func (s *service) health(ctx context.Context) []health {
 			done := make(chan health, 1)
 			go func() {
 				ok, detail := ch.fn(cctx)
-				done <- health{ch.name, ok, detail}
+				done <- health{ch.name, ok, ch.off, detail}
 			}()
 			select {
 			case out[i] = <-done:
 			case <-cctx.Done():
-				out[i] = health{ch.name, false, "No answer within 2 seconds"}
+				out[i] = health{ch.name, false, false, "No answer within 2 seconds"}
 			}
 		}()
 	}

@@ -18,3 +18,7 @@ CREATE INDEX CONCURRENTLY messages_ack ON messages(created_at) WHERE ack_request
 -- A decision or answer mark lives in the message itself (props.mark), so reading a channel costs nothing extra; this finds them per channel.
 DROP INDEX CONCURRENTLY IF EXISTS messages_marked;
 CREATE INDEX CONCURRENTLY messages_marked ON messages(channel_id, seq DESC) WHERE props ? 'mark';
+
+-- My work and Catch up look for the open cards with one person's name on them.
+DROP INDEX CONCURRENTLY IF EXISTS cards_assignee;
+CREATE INDEX CONCURRENTLY cards_assignee ON cards(assignee_id) WHERE done_at IS NULL;

@@ -162,8 +162,7 @@ func (s *messages) pendingItems(ctx context.Context, u *core.User, ids []core.ID
 		task.DueAt = nil
 		return nil
 	}, `SELECT r.id,r.name,t.id,t.title,t.due_at,COALESCE(t.due_at,r.started_at) FROM run_tasks t JOIN runs r ON r.id=t.run_id
-		JOIN team_members tm ON tm.team_id=r.team_id AND tm.user_id=$1
-		WHERE t.assignee_id=$1 AND t.state IN ('open','in_progress') AND r.status='active' AND (r.channel_id IS NULL OR r.channel_id=ANY($2))
+		WHERE t.assignee_id=$1 AND t.state IN ('open','in_progress') AND r.status='active' AND r.channel_id=ANY($2)
 		ORDER BY t.due_at NULLS LAST LIMIT 100`, u.ID, ids)
 
 	// A turn is at the step the line has reached, so what a run offers there can be read in the same query. The rule is

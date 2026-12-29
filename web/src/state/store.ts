@@ -34,6 +34,8 @@ export const can = (p: string) => { const m = get().me; return !!m && (m.permiss
 const byId = <T extends { id: ID }>(l: T[]) => Object.fromEntries(l.map((x) => [x.id, x])) as Record<ID, T>
 const patch = <T,>(m: Record<ID, T>, id: ID, p: Partial<T>) => (m[id] ? { ...m, [id]: { ...m[id], ...p } } : m)
 export const draftKey = (c: ID, r?: ID | null) => (r ? c + ':' + r : c)
+/** The face of a message: the person, or the name and picture a webhook or bot gave itself. Props for Avatar. */
+export const faceOf = (m: Pick<Message, 'props'>, user?: User | null) => { const n = m.props?.overrideName, i = m.props?.overrideIcon; return { user: n ? { id: n, username: n, displayName: n, avatarFileId: null } : user, src: i?.startsWith('/') ? i : undefined } }
 export const displayName = (u?: Pick<User, 'displayName' | 'username'> | null) => u?.displayName || u?.username || 'Unknown'
 export function channelTitle(c: Pick<MyChannel, 'kind' | 'name'> & { memberIds?: ID[] }, s = get()): string {
   if (c.kind !== 'dm' && c.kind !== 'group') return c.name

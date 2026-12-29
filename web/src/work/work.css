@@ -265,3 +265,4 @@ a.wk-rowmain:hover { text-decoration: none; }
 .wk-bcard > .icon-btn { position: absolute; top: 3px; right: 3px; } .wk-bcard-main { padding-right: 5px; } .wk-bcard-title { padding-right: 24px; }
 .wk-card-meta > span:not(.wk-chip) { padding-inline: 6px; }
 @media (hover: none) { .wk-keys kbd, .wk-foot-hint kbd { display: none; } .wk-keys { display: none; } .wk-foot-hint:has(kbd) { visibility: hidden; } }
+.wk-rota-row { width: 100%; font-size: var(--t-sm); }

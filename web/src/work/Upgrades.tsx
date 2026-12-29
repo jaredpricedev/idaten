@@ -125,7 +125,7 @@ function UpgradeCard({ u, board, now, single, apply }: { u: Upgrade; board: Upgr
       {step.differs && <p className="up-warn">▲ Marked done, and what is read now differs. {step.differs}</p>}
       {step.state === 'unsure' && <p className="muted">A later step is done and nobody confirmed this one.</p>}
       {reports.length > 0 ? <ul className="wk-checks">{reports.map(({ env, r }) => <li key={env}><strong>{env}</strong> {r ? <><span className="mono">{r.versions.join(' and ')}</span> <span className="muted">reported {reportAge(r)}</span></> : <span className="muted">no version reported</span>}</li>)}</ul>
-        : step.kind === 'upgraded' && step.state !== 'done' && <p className="muted">Nothing reports the version on {stage?.name}, so somebody marks this.</p>}
+        : step.kind === 'upgraded' && step.state !== 'done' && <p className="muted">Nothing reports the version on {stage?.name}, so mark this by hand.</p>}
       {step.kind === 'pause' && !step.mark && <p className="muted">Leave the times empty and it is on from now until somebody lifts it. This writes down what you agreed; nothing is paused for you.</p>}
       {(step.run || step.playbook) && <RunOfStep u={u} step={step} teamId={u.teamId} />}
       <form className="up-form" onSubmit={(e) => { e.preventDefault(); if (step.kind === 'ticket') void send('ticket', '', { ticket: d.text ?? '' }); else if (step.state !== 'done' || pauseOn) void mark() }}>
@@ -135,7 +135,7 @@ function UpgradeCard({ u, board, now, single, apply }: { u: Upgrade; board: Upgr
           {step.state !== 'done' && <Button type="submit" kind={standIn || !current || step.offer === 'start' ? undefined : 'primary'} busy={busy}>{verb}{standIn && `, for the ${step.role}`}</Button>}
           {pauseOn && (d.from !== undefined || d.to !== undefined) && <Button type="submit" busy={busy}>Change the times</Button>}
           {pauseOn && <Button kind={u.liftable.includes(step.id) ? 'primary' : undefined} busy={busy} onClick={() => void send('lift', step.id, { text: d.text ?? '' })}>Lift it</Button>}
-          {current && !u.blocked && <Button kind="quiet" disabled={busy} onClick={() => (d.text?.trim() ? void send('blocked', step.id, { text: d.text }) : setErr('Say in the note what it is waiting for.'))}>It is waiting for something</Button>}
+          {current && !u.blocked && <Button kind="quiet" disabled={busy} onClick={() => (d.text?.trim() ? void send('blocked', step.id, { text: d.text }) : setErr('Say in the note what it is waiting for.'))}>Report a blocker</Button>}
           {current && u.blocked && <Button disabled={busy} onClick={() => void send('unblocked')}>No longer waiting</Button>}
           {step.state === 'done' && <Button kind="quiet" disabled={busy} onClick={() => void send('undo', step.id, { text: d.text ?? '' })}>Take it back</Button>}</>}
         {!u.currentId && !u.liftable.length && !held.length && <Button kind={gaps.length ? undefined : 'primary'} busy={busy} onClick={() => void send('finish', '', { text: d.text ?? '' })}>{gaps.length ? `Finish with ${gaps.length} not confirmed` : 'Finish'}</Button>}

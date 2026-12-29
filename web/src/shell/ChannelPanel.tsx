@@ -5,7 +5,7 @@ import type { ChannelMember, ChannelTeam, FileInfo, ID, Marked, Message, MyChann
 import { ask, Avatar, Button, Empty, Field, IconButton, Input, Menu, Select, Switch, TextArea, toast } from '@/ui'
 import { bytes } from '@/lib/bytes'
 import { channelTitle, displayName, need, addUsers, putChannel, putMessages, get, set, useStore, useUser } from '@/state/store'
-import { openDialog, openPanel, type Panel } from '@/state/panel'
+import { openDialog, openPanel, usePanel, type Panel } from '@/state/panel'
 import { on } from '@/state/socket'
 import { dayTime, stamp } from '@/lib/time'
 import { copyLink, leaveChannel, setMine } from './actions'
@@ -14,20 +14,22 @@ import { fail, Load, useDebounced, useLoad, Wait } from './hooks'
 import { go } from './nav'
 import { isDirect } from './sections'
 
-const Integrations = lazy(() => import('@/work').then((m) => ({ default: m.ChannelIntegrations }))), Subscriptions = lazy(() => import('@/work').then((m) => ({ default: m.JiraSubscriptions })))
+const Integrations = lazy(() => import('@/work').then((m) => ({ default: m.ChannelIntegrations }))), ChannelAlerts = lazy(() => import('@/work').then((m) => ({ default: m.ChannelAlerts }))), Subscriptions = lazy(() => import('@/work').then((m) => ({ default: m.JiraSubscriptions })))
 const channelTeams = (id: ID, s?: AbortSignal) => api.get<List<ChannelTeam>>(`/channels/${id}/teams`, undefined, s)
 const Markdown = lazy(() => import('@/lib/markdown').then((m) => ({ default: m.Markdown })))
 type Tab = NonNullable<Extract<Panel, { kind: 'channel' }>['tab']>
 
 export function ChannelPanel({ channelId, tab }: { channelId: ID; tab?: Tab }) {
   const mine = useStore((s) => s.channels[channelId]); const jira = useStore((s) => !!s.settings?.jiraEnabled); const l = useLoad((s) => (get().channels[channelId] ? Promise.resolve(null) : api.get<MyChannel>('/channels/' + channelId, undefined, s)), [channelId]); const c = mine ?? l.data ?? undefined
-  const [t, setT] = useState<Tab>(tab ?? 'about'); useEffect(() => { if (tab) setT(tab) }, [tab])
+  const [t, setT] = useState<Tab>(tab ?? 'about'), asked = usePanel((s) => s.panel); useEffect(() => { if (tab) setT(tab) }, [tab, asked])
+  const alerting = useStore((s) => !!s.timelines[channelId]?.ids.some((i) => s.messages[i]?.props?.alert)) || t === 'alerts' // the tab is there where alerts are, and from Integrations before the first one
   if (!c) return <><Head title="Channel" /><Load from={l}>{() => <Wait />}</Load></>
-  const direct = isDirect(c), home = !!get().teams[c.teamId ?? '']?.role; const tabs: [Tab, string][] = [['about', 'About'], ['members', 'Members'], ['pins', 'Pins'], ['decisions', 'Decisions'], ['files', 'Files'], ...(mine ? [['notifications', 'Notifications'] as [Tab, string]] : []), ...(!direct && home ? [['integrations', 'Integrations'] as [Tab, string]] : []), ...(!direct && jira ? [['jira', 'Jira'] as [Tab, string]] : [])]
+  const direct = isDirect(c), home = !!get().teams[c.teamId ?? '']?.role; const tabs: [Tab, string][] = [['about', 'About'], ...(!direct && home && alerting ? [['alerts', 'Alerts'] as [Tab, string]] : []), ['members', 'Members'], ['pins', 'Pins'], ['decisions', 'Decisions'], ['files', 'Files'], ...(mine ? [['notifications', 'Notifications'] as [Tab, string]] : []), ...(!direct && home ? [['integrations', 'Integrations'] as [Tab, string]] : []), ...(!direct && jira ? [['jira', 'Jira'] as [Tab, string]] : [])]
   return <><Head title={channelTitle(c)} />
     <div className="tabs panel-tabs" role="tablist" aria-label="Channel details" onKeyDown={(e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; const i = tabs.findIndex(([k]) => k === t), n = tabs[(i + d + tabs.length) % tabs.length][0]; setT(n); (e.currentTarget.children[(i + d + tabs.length) % tabs.length] as HTMLElement).focus() }}>{tabs.map(([k, n]) => <button key={k} role="tab" className="tab" aria-selected={t === k} tabIndex={t === k ? 0 : -1} onClick={() => setT(k)}>{n}</button>)}</div>
     <div className="panel-body scroll" role="tabpanel">
       {t === 'about' && <About c={c} joined={!!mine} />}{t === 'members' && <Members c={c} />}{t === 'pins' && <Pins c={c} />}{t === 'decisions' && <Decisions c={c} />}{t === 'files' && <FilesTab c={c} />}{t === 'notifications' && mine && <Notify c={mine} />}
+      {t === 'alerts' && <div className="panel-pad"><Suspense fallback={<Wait />}><ChannelAlerts channelId={c.id} /></Suspense></div>}
       {t === 'integrations' && c.teamId && <div className="panel-pad"><Suspense fallback={<Wait />}><Integrations channelId={c.id} teamId={c.teamId} /></Suspense></div>}{t === 'jira' && <div className="panel-pad"><Suspense fallback={<Wait />}><Subscriptions channelId={c.id} /></Suspense></div>}
     </div></>
 }

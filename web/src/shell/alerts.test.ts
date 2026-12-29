@@ -83,8 +83,8 @@ describe('closing notifications that have been read', () => {
 
 describe('a resolved alert', () => {
   const a: AlertState = { state: 'resolved', owner: 'u', takenAt: '2026-01-01T10:03:00Z', firstTakenAt: '2026-01-01T10:03:00Z', firedAt: '2026-01-01T10:00:00Z', resolvedAt: '2026-01-01T12:05:00Z' }
-  it('says who had it and how long it took', () => {
-    expect(outcome(a, 'Dana')).toBe('Resolved in 2 h 5 min. Dana had it, first taken after 3 min.')
+  it('says how long it took and who had it', () => {
+    expect(outcome(a, 'Dana')).toBe('Resolved in 2 h 5 min. Dana had it.')
     expect(outcome({ ...a, owner: null, firstTakenAt: null }, '')).toBe('Resolved in 2 h 5 min. Nobody took it.')
     expect(lasted(a.firedAt, a.firedAt)).toBe('less than a minute')
   })

@@ -6,7 +6,7 @@
 .up-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--s3); }
 .up-head h2 { border: 0; padding: 0; font-size: var(--t-lg); } .up-head h2 a { color: inherit; }
 .up-head .up-end { margin-left: auto; align-self: center; display: flex; gap: var(--s2); }
-.up-line { display: flex; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: thin; }
+.up-line { display: flex; overflow-x: auto; margin: -3px -5px 0; padding: 5px 5px 6px; scrollbar-width: thin; }
 .up-group { flex: 1 0 auto; min-width: 0; } .up-group > span { display: block; font-size: var(--t-xs); font-weight: 650; color: var(--ink-2); padding: 0 0 6px 2px; }
 .up-group ol { display: flex; }
 .up-step { position: relative; flex: 1 0 104px; display: flex; flex-direction: column; align-items: flex-start; }
