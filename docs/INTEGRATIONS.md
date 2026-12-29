@@ -30,6 +30,26 @@ Raw Alertmanager v4, Grafana and Flux JSON is recognised by its shape.
 - Alerts are grouped by `groupKey`. Repeats and the resolved notice edit the first message. After it is resolved, the next firing posts a new message.
 - Flux events are grouped by object. Repeated errors edit one message and count the failures. The next non-error event (except `Progressing`) marks it recovered.
 - An edit does not notify anyone. A deleted message is posted afresh.
+- Only raw payloads are recognised. Alertmanager `slack_configs`, Grafana's Slack contact point and a Flux `Provider` of `type: slack` post ordinary messages: they cannot be taken and nobody on call is told. Use `webhook_configs`, the Webhook contact point and `type: generic`.
+- A Flux `Alert` needs `eventSeverity: info` for recoveries to arrive.
+
+### Taking an alert
+
+A firing alert message can be taken ("I've got this"), handed to another member of the channel, taken over or let go by anyone who may post there. Guests may not. A message that groups several alerts is one alert.
+
+- The owner stays through repeats and changes of severity or count. When the alert resolves, the message says who had it and how long it took to take and to resolve. Firing again is a new message with no owner.
+- Taking somebody else's alert asks first. If two people press at once, one gets it and the other is told who did.
+- Being handed an alert puts it on your Catch up and notifies you. Nothing is posted to the channel; the message keeps a history.
+- A Flux object that is only `Progressing` is not an alert until it fails.
+- Alerts that were firing when the server was upgraded can be taken at once.
+
+### On call
+
+A channel admin sets a rota in the channel panel, under Integrations: people in order, turns of 1 to 28 days, the first day, and the time and time zone at which turns change. The change stays at that wall-clock time across daylight saving. A swap puts one person on call for a period.
+
+- The person on call gets a Catch up entry and a notification for each new firing alert. If they are already notified of it (they are mentioned, or follow all messages there), they are not notified twice. Taking the alert clears the entry.
+- Muting the channel does not stop it. Do not disturb, quiet hours and turning push or email off still apply, so **this is not a pager**: keep your paging tool for anything that must wake somebody.
+- Somebody in the rota who has left the channel is passed over and the next in order covers.
 
 ## Outgoing webhooks
 
@@ -88,10 +108,20 @@ Off unless `MUSTER_AI_BASE_URL` is set to an OpenAI-compatible server (vLLM, Oll
 
 ## Notifications
 
+### Mark read
+
+Push and desktop notifications carry a "Mark read" button where the browser supports buttons (`Notification.maxActions`); clicking the notification itself still opens the message. The service worker makes the request with your session, without opening Muster. If it fails (offline, signed out) the notification comes back and says so.
+
+A message that asks you for an acknowledgement has "Acknowledge" instead, never "Mark read", and only when the notification shows its words: not for a burn-on-read message, nor if this device could not fetch the text. It can repeat, or wait in Catch up; it is not cleared by reading.
+
+While Muster is open on a device, reading a channel or thread anywhere closes its notifications there.
+
+Emails have no such link, on purpose: mail scanners and previewers open links, so a link that changes something would fire by itself.
+
 Every decision is written to `GET /notifications/log`, so a person can see why they were or were not told. At send time, in order:
 
 1. Deleted message, deactivated account or lost access: nothing is sent.
-2. Already read, muted channel, or notifications off for the channel: nothing is sent.
+2. Already read, muted channel, or notifications off for the channel: nothing is sent. An alert handed to you or raised while you are on call ignores mute and the channel's setting, and a hand-over is sent even if you had read the message.
 3. Do not disturb: held until it ends (dropped after a day).
 4. Quiet hours, in your time zone: held until they end.
 5. Using Muster in the last 75 seconds: rechecked every minute, up to 5 times.
@@ -108,7 +138,7 @@ Run `muster vapid` once and set `MUSTER_VAPID_PRIVATE_KEY`, `MUSTER_VAPID_PUBLIC
 
 With `MUSTER_PUSH_ID_ONLY=true` (the default), and always for marked channels, a push holds ids and "New message".
 
-Service worker payload: `{title, body, url, tag, messageId, channelId, rootId}`. A test push has only `title, body, url, tag`. `url` is `<public url>/m/<messageId>`.
+Service worker payload: `{title, body, url, tag, messageId, channelId, rootId, seq, threadOnly}`, with `ask` when an acknowledgement is owed and `keep` for a reminder (ids, numbers and flags only). A test push has only `title, body, url, tag`. `url` is `<public url>/m/<messageId>`.
 
 ### Email
 

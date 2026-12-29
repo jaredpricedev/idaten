@@ -191,26 +191,8 @@ func (s *messages) threadRead(c *core.Ctx) error {
 	if err := c.Bind(&in); err != nil {
 		return err
 	}
-	ctx := c.Context()
 	if x.Member {
-		err = s.publish(ctx, func(tx *core.Tx) error {
-			// Reading a thread does not start following it. The position never moves back: clearing an older reply after
-			// answering must not make my own answer unread.
-			if err := tx.QueryRow(ctx, `INSERT INTO threads_followed AS f(root_id,user_id,following,last_read_seq) VALUES($1,$2,false,$3)
-				ON CONFLICT (root_id,user_id) DO UPDATE SET last_read_seq=GREATEST(f.last_read_seq,$3),
-				mention_count=(SELECT count(*) FROM mentions n JOIN messages m ON m.id=n.message_id WHERE n.user_id=$2 AND n.reason<>'thread' AND m.root_id=$1 AND n.seq>GREATEST(f.last_read_seq,$3))
-				RETURNING last_read_seq`, root.ID, c.User.ID, in.Seq).Scan(&in.Seq); err != nil {
-				return err
-			}
-			if _, err := tx.Exec(ctx, `UPDATE mentions n SET done_at=now() FROM messages m WHERE n.user_id=$2 AND n.done_at IS NULL AND m.id=n.message_id AND (m.root_id=$1 OR m.id=$1) AND n.seq<=$3`, root.ID, c.User.ID, in.Seq); err != nil {
-				return err
-			}
-			if err := tx.Emit(ctx, core.ToUser(c.User.ID), "thread.read", map[string]any{"rootId": root.ID, "seq": in.Seq}); err != nil {
-				return err
-			}
-			return tx.Emit(ctx, core.ToUser(c.User.ID), "catchup.changed", nil)
-		})
-		if err != nil {
+		if err := s.readThreadTo(c.Context(), c.User.ID, root.ID, in.Seq); err != nil {
 			return err
 		}
 		if x.Channel.ReceiptsSince != nil {
@@ -218,4 +200,26 @@ func (s *messages) threadRead(c *core.Ctx) error {
 		}
 	}
 	return c.NoContent()
+}
+
+// readThreadTo records that a member has read a thread up to seq. The position never moves back.
+func (s *messages) readThreadTo(ctx context.Context, user, root core.ID, seq int64) error {
+	return s.publish(ctx, func(tx *core.Tx) error {
+		// Reading a thread does not start following it. The position never moves back: clearing an older reply after
+		// answering must not make my own answer unread.
+		var now int64
+		if err := tx.QueryRow(ctx, `INSERT INTO threads_followed AS f(root_id,user_id,following,last_read_seq) VALUES($1,$2,false,$3)
+			ON CONFLICT (root_id,user_id) DO UPDATE SET last_read_seq=GREATEST(f.last_read_seq,$3),
+			mention_count=(SELECT count(*) FROM mentions n JOIN messages m ON m.id=n.message_id WHERE n.user_id=$2 AND n.reason<>'thread' AND m.root_id=$1 AND n.seq>GREATEST(f.last_read_seq,$3))
+			RETURNING last_read_seq`, root, user, seq).Scan(&now); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE mentions n SET done_at=now() FROM messages m WHERE n.user_id=$2 AND n.done_at IS NULL AND m.id=n.message_id AND (m.root_id=$1 OR m.id=$1) AND n.seq<=$3`, root, user, min(seq, now)); err != nil {
+			return err
+		}
+		if err := tx.Emit(ctx, core.ToUser(user), "thread.read", map[string]any{"rootId": root, "seq": now}); err != nil {
+			return err
+		}
+		return tx.Emit(ctx, core.ToUser(user), "catchup.changed", nil)
+	})
 }

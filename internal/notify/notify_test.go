@@ -254,6 +254,27 @@ func TestSendTimeRules(t *testing.T) {
 	e.want(left, "no longer read", true)
 }
 
+// An alert handed to somebody, or theirs because they are on call, is addressed to them by name.
+func TestAlertNotifications(t *testing.T) {
+	e := setup(t)
+	e.subscribe(e.sam, "a")
+	row := func(msg core.ID, reason string) (id int64) {
+		id = e.queue(msg, "push")
+		e.Exec(`UPDATE notification_queue SET payload=jsonb_build_object('reason',$2::text) WHERE id=$1`, id, reason)
+		return id
+	}
+	e.Exec(`UPDATE channel_members SET muted=true, notify='none' WHERE user_id=$1`, e.sam.ID)
+	old := e.message("", false)
+	call := row(e.message("", false), "oncall")
+	e.work()
+	e.want(call, "Sent to 1 browser", true)
+	e.Exec(`UPDATE channel_members SET last_read_seq=$2 WHERE user_id=$1`, e.sam.ID, e.seq)
+	handed, seen := row(old, "handover"), row(old, "oncall")
+	e.work()
+	e.want(handed, "Sent to 1 browser", true) // news even though the message was read
+	e.want(seen, "already read", true)
+}
+
 // fakeSMTP accepts one message at a time and returns what was sent.
 func fakeSMTP(t *testing.T) (string, int, chan string) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")

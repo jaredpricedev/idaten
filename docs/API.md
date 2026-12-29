@@ -52,6 +52,7 @@ Times are RFC 3339 UTC. PATCH changes only the fields sent.
 | `POST /messages/{id}/forward` `{channelId, comment}` · `PUT\|DELETE /messages/{id}/saved` `{remindAt}` |
 | `GET /channels/{id}/pins` → items `Message` · `GET /saved` → items `Saved` |
 | `GET /threads?filter=unread\|all&cursor` → items `ThreadSummary` · `PUT /messages/{id}/follow` `{following}` · `POST /messages/{id}/thread/read` `{seq}` |
+| `POST /messages/{id}/read` | from the message id alone, as a notification's "Mark read" does: reads the channel up to it, or the thread if it is a reply only in the thread. Never moves a read position back; leaves an owed acknowledgement owed. Emits what reading in the app emits |
 | `GET /catch-up` → `CatchUp` · `POST /catch-up/done` `{messageIds}` or `{all:true}`; `{messageIds, undo:true}` puts back what the call that cleared them cleared |
 | `PUT /drafts` `{channelId,rootId,body,props}` (empty body deletes; syncs to my other devices) |
 | `GET /scheduled` · `POST /scheduled` `{channelId,rootId,body,fileIds,priority,sendAt}` · `PATCH /scheduled/{id}` · `DELETE /scheduled/{id}` · `POST /scheduled/{id}/send` |
@@ -119,6 +120,9 @@ Calls.
 | `GET /teams/{id}/commands` · `POST` · `DELETE /commands/{id}` · `POST /channels/{id}/commands` `{text,rootId}` → `{ephemeral?: string, message?: Message, open?: string}` |
 | `GET /bots` · `POST /bots` `{username,displayName}` · `PATCH /bots/{id}` · `POST /bots/{id}/tokens` · `DELETE /bots/{id}/tokens/{tid}` |
 | `POST /ai/summarize` `{channelId,sinceSeq}` or `{rootId}` → `{text, messageIds}` · `POST /ai/rewrite` `{text,instruction}` · `POST /ai/ask` `{question,channelId}` → `{text, sources: ID[]}` (only what the caller can read) |
+| `PUT /messages/{id}/alert/owner` `{userId, expect}` → `AlertState` | take (`userId` = me), hand over, or let go (`userId` null). `expect` is who the caller believes has it (null: nobody); a mismatch is 409 naming the owner, with `fields.owner`. Needs posting rights in the channel; not guests |
+| `GET /messages/{id}/alert` → `AlertHistory` · `GET /channels/{id}/alerts?state=open\|taken\|resolved` → `AlertList` | `open` is firing with no owner. `firing` and `unowned` count the whole channel; items are the newest 50 |
+| `GET\|PUT\|DELETE /channels/{id}/rota` → `RotaView` (`PUT` takes a `Rota`) · `POST /channels/{id}/rota/swaps` `{userId,startsAt,endsAt}` · `DELETE /channels/{id}/rota/swaps/{swapId}` | changes need channel management; audited |
 | `POST /push` `{endpoint,keys:{p256dh,auth}}` · `DELETE /push` `{endpoint}` · `POST /push/test` · `GET /notifications/log` items `{at,kind,messageId,outcome}` — tells a person why they were or were not notified |
 
 ## Admin (admin) — permission in brackets
@@ -142,7 +146,7 @@ Durable events (type → data):
 `message.new` `{message, mentions: ID[], user: User}` · `message.updated` `{message}` · `message.deleted` `{id, channelId, rootId}` · `reaction.changed` `{messageId, channelId, reactions}` · `message.acked` `{messageId, channelId, acks}` · `thread.updated` `{rootId, channelId, replyCount, lastReplyAt, repliers}`
 `channel.created|updated|archived` `{channel: Channel}` · `channel.member_added|member_removed` `{channelId, userId}` · `membership.changed` `{channelId?, teamId?, joined}` (to me; refetch that channel or team) · `team.updated` `{team}` · `team.member_added|member_removed`
 To me only: `channel.read` `{channelId, seq, unread, mentionCount}` · `thread.read` `{rootId, seq}` · `mention` `{messageId, channelId, reason}` · `catchup.changed` `{}` · `draft.changed` `{draft}` · `sections.changed` `{teamId}` · `prefs.changed` `{prefs}` · `saved.changed` `{messageId, saved}` · `reminder` `{message, channel}` · `session.revoked` `{sessionId}`
-`user.updated` `{user}` · `settings.changed` `{key}` · `emoji.changed` `{}` · `bookmarks.changed` `{channelId}`
+`user.updated` `{user}` · `settings.changed` `{key}` · `emoji.changed` `{}` · `bookmarks.changed` `{channelId}` · `rota.changed` `{channelId}`
 `jira.updated` `{issue}` to channels linked to the issue · `board.changed` `{boardId}` · `card.changed` `{card}` / `card.deleted` `{id, boardId}` · `upgrade.changed` `{teamId, upgradeId}` (refetch) · `run.updated` `{run: Run}` · `run.task` `{runId, task}` 
 `page.changed` `{page}` · `page.deleted` `{id, channelId}` · `page.update` `{pageId, id, update?: base64, connId}` · `call.updated` `{call}`
 To me only, when a DM or group call starts: `call.ringing` `{callId, channelId, userId}`

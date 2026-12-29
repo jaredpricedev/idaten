@@ -8,6 +8,7 @@ import { clock, daysAgo, dayName, full } from '@/lib/time'
 import { openDialog, openPanel } from '@/state/panel'
 import { discardFailed, displayName, retrySend, useStore, type LocalMessage } from '@/state/store'
 import { Avatar, Button, IconButton, cx } from '@/ui'
+import { AlertBar } from './AlertBar'
 import { Files } from './Files'
 import { Ack, Answered, Attachments, Burning, CallNote, Cards, MarkTag, MovedTag, Previews, Reactions, Replies, Sealed, useOwed } from './Parts'
 import { ReadBy } from './Receipts'
@@ -74,6 +75,7 @@ function Row({ m, same, reads, editing, hot }: { m: LocalMessage; same: boolean;
           {m.burnSeconds && m.expiresAt && !m.pending && <Burning m={m} />}
           <Files files={m.files} />
           {!!m.props.attachments?.length && <Attachments list={m.props.attachments} />}
+          {m.props.alert && <AlertBar m={m} />}
           {!!m.props.previews?.length && <Previews list={m.props.previews} />}
           <Cards m={m} />
           {m.props.mentionsSuppressed && <p className="msg-note">Nobody was notified as a group: this channel has {m.props.mentionsSuppressed.members} people and the limit is {m.props.mentionsSuppressed.limit}.</p>}

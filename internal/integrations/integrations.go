@@ -31,6 +31,8 @@ func Register(app *core.App) { register(app) }
 func register(app *core.App) *service {
 	s := &service{app: app, hook: make(chan struct{}, 4)}
 	s.incomingRoutes()
+	s.alertRoutes()
+	s.rotaRoutes()
 	s.outgoingRoutes()
 	s.commandRoutes()
 	s.botRoutes()

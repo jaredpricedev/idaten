@@ -43,6 +43,7 @@ type incoming struct {
 	// Set for alerts and Flux events: a later payload with the same Key edits the message.
 	Key      string
 	Resolved bool
+	Firing   bool // something is wrong now and somebody can take it on; a Flux object merely progressing is not
 }
 
 var errPayload = errors.New("The payload has no text or attachments. Send Mattermost or Slack JSON, or a payload= form field.")
@@ -309,7 +310,7 @@ func parseAlerts(body []byte) *incoming {
 			at.Fields = append(at.Fields, field{k, v, true})
 		}
 	}
-	return &incoming{Username: source, Attachments: []attachment{at}, Key: prefix + g.GroupKey, Resolved: resolved}
+	return &incoming{Username: source, Attachments: []attachment{at}, Key: prefix + g.GroupKey, Resolved: resolved, Firing: !resolved}
 }
 
 func clip(s string, n int) string {
@@ -351,7 +352,7 @@ func parseFlux(body []byte) *incoming {
 		}
 	}
 	// "Progressing" is an intermediate state and must not mark a failure as recovered.
-	return &incoming{Username: "Flux", Attachments: []attachment{at}, Key: "flux:" + obj, Resolved: !failing && !strings.HasPrefix(e.Reason, "Progressing")}
+	return &incoming{Username: "Flux", Attachments: []attachment{at}, Key: "flux:" + obj, Resolved: !failing && !strings.HasPrefix(e.Reason, "Progressing"), Firing: failing}
 }
 
 // ───────── long text

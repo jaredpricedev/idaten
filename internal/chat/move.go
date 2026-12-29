@@ -255,7 +255,7 @@ func (s *messages) move(c *core.Ctx) error {
 				return err
 			}
 		}
-		if err := recount(ctx, tx, roots); err != nil {
+		if err := recountReplies(ctx, tx, roots); err != nil {
 			return err
 		}
 		if err := dropAnswers(ctx, tx, roots); err != nil {
@@ -353,8 +353,8 @@ func (s *messages) moveNote(ctx context.Context, u *core.User, src, dst *core.Ch
 	}
 }
 
-// recount sets the reply counters of conversations from their replies.
-func recount(ctx context.Context, tx *core.Tx, roots []core.ID) error {
+// recountReplies sets the reply counters of conversations from their replies.
+func recountReplies(ctx context.Context, tx *core.Tx, roots []core.ID) error {
 	if len(roots) == 0 {
 		return nil
 	}

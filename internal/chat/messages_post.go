@@ -634,6 +634,11 @@ func emitUpdated(ctx context.Context, tx *core.Tx, id core.ID) error {
 
 // UpdateProps merges keys into a message's properties; a nil value removes the key.
 func (s *messages) UpdateProps(ctx context.Context, id core.ID, props map[string]any) error {
+	return s.app.Tx(ctx, func(tx *core.Tx) error { return s.UpdatePropsTx(ctx, tx, id, props) })
+}
+
+// UpdatePropsTx is UpdateProps inside the caller's transaction.
+func (s *messages) UpdatePropsTx(ctx context.Context, tx *core.Tx, id core.ID, props map[string]any) error {
 	set, drop := map[string]any{}, []string{}
 	for k, v := range props {
 		if v == nil {
@@ -645,19 +650,17 @@ func (s *messages) UpdateProps(ctx context.Context, id core.ID, props map[string
 	if err := checkProps(set); err != nil {
 		return err
 	}
-	return s.app.Tx(ctx, func(tx *core.Tx) error {
-		if err := tx.LockOrder(ctx); err != nil {
-			return err
-		}
-		tag, err := tx.Exec(ctx, `UPDATE messages SET props=(props || $2::jsonb) - $3::text[] WHERE id=$1 AND deleted_at IS NULL`, id, set, drop)
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() == 0 {
-			return core.NotFound("That message")
-		}
-		return emitUpdated(ctx, tx, id)
-	})
+	if err := tx.LockOrder(ctx); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `UPDATE messages SET props=(props || $2::jsonb) - $3::text[] WHERE id=$1 AND deleted_at IS NULL`, id, set, drop)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return core.NotFound("That message")
+	}
+	return emitUpdated(ctx, tx, id)
 }
 
 // edit replaces the body of the caller's own message.
