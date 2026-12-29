@@ -66,7 +66,7 @@ Time for the server to answer, median of 200 requests:
 | List of threads | 18 ms | 3 ms | 54 ms | 24 ms |
 | Browse channels | 8 ms | 3 ms | 29 ms | 14 ms |
 
-Search was not changed: 20 to 50 ms at the median, up to 180 ms on a busy machine.
+Search was not changed: 20 to 75 ms at the median, depending on the words, and up to 200 ms.
 
 Posting, with 1,000 connected clients:
 
