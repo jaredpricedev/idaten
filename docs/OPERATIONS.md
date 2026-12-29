@@ -103,7 +103,7 @@ Every file was then downloaded and compared with what was sent. A preview is dra
 
 In the browser, on a processor slowed four times: a first load takes about 1.2 s, a later one 1.0 s, opening a channel 0.2 to 0.3 s, and a key press shows in under 0.03 s.
 
-Repeat it on your own hardware with `test/readbench` (how fast pages open) and `test/loadgen` (posting, delivery, disruptions; `-files -messages 10000` for attachments), against a throwaway database.
+Repeat it on your own hardware with `test/readbench` (how fast pages open) and `test/loadgen` (posting, delivery, disruptions; `-files -messages 10000` for attachments), or `test/crowd` (a few dozen people who talk, search, share files and make mistakes), against a throwaway database.
 
 All message ordering passes through one database lock, so throughput depends on commit latency. That suits thousands of people on one server. It has not been tested at tens of thousands.
 
