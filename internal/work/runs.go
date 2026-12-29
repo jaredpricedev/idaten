@@ -66,8 +66,18 @@ type runEvent struct {
 }
 type runDetail struct {
 	run
-	Tasks    []runTask  `json:"tasks"`
-	Timeline []runEvent `json:"timeline"`
+	Tasks    []runTask   `json:"tasks"`
+	Timeline []runEvent  `json:"timeline"`
+	Upgrade  *runUpgrade `json:"upgrade"` // the upgrade step the run is for
+}
+type runUpgrade struct {
+	ID      core.ID `json:"id"`
+	App     string  `json:"app"`
+	Version string  `json:"version"`
+	StepID  string  `json:"stepId"`
+	Label   string  `json:"label"`
+	State   string  `json:"state"` // the step's, "" when it left the line
+	Offer   bool    `json:"offer"` // this run is finished and the step can be marked
 }
 
 const runCols = `r.id,r.playbook_id,r.team_id,r.channel_id,r.name,r.summary,r.owner_id,r.status,r.severity,r.severities,r.update_every_minutes,r.next_update_at,
@@ -164,6 +174,10 @@ func (s *runs) change(ctx context.Context, id core.ID, finishedOK bool, fn func(
 		if r.Status == "finished" && !finishedOK {
 			return core.Conflict("This run is finished. Restore it before making changes.")
 		}
+		link, err := linkOf(ctx, tx, id)
+		if err != nil {
+			return err
+		}
 		if err := tx.LockOrder(ctx); err != nil {
 			return err
 		}
@@ -172,6 +186,19 @@ func (s *runs) change(ctx context.Context, id core.ID, finishedOK bool, fn func(
 		}
 		if out, err = loadRun(ctx, tx, id); err != nil {
 			return err
+		}
+		if link != nil {
+			// One run under way to a step: a finished one does not come back beside a newer one.
+			if out.Status == "active" && r.Status == "finished" {
+				if other, err := activeRun(ctx, tx, link.upgrade, link.step, id); err != nil {
+					return err
+				} else if !other.IsZero() {
+					return core.Conflict("Another run is under way for the same upgrade step. Finish that one first.")
+				}
+			}
+			if err := link.changed(ctx, tx); err != nil {
+				return err
+			}
 		}
 		return tx.Emit(ctx, core.ToChannel(out.ChannelID), "run.updated", map[string]any{"run": out})
 	})
@@ -371,11 +398,12 @@ func (s *runs) start(c *core.Ctx) error {
 	} else if err := s.mayCreate(c, role, d.Channel.Private); err != nil {
 		return err
 	}
-	return s.begin(c, p.TeamID, p, d.Channel.ChannelID, &in)
+	return s.begin(c, p.TeamID, p, d.Channel.ChannelID, &in, nil)
 }
 
-// begin creates the run, its channel membership and its tasks in one transaction, then announces it.
-func (s *runs) begin(c *core.Ctx, team core.ID, p *playbook, channel core.ID, in *startInput) error {
+// begin creates the run, its channel membership and its tasks in one transaction, then announces it. link is set for a
+// run that is for an upgrade step.
+func (s *runs) begin(c *core.Ctx, team core.ID, p *playbook, channel core.ID, in *startInput, link *runLink) error {
 	ctx := c.Context()
 	d, playbookID := &definition{}, core.ID{}
 	if p != nil {
@@ -393,6 +421,11 @@ func (s *runs) begin(c *core.Ctx, team core.ID, p *playbook, channel core.ID, in
 	var out *run
 	var inv *inviter
 	err := s.app.Tx(ctx, func(tx *core.Tx) error {
+		if link != nil {
+			if err := link.claim(ctx, tx); err != nil {
+				return err
+			}
+		}
 		if err := tx.LockOrder(ctx); err != nil {
 			return err
 		}
@@ -497,6 +530,15 @@ func (s *runs) begin(c *core.Ctx, team core.ID, p *playbook, channel core.ID, in
 		}
 		if out, err = loadRun(ctx, tx, id); err != nil {
 			return err
+		}
+		if link != nil {
+			if err := link.save(ctx, tx, id, c.User.ID); err != nil {
+				return err
+			}
+			l := linked{*link, team}
+			if err := l.changed(ctx, tx); err != nil {
+				return err
+			}
 		}
 		if err := tx.Emit(ctx, core.ToChannel(channel), "run.updated", map[string]any{"run": out}); err != nil {
 			return err
@@ -619,7 +661,7 @@ func (s *runs) checklist(c *core.Ctx) error {
 	if err := d.clean(); err != nil {
 		return err
 	}
-	return s.begin(c, x.Channel.TeamID, &playbook{Definition: d}, ch, &in.startInput)
+	return s.begin(c, x.Channel.TeamID, &playbook{Definition: d}, ch, &in.startInput, nil)
 }
 
 // ───────── reading
@@ -675,7 +717,7 @@ func (s *runs) syncPins(ctx context.Context, id core.ID) error {
 	_, err := s.app.DB.Exec(ctx, `INSERT INTO run_events(run_id,kind,actor_id,message_id,at)
 		SELECT r.id,'pinned',m.pinned_by,m.id,m.pinned_at FROM runs r JOIN messages m ON m.channel_id=r.channel_id
 		WHERE r.id=$1 AND m.pinned_at>=r.started_at AND (r.finished_at IS NULL OR m.pinned_at<=r.finished_at) AND m.deleted_at IS NULL
-		AND m.id IS DISTINCT FROM r.status_message_id ON CONFLICT (run_id,message_id) WHERE kind='pinned' DO NOTHING`, id)
+		AND NOT EXISTS(SELECT 1 FROM runs o WHERE o.channel_id=m.channel_id AND o.status_message_id=m.id) ON CONFLICT (run_id,message_id) WHERE kind='pinned' DO NOTHING`, id)
 	return err
 }
 
@@ -709,6 +751,9 @@ func (s *runs) respond(c *core.Ctx, id core.ID) error {
 		return err
 	}
 	out.Tasks, out.Timeline = orEmpty(out.Tasks), orEmpty(out.Timeline)
+	if out.Upgrade, err = s.upgradeOf(c, id); err != nil {
+		return err
+	}
 	return c.OK(out)
 }
 

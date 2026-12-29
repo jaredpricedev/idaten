@@ -1,9 +1,12 @@
 // A run: status, checklists, updates, timeline, retrospective. The full page, the side panel and the card share parts.
 import { ArrowDown, ArrowUp, Check, ChevronLeft, Copy, MoreHorizontal, Play, Plus, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'wouter'
 import { api } from '@/api/client'
 import type { ID, Run, RunDetail, RunTask } from '@/api/types'
+import { Confirm } from './UpgradeRun'
+import { stepName } from './upgrades'
+import './upgrades.css'
 import { openPanel } from '@/state/panel'
 import { on } from '@/state/socket'
 import { displayName, need, useStore } from '@/state/store'
@@ -18,10 +21,12 @@ import { useJiraStatus } from './jira'
 
 export function useRun(id: ID): Loaded<RunDetail> {
   const q = useLoad(id, () => runDetail(id))
+  const up = useRef<ID | undefined>(undefined); up.current = q.data?.upgrade?.id
   useEffect(() => {
     const a = on('run.updated', (d: { run: Run }) => { if (d.run.id === id) { q.set((o) => ({ ...o, ...d.run })); void q.reload() } }) // the timeline changed too
     const b = on('run.task', (d: { runId: ID; task: RunTask }) => { if (d.runId === id) q.set((o) => ({ ...o, tasks: o.tasks.some((t) => t.id === d.task.id) ? o.tasks.map((t) => (t.id === d.task.id ? d.task : t)) : [...o.tasks, d.task] })) })
-    return () => { a(); b() }
+    const c = on('upgrade.changed', (d: { upgradeId: ID | null }) => { if (d.upgradeId && d.upgradeId === up.current) void q.reload() })
+    return () => { a(); b(); c() }
   }, [id, q.set, q.reload])
   useEffect(() => { if (q.data) need([q.data.ownerId, ...q.data.tasks.map((t) => t.assigneeId), ...q.data.timeline.map((e) => e.actorId)]) }, [q.data])
   return q
@@ -91,8 +96,10 @@ function Full({ run, q }: { run: RunDetail; q: Loaded<RunDetail> }) {
       <dt>Owner</dt><dd><Person id={run.ownerId} teamId={run.teamId} label="Owner" onPick={done ? undefined : (ownerId) => void patch({ ownerId }).catch(() => {})} /></dd>
       {(run.severities.length > 0 || run.severity) && <><dt>Severity</dt><dd>{done ? run.severity : <Select aria-label="Severity" value={run.severity} onChange={(e) => void patch({ severity: e.target.value }).catch(() => {})}>{[...new Set([...run.severities, run.severity].filter(Boolean))].map((s) => <option key={s}>{s}</option>)}</Select>}</dd></>}
       <dt>Progress</dt><dd><Progress counts={run.taskCounts} /></dd>
+      {run.upgrade && <><dt>Upgrade</dt><dd><ForUpgrade run={run} /></dd></>}
       {run.jiraKey && <><dt>Jira</dt><dd><button type="button" className="wk-key" onClick={() => openPanel({ kind: 'jira', key: run.jiraKey! })}>{run.jiraKey}</button> {jira?.url && <OpenInJira url={`${jira.url}/browse/${run.jiraKey}`} />}</dd></>}
     </dl>
+    <MarkAfter run={run} q={q} />
     <Summary run={run} save={(summary) => patch({ summary })} />
     <div className="wk-runcols">
       <div className="col wk-sect">
@@ -105,6 +112,17 @@ function Full({ run, q }: { run: RunDetail; q: Loaded<RunDetail> }) {
       </div>
     </div>
   </div>
+}
+
+function ForUpgrade({ run }: { run: RunDetail }) {
+  const u = run.upgrade!
+  return <Link href={'/work/upgrades/' + u.id} onClick={() => openPanel(null)}>{u.app} {u.version}, step {u.label}</Link>
+}
+function MarkAfter({ run, q }: { run: RunDetail; q: Loaded<RunDetail> }) {
+  const [busy, setBusy] = useState(false); const u = run.upgrade
+  if (!u?.offer) return null
+  const confirm = async () => { setBusy(true); try { await api.post(`/upgrades/${u.id}/events`, { action: 'done', step: u.stepId, run: run.id }); toast(`Marked ${stepName(u.label, u.stepId)} done.`) } catch (e) { failed(e) } finally { setBusy(false); await q.reload() } }
+  return <Confirm label={stepName(u.label, u.stepId)} open={run.taskCounts.total - run.taskCounts.done} busy={busy} confirm={() => void confirm()} />
 }
 
 function Summary({ run, save }: { run: RunDetail; save: (s: string) => Promise<void> }) {
@@ -232,6 +250,8 @@ function Compact({ run, q }: { run: RunDetail; q: Loaded<RunDetail> }) {
   const { finish, restore } = useActions(run, q)
   return <>
     <div className="row wk-wrap">{run.severity && <Pill>{run.severity}</Pill>}<Progress counts={run.taskCounts} /><Person id={run.ownerId} teamId={run.teamId} /></div>
+    {run.upgrade && <div className="small">Upgrade: <ForUpgrade run={run} /></div>}
+    <MarkAfter run={run} q={q} />
     {run.status === 'active' ? <Update run={run} q={q} /> : <p className="muted">Finished {run.finishedAt && stamp(run.finishedAt)}</p>}
     <Checklists run={run} q={q} compact />
     <div>{run.status === 'finished' ? <Button small onClick={restore}>Restore run</Button> : <Button small onClick={finish}>Finish run</Button>}</div>

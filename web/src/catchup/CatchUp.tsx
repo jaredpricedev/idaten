@@ -75,7 +75,7 @@ function describe(r: Row): { who: string; does: string; where?: ReactNode; text:
   if (r.kind === 'channel') { const c = get().channels[r.channelId], m = r.latest; return { who: c ? channelTitle(c) : 'Channel', does: '', text: m ? m.kind === 'system' ? plain(m) : `${m.props?.overrideName || displayName(get().users[m.userId])}: ${plain(m)}` : '', at: m?.createdAt ?? '' } }
   const i: CatchUpItem = r.item
   if (i.type === 'task') return { who: i.title, does: '', where: i.runName, text: due(i.dueAt), at: '' }
-  if (i.type === 'upgrade') return { who: i.label, does: '', where: i.app + ' upgrade', text: 'Your step', at: i.at }
+  if (i.type === 'upgrade') return { who: i.label, does: '', where: i.app + ' upgrade', text: i.offer === 'confirm' ? `The run is finished. Mark ${i.label.replace(/ upgraded$/, ' on ' + i.stepId.split(':').slice(2).join(':'))} done?${i.openTasks ? ` Open tasks: ${i.openTasks}.` : ''}` : i.offer === 'running' ? 'Your step. Its run is under way' : i.offer === 'start' ? 'Your step. A playbook is ready to start' : 'Your step', at: i.at }
   if (i.type === 'card') return { who: i.title, does: '', where: i.boardName, text: due(i.dueOn, true), at: '' }
   const m = i.message, who = m.props?.overrideName || displayName(get().users[m.userId])
   const mine = m.userId === get().me?.id

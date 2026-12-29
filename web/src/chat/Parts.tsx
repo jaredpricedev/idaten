@@ -25,6 +25,7 @@ export function Cards({ m }: { m: Message }) {
     {!!p.jiraKeys?.length && <Slot><JiraCards keys={p.jiraKeys} /></Slot>}
     {p.pageId && <Slot><PageCard pageId={p.pageId} /></Slot>}
     {p.upgradeId && !m.rootId && <Button small onClick={() => go('/work/upgrades/' + p.upgradeId)}><Milestone size={15} aria-hidden />Open upgrade</Button>}
+    {p.upgradeId && p.upgradeStep && <Button small onClick={() => openDialog({ kind: 'run-start', upgradeId: p.upgradeId, step: p.upgradeStep })}><ListChecks size={15} aria-hidden />Start the playbook</Button>}
     {p.runId && <Button small onClick={() => openPanel({ kind: 'run', runId: p.runId! })}><ListChecks size={15} aria-hidden />Open run</Button>}
     {p.suggestPlaybookId && <Button small onClick={() => openDialog({ kind: 'run-start', playbookId: p.suggestPlaybookId, messageId: m.rootId ?? m.id })}><ListChecks size={15} aria-hidden />Start this run</Button>}
   </>
