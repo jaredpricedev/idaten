@@ -89,7 +89,7 @@ func (s *upgradeSvc) say(ctx context.Context, u *upgradeView, after int64) {
 	}
 	// The channel may have been archived, or moved out of the team's reach, since it was chosen.
 	var ok bool
-	if err := s.app.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM channels WHERE id=$1 AND team_id=$2 AND archived_at IS NULL)`, flow.ChannelID, u.TeamID).Scan(&ok); err != nil || !ok {
+	if err := s.app.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM channels WHERE id=$1 AND (team_id=$2 OR $2=ANY(shared_team_ids)) AND archived_at IS NULL)`, flow.ChannelID, u.TeamID).Scan(&ok); err != nil || !ok {
 		return
 	}
 	bot, err := s.bot(ctx)

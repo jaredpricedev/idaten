@@ -7,8 +7,6 @@ import { Button } from '@/ui'
 import { Person } from './common'
 import { progress, stepName } from './upgrades'
 
-/** Marking after a run is the ordinary "done", naming the run, so that the server holds it to the offer. */
-export const confirmRun = (send: (action: string, step: string, more: Record<string, unknown>) => Promise<boolean>, step: UpgradeStep) => send('done', step.id, { run: step.run!.id })
 export const openTasks = (n: number) => (n > 0 ? `${n} ${n === 1 ? 'task was' : 'tasks were'} left open.` : '')
 
 export function Confirm({ label, open, busy, confirm }: { label: string; open: number; busy?: boolean; confirm: () => void }) {
@@ -18,13 +16,13 @@ export function Confirm({ label, open, busy, confirm }: { label: string; open: n
   </div>
 }
 
-export function RunOfStep({ u, step, teamId, busy, confirm }: { u: Upgrade; step: UpgradeStep; teamId: ID; busy: boolean; confirm: () => void }) {
+export function RunOfStep({ u, step, teamId }: { u: Upgrade; step: UpgradeStep; teamId: ID }) {
   const { run, playbook, offer } = step
   return <>
     {run && <div className="up-rowline"><ListChecks size={15} aria-hidden />
       {run.canOpen ? <Link href={'/work/runs/' + run.id}>{run.name}</Link> : <span>A run in a channel you are not in</span>}
       <span className="muted">{run.status === 'finished' ? 'Finished' : 'Under way'}{run.canOpen && `, ${progress(run)}`}</span><Person id={run.ownerId} teamId={teamId} /></div>}
-    {offer === 'confirm' && <Confirm label={stepName(step.label, step.id)} open={run!.canOpen ? run!.total - run!.done : 0} busy={busy} confirm={confirm} />}
+    {offer === 'confirm' && <p>The run is finished{run!.canOpen && run!.total > run!.done ? <>, <span className="up-warn">▲ {run!.total - run!.done === 1 ? '1 task was' : `${run!.total - run!.done} tasks were`} left open</span></> : ''}. Mark {stepName(step.label, step.id)} done if it is.</p>}
     {offer === 'start' && <div className="up-offer"><span>Playbook for this stage: <strong>{playbook!.name}</strong></span>
       <Button small kind={run ? 'quiet' : 'primary'} onClick={() => openDialog({ kind: 'run-start', upgradeId: u.id, step: step.id })}>{run ? 'Start another run' : 'Start the playbook'}</Button></div>}
     {playbook?.removed && step.state !== 'done' && <p className="muted">The playbook was removed. This step is marked as usual.</p>}

@@ -4,14 +4,14 @@ import { useState } from 'react'
 import { api, Failure, type List } from '@/api/client'
 import type { AlertList, ChannelMember, ID, Message, RotaView, User } from '@/api/types'
 import { appPath } from '@/lib/markdown'
-import { dayTime, stamp } from '@/lib/time'
+import { dayName, dayTime, stamp } from '@/lib/time'
 import { go } from '@/shell/nav'
 import { addUsers, displayName, useStore } from '@/state/store'
 import { Button, Field, IconButton, Input, Select, ask } from '@/ui'
 import { ErrorBox, Loading, failed, useLoad, useReloadOn } from './common'
 
 type State = 'open' | 'taken' | 'resolved'
-const EMPTY: Record<State, string> = { open: 'Nothing is waiting for somebody to take it.', taken: 'Nobody has a firing alert.', resolved: 'None yet.' }
+const EMPTY: Record<State, string> = { open: 'No alert is waiting for somebody to take it.', taken: 'Nobody has one right now.', resolved: 'None yet.' }
 
 export function Alerts({ channelId }: { channelId: ID }) {
   const [state, setState] = useState<State>('open'); const users = useStore((s) => s.users)
@@ -19,8 +19,8 @@ export function Alerts({ channelId }: { channelId: ID }) {
   useReloadOn(['message.updated', 'message.deleted'], q.reload, (d: { message?: Message; channelId?: ID }) => (d.message ? d.message.channelId === channelId && !!d.message.props.alert : d.channelId === channelId))
   return <section><h3>Alerts</h3>
     <Loading q={q} lines={2}>{(r) => <>
-      <p className="small">{r.firing ? `${r.firing} firing, ${r.unowned || 'none'} with nobody on ${r.unowned === 1 || !r.unowned ? 'it' : 'them'}.` : 'Nothing is firing.'}</p>
-      <Select aria-label="Which alerts" value={state} onChange={(e) => setState(e.target.value as State)}><option value="open">Firing, nobody on it</option><option value="taken">Firing, taken</option><option value="resolved">Resolved</option></Select>
+      <p className="small">{!r.firing ? 'Nothing is firing.' : !r.unowned ? `${r.firing} firing, all taken.` : r.unowned === r.firing ? `${r.firing} firing, not taken yet.` : `${r.firing} firing, ${r.unowned} not taken yet.`}</p>
+      <Select aria-label="Which alerts" value={state} onChange={(e) => setState(e.target.value as State)}><option value="open">Not taken yet</option><option value="taken">Taken</option><option value="resolved">Resolved</option></Select>
       {!r.items.length ? <p className="muted small">{EMPTY[state]}</p> : <ul className="wk-plainlist">{r.items.map((a) => <li key={a.messageId}>
         <a className="wk-break" href={'/m/' + a.messageId} onClick={(e) => { if (e.ctrlKey || e.metaKey || !appPath('/m/' + a.messageId)) return; e.preventDefault(); go('/m/' + a.messageId) }}>{a.title || 'Alert'}</a>
         <div className="muted small">{a.state === 'resolved' ? `Resolved ${stamp(a.resolvedAt!)}` : `Firing since ${stamp(a.firedAt)}`}{a.owner ? `, ${displayName(users[a.owner])} ${a.state === 'resolved' ? 'had it' : 'has it'}` : ''}</div>
@@ -45,7 +45,7 @@ export function OnCall({ channelId }: { channelId: ID }) {
         : <p className="muted small">{v.rota ? 'Nobody in the rota is a member of this channel now.' : 'No rota yet.'}</p>}
       {v.rota && form !== 'rota' && <>
         <ol className="wk-steps">{v.rota.userIds.map((id, i) => <li key={i}>{name(id)}</li>)}</ol>
-        <p className="muted small">{v.rota.turnDays === 1 ? 'One day each' : `${v.rota.turnDays} days each`}, changing at {v.rota.changeAt} ({v.rota.timezone}), counted from {v.rota.startsOn}.</p>
+        <p className="muted small">{v.rota.turnDays === 1 ? 'One day each' : `${v.rota.turnDays} days each`}, changing at {v.rota.changeAt} ({v.rota.timezone}), counted from {dayName(v.rota.startsOn + 'T12:00')}.</p>
       </>}
       {!!v.swaps.length && <ul className="wk-plainlist" aria-label="Swaps">{v.swaps.map((w) => <li key={w.id}><div className="row"><span className="grow small"><strong>{name(w.userId)}</strong> from {dayTime(w.startsAt)} to {dayTime(w.endsAt)}</span>
         {canManage && <IconButton small label={'Remove the swap for ' + name(w.userId)} onClick={() => void removeSwap(w.id)}><Trash2 size={14} /></IconButton>}</div></li>)}</ul>}

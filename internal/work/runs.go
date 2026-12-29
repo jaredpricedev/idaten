@@ -392,7 +392,7 @@ func (s *runs) start(c *core.Ctx) error {
 		if err != nil {
 			return err
 		}
-		if x.Channel.TeamID != p.TeamID {
+		if !x.Channel.InTeam(p.TeamID) {
 			return core.Conflict("The playbook's channel is in another team. Edit the playbook.")
 		}
 	} else if err := s.mayCreate(c, role, d.Channel.Private); err != nil {
@@ -661,7 +661,12 @@ func (s *runs) checklist(c *core.Ctx) error {
 	if err := d.clean(); err != nil {
 		return err
 	}
-	return s.begin(c, x.Channel.TeamID, &playbook{Definition: d}, ch, &in.startInput, nil)
+	// In a shared channel the run belongs to the channel's own team if the caller is in it, else to the one they came through.
+	var team core.ID
+	if err := s.app.DB.QueryRow(c.Context(), `SELECT t.team_id FROM team_members t JOIN channels c ON c.id=$1 WHERE t.user_id=$2 AND `+core.TeamHas+` ORDER BY t.team_id<>c.team_id LIMIT 1`, ch, c.User.ID).Scan(&team); err != nil {
+		return err
+	}
+	return s.begin(c, team, &playbook{Definition: d}, ch, &in.startInput, nil)
 }
 
 // ───────── reading
@@ -944,7 +949,7 @@ func (s *runs) postUpdate(c *core.Ctx) error {
 	}
 	body += "\n\n" + in.Text
 	s.post(after, c.User, out.ChannelID, body, map[string]any{"runId": out.ID}, "")
-	rows, err := s.app.DB.Query(after, `SELECT id FROM channels WHERE id=ANY($1) AND id<>$2 AND team_id=$3 AND archived_at IS NULL`, out.broadcast, out.ChannelID, out.TeamID)
+	rows, err := s.app.DB.Query(after, `SELECT id FROM channels WHERE id=ANY($1) AND id<>$2 AND (team_id=$3 OR $3=ANY(shared_team_ids)) AND archived_at IS NULL`, out.broadcast, out.ChannelID, out.TeamID)
 	if err != nil {
 		return err
 	}

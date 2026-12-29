@@ -4,7 +4,7 @@ import { api, Failure, type List } from '@/api/client'
 import type { ID, Message, Playbook, RunDetail, Upgrade } from '@/api/types'
 import { plainText } from '@/lib/markdown'
 import { openPanel } from '@/state/panel'
-import { useStore } from '@/state/store'
+import { myTeamIn, useStore } from '@/state/store'
 import { Button, Dialog, Field, Input, Select, TextArea, toast } from '@/ui'
 import { ErrorBox, Loading, Person, useLoad, useTeam } from './common'
 
@@ -15,7 +15,7 @@ export function StartRun({ playbookId, messageId, onClose }: { playbookId?: ID; 
   const viewing = useStore((s) => (s.viewing ? s.channels[s.viewing] : undefined))
   // The playbook decides the team; otherwise the channel on screen, then the team picked under Work.
   const named = useLoad(playbookId ?? null, () => api.get<Playbook>('/playbooks/' + playbookId))
-  const teamId = named.data?.teamId ?? viewing?.teamId ?? team?.id
+  const teamId = named.data?.teamId ?? myTeamIn(viewing) ?? team?.id
   const q = useLoad(teamId ?? null, async () => (await api.get<List<Playbook>>(`/teams/${teamId}/playbooks`)).items)
   const [pick, setPick] = useState(playbookId ?? '')
   const p = q.data?.find((x) => x.id === pick) ?? q.data?.[0]

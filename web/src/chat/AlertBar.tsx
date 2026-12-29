@@ -11,7 +11,7 @@ import { useOnCall } from './rota'
 /** "4 min", "2 h 5 min", "3 days". */
 export function lasted(from: string, to: string): string {
   const min = Math.floor((+new Date(to) - +new Date(from)) / 60000)
-  if (min < 1) return 'under a minute'
+  if (min < 1) return 'less than a minute'
   if (min < 60) return `${min} min`
   if (min < 1440) return `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`
   const d = Math.floor(min / 1440), h = Math.floor((min % 1440) / 60)
@@ -19,10 +19,9 @@ export function lasted(from: string, to: string): string {
 }
 /** What a resolved alert says about itself. */
 export function outcome(a: AlertState, owner: string): string {
-  const head = `Resolved after ${lasted(a.firedAt, a.resolvedAt!)}.`
+  const head = `Resolved in ${lasted(a.firedAt, a.resolvedAt!)}.`
   if (!a.firstTakenAt) return head + ' Nobody took it.'
-  const taken = `taken after ${lasted(a.firedAt, a.firstTakenAt)}`
-  return a.owner ? `${head} ${owner} had it, ${taken}.` : `${head} First ${taken}; nobody had it at the end.`
+  return `${head} ${a.owner ? `${owner} had it` : 'Nobody had it at the end'}, first taken after ${lasted(a.firedAt, a.firstTakenAt)}.`
 }
 
 export function AlertBar({ m }: { m: Message }) {

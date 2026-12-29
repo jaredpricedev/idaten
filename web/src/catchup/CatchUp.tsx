@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, type ReactNode } from 'react'
 import { create } from 'zustand'
-import { ArrowLeft, Check, CheckCheck, Hash, Lock, Undo2, Users } from 'lucide-react'
+import { ArrowLeft, Check, CheckCheck, Hash, ListChecks, Lock, Milestone, SquareKanban, Undo2, Users } from 'lucide-react'
 import type { CatchUpItem, Channel, ID } from '@/api/types'
 import { Avatar, Button, cx, IconButton } from '@/ui'
 import { channelTitle, displayName, get, refreshCatchUp, useShared, useStore } from '@/state/store'
@@ -75,7 +75,7 @@ function describe(r: Row): { who: string; does: string; where?: ReactNode; text:
   if (r.kind === 'channel') { const c = get().channels[r.channelId], m = r.latest; return { who: c ? channelTitle(c) : 'Channel', does: '', text: m ? m.kind === 'system' ? plain(m) : `${m.props?.overrideName || displayName(get().users[m.userId])}: ${plain(m)}` : '', at: m?.createdAt ?? '' } }
   const i: CatchUpItem = r.item
   if (i.type === 'task') return { who: i.title, does: '', where: i.runName, text: due(i.dueAt), at: '' }
-  if (i.type === 'upgrade') return { who: i.label, does: '', where: i.app + ' upgrade', text: i.offer === 'confirm' ? `The run is finished. Mark ${i.label.replace(/ upgraded$/, ' on ' + i.stepId.split(':').slice(2).join(':'))} done?${i.openTasks ? ` Open tasks: ${i.openTasks}.` : ''}` : i.offer === 'running' ? 'Your step. Its run is under way' : i.offer === 'start' ? 'Your step. A playbook is ready to start' : 'Your step', at: i.at }
+  if (i.type === 'upgrade') return { who: i.app, does: 'is waiting for your step', where: i.label, text: i.offer === 'confirm' ? `The run is finished. Mark ${i.label.replace(/ upgraded$/, ' on ' + i.stepId.split(':').slice(2).join(':'))} done?${i.openTasks ? ` Open tasks: ${i.openTasks}.` : ''}` : i.offer === 'running' ? 'Its run is under way.' : i.offer === 'start' ? 'A playbook is ready to start.' : '', at: i.at }
   if (i.type === 'card') return { who: i.title, does: '', where: i.boardName, text: due(i.dueOn, true), at: '' }
   const m = i.message, who = m.props?.overrideName || displayName(get().users[m.userId])
   const mine = m.userId === get().me?.id
@@ -89,7 +89,7 @@ function Entry({ r, on, pick }: { r: Row; on: boolean; pick: () => void }) {
   const c = useStore((s) => (r.kind === 'channel' ? s.channels[r.channelId] : undefined))
   return <li className={cx('cu-row', r.kind === 'item' && 'owed', on && 'on')} aria-current={on || undefined}>
     <button className="cu-main" onClick={pick} onDoubleClick={() => openRow(r)}>
-      <span className="cu-face">{item && hasMessage(item) ? <Avatar user={u} size={32} presence={item.channel.kind === 'dm' ? u?.presence : undefined} /> : c ? <ChannelIcon kind={c.kind} size={18} /> : <span className="cu-box" aria-hidden />}{c?.kind === 'dm' && <Avatar user={get().users[c.memberIds.find((i) => i !== get().me?.id) ?? '']} size={26} />}</span>
+      <span className="cu-face">{item && hasMessage(item) ? <Avatar user={u} size={32} presence={item.channel.kind === 'dm' ? u?.presence : undefined} /> : c ? <ChannelIcon kind={c.kind} size={18} /> : item?.type === 'upgrade' ? <Milestone size={18} aria-hidden /> : item?.type === 'card' ? <SquareKanban size={18} aria-hidden /> : <ListChecks size={18} aria-hidden />}{c?.kind === 'dm' && <Avatar user={get().users[c.memberIds.find((i) => i !== get().me?.id) ?? '']} size={26} />}</span>
       <span className="cu-text"><span className="cu-line"><span className="cu-who truncate"><b>{d.who}</b>{d.does && <span className="muted"> {d.does}</span>}</span>{c && <span className="cu-n num">{c.unread > 99 ? '99+' : c.unread || ''}<span className="sr"> unread</span></span>}{d.at && <time className="cu-at num" dateTime={d.at} title={full(d.at)}>{stamp(d.at)}</time>}</span>
         {(d.where || urgent) && <span className="cu-where">{urgent && <span className={'cu-urgent ' + urgent}>{urgent === 'urgent' ? 'Urgent' : 'Important'}</span>}{d.where}</span>}
         <span className="cu-snip">{d.text}</span></span>

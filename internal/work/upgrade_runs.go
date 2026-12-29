@@ -312,7 +312,7 @@ func (s *upgradeSvc) startRun(c *core.Ctx) error {
 		if err != nil {
 			return err
 		}
-		if x.Channel.TeamID != u.TeamID {
+		if !x.Channel.InTeam(u.TeamID) {
 			return core.Conflict("The playbook's channel is in another team. Edit the playbook.")
 		}
 	} else if err := rs.mayCreate(c, role, p.Definition.Channel.Private); err != nil {

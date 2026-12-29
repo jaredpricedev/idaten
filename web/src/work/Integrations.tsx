@@ -11,9 +11,9 @@ import { ErrorBox, Loading, copy, failed, useLoad } from './common'
 
 export function ChannelIntegrations({ channelId, teamId }: { channelId: ID; teamId: ID }) {
   return <div className="wk-integrations">
+    <Incoming channelId={channelId} teamId={teamId} />
     <Alerts channelId={channelId} />
     <OnCall channelId={channelId} />
-    <Incoming channelId={channelId} teamId={teamId} />
     <Outgoing channelId={channelId} teamId={teamId} />
     <Commands teamId={teamId} />
   </div>

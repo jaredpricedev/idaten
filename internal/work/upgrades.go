@@ -765,7 +765,7 @@ func (s *upgradeSvc) saveFlow(c *core.Ctx) error {
 		if err != nil {
 			return err
 		}
-		if x.Channel.TeamID != team {
+		if !x.Channel.InTeam(team) {
 			return core.Invalid("channelId", "Choose a channel of this team.")
 		}
 	}

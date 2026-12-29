@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, type List } from '@/api/client'
 import type { ID, Playbook, UpgradeFlow, UpgradeStage } from '@/api/types'
-import { displayName, need, useShared, useStore } from '@/state/store'
+import { displayName, inTeam, need, useShared, useStore } from '@/state/store'
 import { Button, Dialog, Field, IconButton, Input, Select, TextArea, toast } from '@/ui'
 import { Picker, errText, peopleOptions, useLoad } from './common'
 import { fromQuirk, slug } from './upgrades'
@@ -12,7 +12,7 @@ const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean)
 export function FlowDialog({ teamId, flow, openCount, onClose }: { teamId: ID; flow: UpgradeFlow; openCount: number; onClose: (saved: boolean) => void }) {
   const [f, setF] = useState(flow); const [statuses, setStatuses] = useState(flow.approvedStatuses.join(', ')); const [envs, setEnvs] = useState<Record<string, string>>(() => Object.fromEntries(flow.stages.map((s) => [s.id, s.environments.join(', ')])))
   const [quirk, setQuirk] = useState<string | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const users = useStore((s) => s.users)
-  const channels = useShared((s) => Object.values(s.channels).filter((c) => c.teamId === teamId && !c.archivedAt && c.canPost).sort((a, b) => a.name.localeCompare(b.name)))
+  const channels = useShared((s) => Object.values(s.channels).filter((c) => inTeam(c, teamId) && !c.archivedAt && c.canPost).sort((a, b) => a.name.localeCompare(b.name)))
   useEffect(() => need(f.roles.flatMap((r) => r.userIds)), [f.roles])
   const books = useLoad('books' + teamId, async () => (await api.get<List<Playbook>>(`/teams/${teamId}/playbooks`)).items)
   const put = (p: Partial<UpgradeFlow>) => setF((o) => ({ ...o, ...p })); const stage = (i: number, p: Partial<UpgradeStage>) => put({ stages: f.stages.map((s, n) => (n === i ? { ...s, ...p } : s)) })

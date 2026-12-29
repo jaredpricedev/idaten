@@ -111,7 +111,7 @@ func TestResolvedAlertUpdatesTheOriginal(t *testing.T) {
 		t.Fatal("repeats posted more than one message")
 	}
 	e.send(h, "application/json", strings.ReplaceAll(alertmanagerFiring, `"status":"firing"`, `"status":"resolved"`))
-	if e.count(q, e.open, "%") != 1 || e.count(q, e.open, "[RESOLVED]%") != 1 {
+	if e.count(q, e.open, "%") != 1 || e.count(q, e.open, "Resolved: %") != 1 {
 		t.Fatal("resolved did not edit the original")
 	}
 	e.send(h, "application/json", alertmanagerFiring)

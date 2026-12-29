@@ -292,7 +292,7 @@ func (h *boards) create(c *core.Ctx) error {
 		if err != nil {
 			return err
 		}
-		if x.Channel.TeamID != team {
+		if !x.Channel.InTeam(team) {
 			return core.Invalid("channelId", "That channel belongs to another team.")
 		}
 	}
@@ -400,7 +400,7 @@ func (h *boards) edit(c *core.Ctx) error {
 				if err != nil {
 					return err
 				}
-				if x.Channel.TeamID != b.TeamID {
+				if !x.Channel.InTeam(b.TeamID) {
 					return core.Invalid("channelId", "That channel belongs to another team.")
 				}
 			}
