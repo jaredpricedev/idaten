@@ -6,22 +6,51 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"net"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 //go:embed migrations/*.sql
 var migrations embed.FS
 
+// A database whose machine loses its power does not say goodbye: packets to it are simply not answered. Without limits
+// a new connection then waits two minutes and an open one up to fifteen, long after another database has taken over.
+const (
+	connectWithin = 5 * time.Second
+	silentFor     = 15 * time.Second // give up on an open connection when what we sent is not acknowledged for this long
+)
+
+func limits(c *pgconn.Config) {
+	if c.ConnectTimeout == 0 { // connect_timeout in the URL wins
+		c.ConnectTimeout = connectWithin
+	}
+	d := net.Dialer{Timeout: c.ConnectTimeout, KeepAliveConfig: net.KeepAliveConfig{Enable: true, Idle: 10 * time.Second, Interval: 5 * time.Second, Count: 2}, Control: giveUpAfter(silentFor)}
+	c.DialFunc = d.DialContext
+}
+
+// Connect opens a single connection with the same limits, for LISTEN.
+func Connect(ctx context.Context, dsn string) (*pgx.Conn, error) {
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return nil, fmt.Errorf("database url: %w", err)
+	}
+	limits(&cfg.Config)
+	return pgx.ConnectConfig(ctx, cfg)
+}
+
 func Open(ctx context.Context, dsn string, maxConns int32) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("database url: %w", err)
 	}
+	limits(&cfg.ConnConfig.Config)
+	cfg.PingTimeout = 2 * time.Second // the pool checks a connection that was idle before it hands it out
 	cfg.MaxConns = maxConns
 	cfg.MaxConnLifetime = 30 * time.Minute
 	cfg.MaxConnLifetimeJitter = 5 * time.Minute // rolling failover should not cause a reconnect storm

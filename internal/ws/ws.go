@@ -16,6 +16,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/jackc/pgx/v5"
 	"muster/internal/core"
+	"muster/internal/db"
 )
 
 type Hub struct {
@@ -194,12 +195,16 @@ func (h *Hub) Run(ctx context.Context) {
 }
 func (h *Hub) listen(ctx context.Context) error {
 	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	c, err := pgx.Connect(cctx, h.app.Cfg.ListenDSN)
+	c, err := db.Connect(cctx, h.app.Cfg.ListenDSN)
 	cancel()
 	if err != nil {
 		return err
 	}
-	defer c.Close(context.WithoutCancel(ctx))
+	defer func() {
+		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		c.Close(cctx)
+	}()
 	if _, err = c.Exec(ctx, `LISTEN muster_ev; LISTEN muster_eph`); err != nil {
 		return err
 	}
@@ -225,7 +230,10 @@ func (h *Hub) listen(ctx context.Context) error {
 				return ctx.Err()
 			}
 			if wctx.Err() != nil && !c.IsClosed() {
-				if _, err := c.Exec(ctx, `SELECT 1`); err != nil {
+				ectx, cancel := context.WithTimeout(ctx, 5*time.Second) // a dead machine does not answer at all
+				_, err := c.Exec(ectx, `SELECT 1`)
+				cancel()
+				if err != nil {
 					return err
 				}
 				h.poke()
