@@ -101,11 +101,35 @@ Attachments: 10,000 messages, each with a file (screenshots, photos, logs, docum
 
 Every file was then downloaded and compared with what was sent. A preview is drawn while its picture uploads. Previews use at most half of the processors and share 200 MB of memory, so a rush of pictures makes pictures wait, not messages.
 
+People: 46 people talked, searched, edited, deleted and shared files for 40 minutes on the same kind of machine, at a pace that rose and fell. Six of them came in over the internet.
+
+| Messages per second | Post, median and slowest 1% | Arrive, median and slowest 1% | Open a page, median and slowest 1% |
+|---|---|---|---|
+| 2 | 3.2 ms, 7 ms | 3.9 ms, 8 ms | 2.7 ms, 10 ms |
+| 10 | 3.3 ms, 6 ms | 3.9 ms, 8 ms | 3.0 ms, 10 ms |
+| 33 | 3.3 ms, 6 ms | 3.9 ms, 8 ms | 4.2 ms, 18 ms |
+| 67 | 2.8 ms, 15 ms | 3.4 ms, 16 ms | 3.3 ms, 19 ms |
+
+In all 47,751 messages and 1,686 files (1.4 GB), none lost and none twice. The server used at most 80 MB of memory and a quarter of one processor. A file of 50 MB takes 0.3 s inside the lab; one of 64 MB came in over the internet in 2.5 s. A file over the limit is refused before it is sent.
+
 In the browser, on a processor slowed four times: a first load takes about 1.2 s, a later one 1.0 s, opening a channel 0.2 to 0.3 s, and a key press shows in under 0.03 s.
 
 Repeat it on your own hardware with `test/readbench` (how fast pages open) and `test/loadgen` (posting, delivery, disruptions; `-files -messages 10000` for attachments), or `test/crowd` (a few dozen people who talk, search, share files and make mistakes), against a throwaway database.
 
 All message ordering passes through one database lock, so throughput depends on commit latency. That suits thousands of people on one server. It has not been tested at tens of thousands.
+
+## What takes space, and for how long
+
+| What | Goes away |
+|---|---|
+| Messages and their files | Never, unless you set a retention time (Admin, Retention) for the server, a team or a channel |
+| Deleted messages, their files and their history | 365 days after they are deleted, so that a mistake or a legal request can be answered. Change it under Admin, Retention |
+| Files uploaded but never posted | After 24 hours |
+| An upload that broke off | At once; if the server itself died, after 24 hours |
+| The log for windows that reconnect | After 24 hours. It is about 1.8 KB per message |
+| The list of notifications sent and not sent | After 30 days |
+
+Without files, a message takes about 1.5 KB in the database for good. A million messages are 1.5 GB.
 
 ## Backup and restore
 
