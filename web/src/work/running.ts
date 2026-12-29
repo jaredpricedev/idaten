@@ -78,6 +78,15 @@ export function rows(items: RunningVersion[], f: Filters, me: ID, name: (id: ID 
     .filter((r) => r.hit.size && (!f.differ || r.spread.behind.size || r.spread.images.size))
 }
 
+/** The width of the column of app names, as in running.css. */
+export const APP_COLUMN = 164
+/** When the environments do not all fit, each column gets the width that makes a whole number of them fit beside the
+ * names, so that none is cut in half at either end. 0 when they all fit and may share the room. */
+export function column(room: number, envs: number): number {
+  const free = room - APP_COLUMN
+  return envs * 176 <= free ? 0 : Math.floor(free / Math.max(1, Math.floor(free / 158)))
+}
+
 export const versionText = (v: string[]) => v.join(' and ')
 /** A history row as a sentence. `older` is the row before it, to tell a new version from a new image of the same one. */
 export function historyText(e: RunningEvent, older: RunningEvent | undefined, name: (id: ID | null) => string): string {

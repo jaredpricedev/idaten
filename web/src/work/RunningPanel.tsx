@@ -7,7 +7,7 @@ import type { ID, RunningEvent, RunningList, RunningVersion, SearchResult } from
 import { openPanel } from '@/state/panel'
 import { displayName, need, useStore } from '@/state/store'
 import { full, stamp } from '@/lib/time'
-import { Avatar, Button, Dialog, Field, IconButton, Input, Skeleton, cx } from '@/ui'
+import { Avatar, Button, Dialog, Field, IconButton, Input, Skeleton, ask, cx } from '@/ui'
 import { ErrorBox, Loading, Picker, copy, errText, failed, teamMembers, useLoad, useNow, useReloadOn, type Option } from './common'
 import { historyText, key, messageId, versionText } from './running'
 import { loadRunning, useRunning } from './runningData'
@@ -26,9 +26,21 @@ export function RunningPanel({ teamId, environment, app }: At) {
     <header className="view-head"><h2 className="grow rn-title" tabIndex={-1} ref={head}>{app} <span className="muted">in {environment}</span></h2><IconButton label="Close" onClick={close}><X size={18} /></IconButton></header>
     <div className="view-body scroll wk-panel-body">
       {q.error && <ErrorBox error={q.error} retry={q.reload} />}
-      {r && q.data ? <Body teamId={teamId} r={r} list={q.data} /> : q.data ? <p className="muted">There is no entry for this any more.</p> : !q.error && <Skeleton />}
+      {r && q.data ? <><Body teamId={teamId} r={r} list={q.data} /><Remove teamId={teamId} environment={environment} app={app} /></> : q.data ? <p className="muted">There is no entry for this any more.</p> : !q.error && <Skeleton />}
     </div>
   </div>
+}
+
+/** For a retired app, at the very end of the panel. */
+function Remove({ teamId, environment, app }: At) {
+  const admin = useStore((s) => s.teams[teamId]?.role === 'admin')
+  if (!admin) return null
+  const go = async () => {
+    if (!await ask({ title: `Remove ${app} in ${environment}?`, body: 'Its owner, decision and history are removed with it. It comes back as new if something reports it again. Nothing changes on any cluster.', action: 'Remove', danger: true })) return
+    try { await api.del(`/teams/${teamId}/running?${new URLSearchParams({ environment, app })}`); openPanel(null); await loadRunning(teamId) }
+    catch (e) { failed(e) }
+  }
+  return <div><Button small kind="quiet" className="rn-remove" onClick={() => void go()}>Remove from this list</Button></div>
 }
 
 function Body({ teamId, r, list }: { teamId: ID; r: RunningVersion; list: RunningList }) {
