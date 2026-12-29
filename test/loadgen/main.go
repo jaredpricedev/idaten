@@ -67,20 +67,27 @@ func main() {
 	rate := flag.Float64("rate", 100, "messages posted per second")
 	dur := flag.Duration("duration", time.Minute, "how long to post")
 	grace := flag.Duration("grace", 10*time.Second, "how long to wait for stragglers before counting a message lost")
+	messages := flag.Int("messages", 0, "post this many messages instead of posting for -duration")
+	atOnce := flag.Int("at-once", 400, "most messages on their way at one time")
+	files := flag.Bool("files", false, "attach a file to every message, then download each one and compare it")
 	compress := flag.Bool("compress", true, "negotiate permessage-deflate as browsers do")
 	flag.Parse()
-	if *dsn == "" || *sockets < 1 || *channels < 1 || *channels > *sockets || *rate <= 0 {
+	if *dsn == "" || *sockets < 1 || *channels < 1 || *channels > *sockets || *rate <= 0 || *atOnce < 1 {
 		flag.Usage()
 		os.Exit(2)
 	}
 	urls = strings.Split(strings.TrimRight(*list, "/"), ",")
-	if err := run(*dsn, *sockets, *channels, *rate, *dur, *grace, *compress); err != nil {
+	total := *messages
+	if total == 0 {
+		total = int(*rate * dur.Seconds())
+	}
+	if err := run(*dsn, *sockets, *channels, *rate, total, *atOnce, *grace, *files, *compress); err != nil {
 		fmt.Fprintln(os.Stderr, "loadgen:", err)
 		os.Exit(1)
 	}
 }
 
-func run(dsn string, n, nch int, rate float64, dur, grace time.Duration, compress bool) error {
+func run(dsn string, n, nch int, rate float64, total, atOnce int, grace time.Duration, files, compress bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	db, err := pgx.Connect(ctx, dsn)
@@ -94,7 +101,7 @@ func run(dsn string, n, nch int, rate float64, dur, grace time.Duration, compres
 	}
 	defer cleanup()
 
-	hc := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{MaxIdleConnsPerHost: 64}}
+	hc := &http.Client{Timeout: 2 * time.Minute, Transport: &http.Transport{MaxIdleConnsPerHost: 64}}
 	rctx, stopReading := context.WithCancel(context.Background())
 	defer stopReading()
 	var readers, connected sync.WaitGroup
@@ -132,10 +139,16 @@ func run(dsn string, n, nch int, rate float64, dur, grace time.Duration, compres
 	time.Sleep(2 * time.Second) // let presence traffic from connecting settle
 
 	// Post on a fixed schedule, so a slow server cannot lower the offered rate unnoticed.
-	total := int(rate * dur.Seconds())
+	var pool []*sample
+	quiet := make(chan struct{})
+	if files {
+		pool, fs.upload = samples(), map[string][]time.Duration{}
+		fs.files = make([]sentFile, total)
+		go browse(hc, clients, chans, quiet)
+	}
 	sentTo := make([]int, total) // channel of each accepted message, -1 if the post failed
 	var posts sync.WaitGroup
-	inflight := make(chan struct{}, 400)
+	inflight := make(chan struct{}, atOnce)
 	start = time.Now()
 	for i := 0; i < total && ctx.Err() == nil; i++ {
 		time.Sleep(time.Until(start.Add(time.Duration(float64(i) / rate * float64(time.Second)))))
@@ -147,9 +160,20 @@ func run(dsn string, n, nch int, rate float64, dur, grace time.Duration, compres
 		go func() {
 			defer posts.Done()
 			defer func() { <-inflight }()
-			t0 := time.Now()
-			body, _ := json.Marshal(map[string]any{"body": fmt.Sprintf("lg %d %d", i, t0.UnixNano()), "clientId": core.NewID().String()})
 			sentTo[i] = -1
+			ids := []string{}
+			if files {
+				s := pool[rand.IntN(len(pool))]
+				id := attach(hc, from, chans[ch].id, s)
+				if id == "" {
+					st.postFail.Add(1)
+					return
+				}
+				fs.files[i] = sentFile{id: id, s: s, token: from.token, base: from.base}
+				ids = append(ids, id)
+			}
+			t0 := time.Now()
+			body, _ := json.Marshal(map[string]any{"body": fmt.Sprintf("lg %d %d", i, t0.UnixNano()), "clientId": core.NewID().String(), "fileIds": ids})
 			// A retry with the same clientId is what a browser does when a server goes away mid-request.
 			for attempt := range 5 {
 				req, _ := http.NewRequest("POST", urls[(from.base+attempt)%len(urls)]+"/api/v1/channels/"+chans[ch].id.String()+"/messages", bytes.NewReader(body))
@@ -163,6 +187,9 @@ func run(dsn string, n, nch int, rate float64, dur, grace time.Duration, compres
 				res.Body.Close()
 				if res.StatusCode >= 200 && res.StatusCode < 300 {
 					sentTo[i] = ch
+					if files {
+						fs.files[i].posted = true
+					}
 					st.Lock()
 					st.post = append(st.post, time.Since(t0))
 					st.Unlock()
@@ -180,6 +207,7 @@ func run(dsn string, n, nch int, rate float64, dur, grace time.Duration, compres
 	}
 	posts.Wait()
 	took := time.Since(start)
+	close(quiet)
 	time.Sleep(grace)
 	stopping.Store(true)
 	stopReading()
@@ -203,13 +231,18 @@ func run(dsn string, n, nch int, rate float64, dur, grace time.Duration, compres
 	fmt.Printf("delivery latency (request sent to frame read): %s\n", percentiles(st.latency))
 	fmt.Printf("POST round trip:                              %s\n", percentiles(st.post))
 	fmt.Printf("reconnects %d (resumed %d, not resumable %d), drain notices %d, refetch %d\n", st.reconnects.Load(), st.resume.Load(), st.resync.Load(), st.drains.Load(), st.refetch.Load())
+	var broken error
+	if files {
+		reportFiles()
+		broken = verify(hc)
+	}
 	for why, n := range st.closes {
 		fmt.Printf("  socket closed %d times: %s\n", n, why)
 	}
 	if lost > 0 || st.dup > 0 || st.order > 0 {
 		return fmt.Errorf("delivery was not clean")
 	}
-	return nil
+	return broken
 }
 
 type channel struct {
