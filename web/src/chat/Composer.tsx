@@ -11,6 +11,7 @@ import { send as socketSend, useLink } from '@/state/socket'
 import { channelTitle, displayName, draftKey, myTeamIn, saveDrafts, sendMessage, setDraft, useShared, useStore } from '@/state/store'
 import { Button, IconButton, Menu, Popover, Spinner, cx, toast, type MenuEntry } from '@/ui'
 import { FileIcon } from './Files'
+import { AudienceLine } from './Audience'
 import { Editor, teamCommands, type EditorHandle } from './Editor'
 import { When } from './Host'
 import { NONE, addFiles, clearExtras, dropUp, retryUp, setExtras, useExtras, type Extras } from './compose'
@@ -18,7 +19,7 @@ import { fail, sendTimes, startCall, useMemberCount, whenText } from './actions'
 import { mac } from '@/shell/nav'
 import type { Mark } from './insert'
 
-const MAX = 16000, WARN_ABOVE = 20
+const MAX = 16000, WARN_ABOVE = 20, LARGE_PASTE = 1000
 const FORMATS: [Mark, string, string, ReactNode][] = [['bold', 'Bold', 'B', <Bold size={16} />], ['italic', 'Italic', 'I', <Italic size={16} />], ['strike', 'Strike through', 'Shift+X', <Strikethrough size={16} />], ['code', 'Code', 'E', <Code size={16} />], ['block', 'Code block', 'Shift+C', <SquareCode size={16} />], ['quote', 'Quote', 'Shift+9', <Quote size={16} />], ['list', 'List', 'Shift+8', <List size={16} />], ['numbers', 'Numbered list', 'Shift+7', <ListOrdered size={16} />], ['link', 'Link', 'Shift+L', <Link size={16} />]]
 const BURNS: [string, number][] = [['30 seconds', 30], ['1 minute', 60], ['5 minutes', 300], ['1 hour', 3600]]
 
@@ -43,12 +44,14 @@ export function Composer({ ref, channel, rootId = null, onSent, onUp, autoFocus 
   const files = useCallback((f: File[]) => { if (f.length) { const e = addFiles(k, channel.id, f); if (e) setNote({ text: e, error: true }); ed.current?.focus() } }, [k, channel.id])
   useImperativeHandle(ref, () => ({ focus() { ed.current?.focus() }, files }), [files])
 
+  // A file or a long paste is when it matters most who is reading.
+  const [pastedIn, setPastedIn] = useState(''), firm = x.ups.length > 0 || (pastedIn === k && text.length > LARGE_PASTE)
   const settings = useStore((s) => s.settings), enter = useStore((s) => s.me!.prefs.enterSends !== false), offline = useLink((s) => s.state === 'offline')
   const loading = x.ups.filter((u) => !u.file && !u.error).length, broken = x.ups.some((u) => u.error), ready = x.ups.flatMap((u) => u.file ?? [])
   const over = text.length > MAX - 1000 ? MAX - [...text].length : null
   const can = (!!text.trim() || ready.length > 0) && !loading && !broken && !busy && (over === null || over >= 0)
   const name = channelTitle(channel), direct = channel.kind === 'dm' || channel.kind === 'group'
-  const reset = () => { clearTimeout(timer.current); late.current = null; setText(''); pushed.current = ''; setDraft(channel.id, rootId, ''); clearExtras(k); setPreview(false); setNote(null) }
+  const reset = () => { clearTimeout(timer.current); late.current = null; setText(''); pushed.current = ''; setDraft(channel.id, rootId, ''); clearExtras(k); setPreview(false); setNote(null); setPastedIn('') }
 
   const post = () => { void sendMessage({ channelId: channel.id, rootId, body: text.trimEnd(), fileIds: ready.map((f) => f.id), files: ready, priority: x.priority, ackRequested: x.ack, persistent: x.persistent, burnSeconds: x.burn, broadcast: !!rootId && x.broadcast }); reset(); onSent() }
   const submit = async () => {
@@ -81,7 +84,8 @@ export function Composer({ ref, channel, rootId = null, onSent, onUp, autoFocus 
   return <div className="cmp">
     {note && <div className={cx('cmp-note', note.error && 'error')} role={note.error ? 'alert' : 'status'}><div className="grow scroll">{!note.error && !note.plain && <div className="muted small">Only you can see this</div>}<Markdown text={note.text} /></div>{note.plain && <Button small onClick={post}>Send as a message</Button>}<button type="button" className="icon-btn sm" aria-label="Dismiss" onClick={() => setNote(null)}><X size={15} /></button></div>}
     <WideWarning text={text} channel={channel} />
-    <form className="cmp-box" onSubmit={(e) => { e.preventDefault(); void submit() }} aria-label={rootId ? 'Reply' : `Message ${name}`}>
+    <AudienceLine channel={channel} rootId={rootId} firm={firm} />
+    <form className="cmp-box" onPaste={(e) => { if (e.clipboardData.getData('text/plain').length > LARGE_PASTE) setPastedIn(k) }} onSubmit={(e) => { e.preventDefault(); void submit() }} aria-label={rootId ? 'Reply' : `Message ${name}`}>
       {tags.length > 0 && <div className="cmp-tags">{tags.map(([l, i, p]) => <span key={l} className={cx('cmp-tag', l.toLowerCase())}>{i}{l}<button type="button" aria-label={`Remove: ${l}`} onClick={() => upd(p)}><X size={13} /></button></span>)}</div>}
       {preview && <div className="cmp-preview scroll" aria-label="Preview">{text.trim() ? <Markdown text={text} /> : <span className="muted">The preview appears here as you type.</span>}</div>}
       <Editor ref={ed} value={text} onChange={set} onSubmit={() => void submit()} onUp={onUp} onFiles={files} channelId={channel.id} slash draftKey={k} autoFocus={autoFocus} label={rootId ? 'Reply' : `Message ${name}`} placeholder={rootId ? 'Reply' : `Message ${name}`} />
@@ -124,11 +128,12 @@ function WideWarning({ text, channel }: { text: string; channel: MyChannel }) {
 }
 
 /** Why there is no text box, and what to do instead. */
-export function CannotPost({ channel, thread }: { channel: MyChannel; thread?: boolean }) {
+export function CannotPost({ channel, rootId = null }: { channel: MyChannel; rootId?: ID | null }) {
+  const thread = !!rootId
   const [busy, setBusy] = useState(false)
   const join = async () => { setBusy(true); try { const c = await api.post<MyChannel>(`/channels/${channel.id}/join`); useStore.setState((s) => ({ channels: { ...s.channels, [c.id]: c } })) } catch (e) { fail(e) } setBusy(false) }
   const open = async () => { setBusy(true); try { await api.post(`/channels/${channel.id}/unarchive`) } catch (e) { fail(e) } setBusy(false) }
-  return <div className="cmp-no" role="note">{channel.archivedAt ? <><span className="grow">This channel is archived. You can read and search it, but not post.</span>{channel.canManage && <Button small busy={busy} onClick={() => void open()}>Unarchive</Button>}</>
+  return <><div className="cmp-out"><AudienceLine channel={channel} rootId={rootId} /></div><div className="cmp-no" role="note">{channel.archivedAt ? <><span className="grow">This channel is archived. You can read and search it, but not post.</span>{channel.canManage && <Button small busy={busy} onClick={() => void open()}>Unarchive</Button>}</>
     : !channel.role ? <><span className="grow">You are looking at {channel.name} without being in it.</span><Button small kind="primary" busy={busy} onClick={() => void join()}>Join channel</Button></>
-    : channel.posting === 'admins' ? <span>Only channel admins can {thread ? 'reply' : 'post'} here. You can still react to messages.</span> : <span>You cannot post in this channel. Ask a channel admin for access.</span>}</div>
+    : channel.posting === 'admins' ? <span>Only channel admins can {thread ? 'reply' : 'post'} here. You can still react to messages.</span> : <span>You cannot post in this channel. Ask a channel admin for access.</span>}</div></>
 }
