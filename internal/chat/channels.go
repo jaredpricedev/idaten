@@ -22,6 +22,7 @@ func registerChannels(app *core.App) {
 	registerChannelExtras(app)  // channels_extras.go: sections, bookmarks, files, export
 	registerSharing(app)        // channels_share.go
 	registerReceipts(app)       // receipts.go
+	registerAudience(app)       // audience.go
 }
 
 var attrRE = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)

@@ -57,7 +57,7 @@ export function ThreadPanel({ rootId, focusId }: { rootId: ID; focusId?: ID }) {
         {root && t.loaded && <div className="thread-line" role="separator"><span className="num">{replies ? (replies === 1 ? '1 reply' : `${replies} replies`) : 'No replies yet'}</span></div>}
         {root && ids.map((id, i) => <MessageItem key={keyOf(id)} id={id} prev={ids[i - 1]} isNew={id === firstNew} editing={editing === id} reads={id === lastRead} />)}
       </div>{failed ? <Empty title="The thread did not load" action={<Button onClick={load}>Try again</Button>}>{failed}</Empty> : (!t.loaded || !root) && slow && <Skeleton lines={5} />}</div></div></MessageHost>
-      {channel && root && !root.deletedAt && (channel.canPost ? <Composer ref={composer} channel={channel} rootId={rootId} onSent={() => { end.current = true }} onUp={lastMine} autoFocus={!focusId && matchMedia('(hover: hover)').matches} /> : <CannotPost channel={channel} thread />)}
+      {channel && root && !root.deletedAt && (channel.canPost ? <Composer ref={composer} channel={channel} rootId={rootId} onSent={() => { end.current = true }} onUp={lastMine} autoFocus={!focusId && matchMedia('(hover: hover)').matches} /> : <CannotPost channel={channel} rootId={rootId} />)}
     </DropZone>
   </div>
 }
