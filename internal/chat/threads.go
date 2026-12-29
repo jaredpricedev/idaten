@@ -3,6 +3,7 @@ package chat
 
 import (
 	"context"
+	"math"
 
 	"muster/internal/core"
 
@@ -121,9 +122,15 @@ func (s *messages) threads(c *core.Ctx) error {
 	}
 	before := querySeq(c, "cursor")
 	limit := max(1, c.QueryInt("limit", 30, 100))
+	which := "f.last_reply_seq>0"
+	if c.Query("filter") == "unread" {
+		which = "f.last_reply_seq>f.last_read_seq"
+	}
+	if before == 0 {
+		before = math.MaxInt64
+	}
 	roots, err := queryMsgs(ctx, s.app.DB, `SELECT `+msgCols+` FROM threads_followed f JOIN messages m ON m.id=f.root_id
-		WHERE f.user_id=$1 AND f.following AND m.reply_count>0 AND m.channel_id=ANY($2) AND ($3::bigint=0 OR m.last_reply_seq<$3)
-		AND (NOT $4 OR m.last_reply_seq>f.last_read_seq) ORDER BY m.last_reply_seq DESC LIMIT $5`, c.User.ID, ids, before, c.Query("filter") == "unread", limit+1)
+		WHERE f.user_id=$1 AND f.following AND `+which+` AND f.last_reply_seq<$3 AND m.reply_count>0 AND m.channel_id=ANY($2) ORDER BY f.last_reply_seq DESC LIMIT $4`, c.User.ID, ids, before, limit+1)
 	if err != nil {
 		return err
 	}
@@ -147,14 +154,11 @@ func (s *messages) threads(c *core.Ctx) error {
 	return c.OK(map[string]any{"items": items, "users": users, "nextCursor": next})
 }
 
-// threadUnreadCount is the number of followed threads with replies I have not read, for bootstrap.
-func threadUnreadCount(ctx context.Context, app *core.App, u *core.User) (n int, err error) {
-	_, ids, err := readable(ctx, app.DB, u)
-	if err != nil {
-		return 0, err
-	}
-	err = app.DB.QueryRow(ctx, `SELECT count(*) FROM threads_followed f JOIN messages m ON m.id=f.root_id
-		WHERE f.user_id=$1 AND f.following AND m.reply_count>0 AND m.last_reply_seq>f.last_read_seq AND m.channel_id=ANY($2)`, u.ID, ids).Scan(&n)
+// threadUnreadCount is the number of followed threads with replies I have not read, for bootstrap. It stops at 100,
+// which is shown as "99+".
+func threadUnreadCount(ctx context.Context, app *core.App, u *core.User, readable []core.ID) (n int, err error) {
+	err = app.DB.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1 FROM threads_followed f JOIN messages m ON m.id=f.root_id
+		WHERE f.user_id=$1 AND f.following AND f.last_reply_seq>f.last_read_seq AND m.reply_count>0 AND m.channel_id=ANY($2) LIMIT 100) x`, u.ID, readable).Scan(&n)
 	return
 }
 

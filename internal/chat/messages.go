@@ -173,10 +173,11 @@ func (s *messages) post(c *core.Ctx) error {
 		return err
 	}
 	// Access is checked before the idempotency lookup, so a client id never answers for a channel the caller cannot use.
-	if _, err := s.app.CanPost(c.Context(), c.User, ch); err != nil {
+	x, err := s.app.CanPost(c.Context(), c.User, ch)
+	if err != nil {
 		return err
 	}
-	m, err := s.Post(c.Context(), c.User, core.PostInput{ChannelID: ch, RootID: in.RootID, Body: in.Body, FileIDs: in.FileIDs, Priority: in.Priority,
+	m, err := s.postTo(c.Context(), c.User, &x.Channel, core.PostInput{ChannelID: ch, RootID: in.RootID, Body: in.Body, FileIDs: in.FileIDs, Priority: in.Priority,
 		AckRequested: in.AckRequested, Persistent: in.Persistent, BurnSeconds: in.BurnSeconds, ClientID: in.ClientID, Broadcast: in.Broadcast, Props: callerProps(c.User, in.Props)})
 	if err != nil {
 		return err

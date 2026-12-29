@@ -22,6 +22,8 @@ type Hub struct {
 	app      *core.App
 	mu       sync.RWMutex
 	users    map[core.ID]*member
+	channels audiences // who is connected here, by channel and by team, so an event visits only the people it is for
+	teams    audiences
 	last     atomic.Int64 // newest event id this pod has started to deliver
 	started  bool         // last has been initialised; only the listener touches it
 	ready    atomic.Bool
@@ -34,6 +36,27 @@ type member struct {
 	conns           map[*conn]bool
 	load            sync.Mutex // one membership read at a time, so an older answer never replaces a newer one
 }
+type audiences map[core.ID]map[*member]struct{}
+
+// change moves m from the audiences in was to those in now.
+func (a audiences) change(m *member, was, now map[core.ID]bool) {
+	for id := range was {
+		if !now[id] {
+			if delete(a[id], m); len(a[id]) == 0 {
+				delete(a, id)
+			}
+		}
+	}
+	for id := range now {
+		if !was[id] {
+			if a[id] == nil {
+				a[id] = map[*member]struct{}{}
+			}
+			a[id][m] = struct{}{}
+		}
+	}
+}
+
 type conn struct {
 	id      string
 	user    *core.User
@@ -64,7 +87,7 @@ type Frame struct {
 }
 
 func Register(app *core.App) *Hub {
-	h := &Hub{app: app, users: map[core.ID]*member{}, handlers: map[string]core.SocketHandler{}, wake: make(chan struct{}, 1)}
+	h := &Hub{app: app, users: map[core.ID]*member{}, channels: audiences{}, teams: audiences{}, handlers: map[string]core.SocketHandler{}, wake: make(chan struct{}, 1)}
 	app.OnSocket = func(t string, fn core.SocketHandler) { h.handlers[t] = fn }
 	app.ListenerReady = h.Ready
 	app.Handle("GET /api/v1/ws", h.serve, core.Rate(60))
@@ -377,16 +400,12 @@ func (h *Hub) fanout(to core.Audience, f frame, hidden map[core.ID]bool) {
 			each(m)
 		}
 	case "channel":
-		for _, m := range h.users {
-			if m.channels[to.Target] {
-				each(m)
-			}
+		for m := range h.channels[to.Target] {
+			each(m)
 		}
 	case "team":
-		for _, m := range h.users {
-			if m.teams[to.Target] {
-				each(m)
-			}
+		for m := range h.teams[to.Target] {
+			each(m)
 		}
 	case "conn":
 		id := to.Target.String()
@@ -458,8 +477,12 @@ func (h *Hub) reload(ctx context.Context, u core.ID) error {
 		return err
 	}
 	h.mu.Lock()
-	m.channels, m.teams = ch, tm
-	h.mu.Unlock()
+	defer h.mu.Unlock()
+	if h.users[u] == m { // otherwise the last socket has gone, and nobody would take the entries out again
+		h.channels.change(m, m.channels, ch)
+		h.teams.change(m, m.teams, tm)
+		m.channels, m.teams = ch, tm
+	}
 	return nil
 }
 func (h *Hub) revoke(u, sid core.ID) {
@@ -530,7 +553,9 @@ func (h *Hub) serve(c *core.Ctx) error {
 		return &core.Error{Status: 429, Code: "rate_limited", Msg: "You have too many connections open. Close some tabs and try again."}
 	}
 	// No context takeover: keeping a compressor per socket costs about 800 KB each, over 1 GB at 1,500 sockets.
-	ws, err := websocket.Accept(c.W, c.R, &websocket.AcceptOptions{OriginPatterns: []string{h.app.Cfg.PublicURL.Host}, CompressionMode: websocket.CompressionNoContextTakeover})
+	// Small frames go as they are. One message to a busy channel is about 1 KB for each reader, and compressing it once
+	// per reader was half of all the work this server did under load.
+	ws, err := websocket.Accept(c.W, c.R, &websocket.AcceptOptions{OriginPatterns: []string{h.app.Cfg.PublicURL.Host}, CompressionMode: websocket.CompressionNoContextTakeover, CompressionThreshold: 4096})
 	if err != nil {
 		return nil
 	}
@@ -560,6 +585,9 @@ func (h *Hub) serve(c *core.Ctx) error {
 		delete(m.conns, cn)
 		if len(m.conns) == 0 && h.users[c.User.ID] == m {
 			delete(h.users, c.User.ID)
+			h.channels.change(m, m.channels, nil)
+			h.teams.change(m, m.teams, nil)
+			m.channels, m.teams = nil, nil
 		}
 		h.mu.Unlock()
 		// A draining pod's clients are only moving. Keep their presence rows until Drain deletes them, so a

@@ -219,6 +219,26 @@ var errDuplicate = errors.New("duplicate client id")
 
 // Post validates, stores and announces a message.
 func (s *messages) Post(ctx context.Context, author *core.User, in core.PostInput) (*core.Message, error) {
+	if !in.SkipAccess {
+		x, err := s.app.CanPost(ctx, author, in.ChannelID)
+		if err != nil {
+			return nil, err
+		}
+		return s.postTo(ctx, author, &x.Channel, in)
+	}
+	ch := &core.Channel{}
+	err := s.app.DB.QueryRow(ctx, `SELECT `+core.ChannelCols+` FROM channels c WHERE c.id=$1`, in.ChannelID).Scan(ch.Dest()...)
+	if core.IsNoRows(err) {
+		return nil, core.NotFound("That channel")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.postTo(ctx, author, ch, in)
+}
+
+// postTo is Post for a channel the caller has already checked.
+func (s *messages) postTo(ctx context.Context, author *core.User, ch *core.Channel, in core.PostInput) (*core.Message, error) {
 	app := s.app
 	if in.Kind == "" {
 		in.Kind = "user"
@@ -229,29 +249,6 @@ func (s *messages) Post(ctx context.Context, author *core.User, in core.PostInpu
 	if len(in.ClientID) > 200 {
 		return nil, core.Invalid("clientId", "The client id is longer than 200 characters.")
 	}
-	if in.ClientID != "" {
-		if m, err := byClientID(ctx, app.DB, author.ID, in.ClientID); m != nil || err != nil {
-			return m, err
-		}
-	}
-	var ch *core.Channel
-	if in.SkipAccess {
-		ch = &core.Channel{}
-		err := app.DB.QueryRow(ctx, `SELECT `+core.ChannelCols+` FROM channels c WHERE c.id=$1`, in.ChannelID).Scan(ch.Dest()...)
-		if core.IsNoRows(err) {
-			return nil, core.NotFound("That channel")
-		}
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		x, err := app.CanPost(ctx, author, in.ChannelID)
-		if err != nil {
-			return nil, err
-		}
-		ch = &x.Channel
-	}
-
 	if err := checkBody(in.Body); err != nil {
 		return nil, err
 	}
@@ -349,64 +346,64 @@ func (s *messages) Post(ctx context.Context, author *core.User, in core.PostInpu
 	if len(wire) == 0 {
 		return nil, core.NotFound("That person")
 	}
+	attached := []core.File{}
+	if len(files) > 0 {
+		rows, err := app.DB.Query(ctx, `SELECT id,name,mime,size,width,height,has_thumb FROM files WHERE id=ANY($1) ORDER BY created_at,id`, files)
+		if err != nil {
+			return nil, err
+		}
+		if attached, err = pgx.CollectRows(rows, pgx.RowToStructByPos[core.File]); err != nil {
+			return nil, err
+		}
+	}
+	rawProps, err := json.Marshal(props)
+	if err != nil {
+		return nil, err
+	}
 	channelName := ch.Name
 	if ch.Direct() {
 		channelName = ""
 	}
 
-	var msg *core.Message
+	msg := &core.Message{ID: core.NewID(), ChannelID: ch.ID, UserID: author.ID, RootID: in.RootID, Kind: in.Kind, Body: in.Body, Props: rawProps, Priority: in.Priority,
+		AckRequested: in.AckRequested, Persistent: in.Persistent, BurnSeconds: in.BurnSeconds, Files: attached}
+	if in.ClientID != "" {
+		msg.ClientID = &in.ClientID
+	}
+	*msg = msg.WithSlices()
 	err = app.Tx(ctx, func(tx *core.Tx) error {
-		if err := tx.LockOrder(ctx); err != nil {
+		// Two trips to the database while everyone else who posts is waiting: one takes the lock and the message's place in
+		// the order, the other writes everything. Publishes are serial under the lock, so a concurrent retry sees the first
+		// send here.
+		var exists bool
+		if err := tx.LockOrderThen(ctx, `SELECT $2::text IS NOT NULL AND EXISTS(SELECT 1 FROM messages WHERE user_id=$1 AND client_id=$2), nextval('message_seq'), clock_timestamp()`,
+			[]any{author.ID, msg.ClientID}, &exists, &msg.Seq, &msg.CreatedAt); err != nil {
 			return err
 		}
-		// Publishes are serial under this lock, so a concurrent retry sees the first send here.
-		if in.ClientID != "" {
-			var exists bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM messages WHERE user_id=$1 AND client_id=$2)`, author.ID, in.ClientID).Scan(&exists); err != nil {
-				return err
-			}
-			if exists {
-				return errDuplicate
-			}
+		if exists {
+			return errDuplicate
 		}
-		msg = &core.Message{}
-		id := core.NewID()
-		var clientID *string
-		if in.ClientID != "" {
-			clientID = &in.ClientID
+		id, w := msg.ID, tx.Writes()
+		if in.BurnSeconds != nil {
+			until := msg.CreatedAt.Add(7 * 24 * time.Hour)
+			msg.ExpiresAt = &until
 		}
-		err := tx.QueryRow(ctx, `INSERT INTO messages AS m(id,seq,channel_id,user_id,root_id,kind,body,props,priority,ack_requested,persistent,burn_seconds,expires_at,client_id,created_at)
-			VALUES($1,nextval('message_seq'),$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::int,CASE WHEN $11::int IS NULL THEN NULL ELSE clock_timestamp()+interval '7 days' END,$12,clock_timestamp()) RETURNING `+msgCols,
-			id, ch.ID, author.ID, in.RootID, in.Kind, in.Body, props, in.Priority, in.AckRequested, in.Persistent, in.BurnSeconds, clientID).Scan(msgDest(msg)...)
-		if err != nil {
-			return err
-		}
+		w.Exec(ctx, `INSERT INTO messages(id,seq,channel_id,user_id,root_id,kind,body,props,priority,ack_requested,persistent,burn_seconds,expires_at,client_id,created_at)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+			id, msg.Seq, ch.ID, author.ID, in.RootID, in.Kind, in.Body, msg.Props, in.Priority, in.AckRequested, in.Persistent, in.BurnSeconds, msg.ExpiresAt, msg.ClientID, msg.CreatedAt)
 		if len(files) > 0 {
-			tag, err := tx.Exec(ctx, `UPDATE files SET message_id=$1,channel_id=$2 WHERE id=ANY($3) AND user_id=$4 AND message_id IS NULL AND purpose='message' AND deleted_at IS NULL`, id, ch.ID, files, author.ID)
-			if err != nil {
-				return err
-			}
-			if int(tag.RowsAffected()) != len(files) {
-				return core.Invalid("fileIds", "One of the files cannot be attached. Upload it again.")
-			}
+			w.Need(int64(len(files)), core.Invalid("fileIds", "One of the files cannot be attached. Upload it again."),
+				`UPDATE files SET message_id=$1,channel_id=$2 WHERE id=ANY($3) AND user_id=$4 AND message_id IS NULL AND purpose='message' AND deleted_at IS NULL`, id, ch.ID, files, author.ID)
 		}
 		top := root == nil || in.Broadcast
-		if _, err := tx.Exec(ctx, `UPDATE channels SET last_seq=$2,last_message_at=$3 WHERE id=$1`, ch.ID, msg.Seq, msg.CreatedAt); err != nil {
-			return err
-		}
+		w.Exec(ctx, `UPDATE channels SET last_seq=$2,last_message_at=$3 WHERE id=$1`, ch.ID, msg.Seq, msg.CreatedAt)
 		if root != nil {
 			// The conversation may have been moved since it was looked up. A note Muster leaves is not a reply.
 			sql, args := `UPDATE messages SET reply_count=reply_count+1,last_reply_at=$3,last_reply_seq=$4 WHERE id=$1 AND channel_id=$2 AND root_id IS NULL`, []any{root.ID, ch.ID, msg.CreatedAt, msg.Seq}
 			if note {
 				sql, args = `SELECT 1 FROM messages WHERE id=$1 AND channel_id=$2 AND root_id IS NULL`, args[:2]
 			}
-			tag, err := tx.Exec(ctx, sql, args...)
-			if err != nil {
-				return err
-			}
-			if tag.RowsAffected() == 0 {
-				return core.Conflict("This conversation was moved while you were writing. Open it in its new place and send it there.")
-			}
+			w.Need(1, core.Conflict("This conversation was moved while you were writing. Open it in its new place and send it there."), sql, args...)
 		}
 
 		var ids, badge, followers []core.ID
@@ -425,56 +422,30 @@ func (s *messages) Post(ctx context.Context, author *core.User, in core.PostInpu
 			}
 		}
 		if len(ids) > 0 {
-			if _, err := tx.Exec(ctx, `INSERT INTO mentions(message_id,user_id,reason,seq) SELECT $1,u,r,$2 FROM unnest($3::uuid[],$4::text[]) x(u,r) ON CONFLICT DO NOTHING`, id, msg.Seq, ids, reasons); err != nil {
-				return err
-			}
+			w.Exec(ctx, `INSERT INTO mentions(message_id,user_id,reason,seq) SELECT $1,u,r,$2 FROM unnest($3::uuid[],$4::text[]) x(u,r) ON CONFLICT DO NOTHING`, id, msg.Seq, ids, reasons)
 		}
 		if len(badge) > 0 {
-			if _, err := tx.Exec(ctx, `UPDATE channel_members SET mention_count=mention_count+1 WHERE channel_id=$1 AND user_id=ANY($2)`, ch.ID, badge); err != nil {
-				return err
-			}
+			w.Exec(ctx, `UPDATE channel_members SET mention_count=mention_count+1 WHERE channel_id=$1 AND user_id=ANY($2)`, ch.ID, badge)
 		}
 		if root != nil && !note {
-			if err := followThread(ctx, tx, root, msg, author.ID, followers); err != nil {
+			if err := followThread(ctx, w, root, msg, author.ID, followers); err != nil {
 				return err
 			}
 		}
 		// Posting marks the channel (or, for a reply, the thread) read for the author.
 		if top && person {
-			if _, err := tx.Exec(ctx, `UPDATE channel_members SET last_read_seq=$3,mention_count=0,hidden=false WHERE channel_id=$1 AND user_id=$2`, ch.ID, author.ID, msg.Seq); err != nil {
-				return err
-			}
-			if _, err := tx.Exec(ctx, `UPDATE mentions n SET done_at=now() FROM messages m WHERE n.user_id=$1 AND n.done_at IS NULL AND m.id=n.message_id AND m.channel_id=$2 AND (m.root_id IS NULL OR m.props ? 'broadcast')`, author.ID, ch.ID); err != nil {
-				return err
-			}
+			w.Exec(ctx, `UPDATE channel_members SET last_read_seq=$3,mention_count=0,hidden=false WHERE channel_id=$1 AND user_id=$2`, ch.ID, author.ID, msg.Seq)
+			w.Exec(ctx, `UPDATE mentions n SET done_at=now() FROM messages m WHERE n.user_id=$1 AND n.done_at IS NULL AND m.id=n.message_id AND m.channel_id=$2 AND (m.root_id IS NULL OR m.props ? 'broadcast')`, author.ID, ch.ID)
 		} else if root != nil {
-			if _, err := tx.Exec(ctx, `UPDATE mentions n SET done_at=now() FROM messages m WHERE n.user_id=$1 AND n.done_at IS NULL AND m.id=n.message_id AND (m.id=$2 OR m.root_id=$2)`, author.ID, root.ID); err != nil {
-				return err
-			}
+			w.Exec(ctx, `UPDATE mentions n SET done_at=now() FROM messages m WHERE n.user_id=$1 AND n.done_at IS NULL AND m.id=n.message_id AND (m.id=$2 OR m.root_id=$2)`, author.ID, root.ID)
 		}
 		if len(keys) > 0 {
-			if _, err := tx.Exec(ctx, `INSERT INTO jira_links(issue_key,message_id,channel_id) SELECT k,$2,$3 FROM unnest($1::text[]) k ON CONFLICT DO NOTHING`, keys, id, ch.ID); err != nil {
-				return err
-			}
+			w.Exec(ctx, `INSERT INTO jira_links(issue_key,message_id,channel_id) SELECT k,$2,$3 FROM unnest($1::text[]) k ON CONFLICT DO NOTHING`, keys, id, ch.ID)
 		}
-		// A new message has nothing to hydrate but its files; keep the locked section short.
-		*msg = msg.WithSlices()
-		if len(files) > 0 {
-			rows, err := tx.Query(ctx, `SELECT id,name,mime,size,width,height,has_thumb FROM files WHERE message_id=$1 ORDER BY created_at,id`, id)
-			if err != nil {
-				return err
-			}
-			if msg.Files, err = pgx.CollectRows(rows, pgx.RowToStructByPos[core.File]); err != nil {
-				return err
-			}
-		}
-
 		// A new message reopens a closed direct message.
 		if ch.Direct() {
-			if _, err := tx.Exec(ctx, `WITH o AS (UPDATE channel_members SET hidden=false WHERE channel_id=$1 AND hidden RETURNING user_id)
-				INSERT INTO events(type,audience,target,data) SELECT 'membership.changed','user',user_id,jsonb_build_object('channelId',$1::uuid,'joined',true) FROM o`, ch.ID); err != nil {
-				return err
-			}
+			w.Exec(ctx, `WITH o AS (UPDATE channel_members SET hidden=false WHERE channel_id=$1 AND hidden RETURNING user_id)
+				INSERT INTO events(type,audience,target,data) SELECT 'membership.changed','user',user_id,jsonb_build_object('channelId',$1::uuid,'joined',true) FROM o`, ch.ID)
 		}
 		public := []core.ID{} // keyword matches and followers are private to each person
 		for i, r := range reasons {
@@ -482,22 +453,21 @@ func (s *messages) Post(ctx context.Context, author *core.User, in core.PostInpu
 				public = append(public, ids[i])
 			}
 		}
-		if err := tx.Emit(ctx, core.ToChannel(ch.ID), "message.new", map[string]any{"message": msg.Redacted().WithSlices(), "mentions": public, "user": wire[0]}); err != nil {
-			return err
-		}
+		w.Emit(core.ToChannel(ch.ID), "message.new", map[string]any{"message": msg.Redacted().WithSlices(), "mentions": public, "user": wire[0]})
 		if len(ids) > 0 {
-			if _, err := tx.Exec(ctx, `INSERT INTO events(type,audience,target,data)
+			w.Exec(ctx, `INSERT INTO events(type,audience,target,data)
 				SELECT t.type,'user',x.u, CASE WHEN t.type='mention' THEN jsonb_build_object('messageId',$3::uuid,'channelId',$4::uuid,'reason',x.r) ELSE '{}'::jsonb END
-				FROM unnest($1::uuid[],$2::text[]) x(u,r), (VALUES ('mention'),('catchup.changed')) t(type)`, ids, reasons, id, ch.ID); err != nil {
-				return err
-			}
+				FROM unnest($1::uuid[],$2::text[]) x(u,r), (VALUES ('mention'),('catchup.changed')) t(type)`, ids, reasons, id, ch.ID)
 		}
 		if root != nil && !note {
-			if err := emitThreadUpdated(ctx, tx, ch.ID, root.ID); err != nil {
+			if err := emitThreadUpdated(ctx, w, ch.ID, root.ID); err != nil {
 				return err
 			}
 		}
-		return queueNotifications(ctx, tx, msg, channelName, author.Name(), who.list)
+		if err := queueNotifications(ctx, w, msg, channelName, author.Name(), who.list); err != nil {
+			return err
+		}
+		return w.Send(ctx)
 	})
 	if errors.Is(err, errDuplicate) {
 		return byClientID(ctx, app.DB, author.ID, in.ClientID)
@@ -510,7 +480,7 @@ func (s *messages) Post(ctx context.Context, author *core.User, in core.PostInpu
 }
 
 // followThread keeps threads_followed in step with a new reply.
-func followThread(ctx context.Context, tx *core.Tx, root, reply *core.Message, author core.ID, mentioned []core.ID) error {
+func followThread(ctx context.Context, tx core.Execer, root, reply *core.Message, author core.ID, mentioned []core.ID) error {
 	// First reply: the root's author and the people it mentioned start following, with every reply unread.
 	if _, err := tx.Exec(ctx, `INSERT INTO threads_followed(root_id,user_id,last_read_seq)
 		SELECT $1::uuid,x.u,$3::bigint FROM (SELECT $4::uuid u UNION SELECT user_id FROM mentions WHERE message_id=$1 AND reason IN ('direct','group','dm')) x
@@ -529,21 +499,16 @@ func followThread(ctx context.Context, tx *core.Tx, root, reply *core.Message, a
 	return err
 }
 
-func emitThreadUpdated(ctx context.Context, tx *core.Tx, channel, root core.ID) error {
-	var count int
-	var last *time.Time
-	repliers := []core.ID{}
-	if err := tx.QueryRow(ctx, `SELECT reply_count,last_reply_at FROM messages WHERE id=$1`, root).Scan(&count, &last); err != nil {
-		return err
-	}
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(array_agg(user_id ORDER BY s DESC),'{}') FROM (SELECT user_id,max(seq) s FROM messages WHERE root_id=$1 AND deleted_at IS NULL AND kind<>'system' GROUP BY user_id ORDER BY s DESC LIMIT 4) x`, root).Scan(&repliers); err != nil {
-		return err
-	}
-	return tx.Emit(ctx, core.ToChannel(channel), "thread.updated", map[string]any{"rootId": root, "channelId": channel, "replyCount": count, "lastReplyAt": last, "repliers": repliers})
+func emitThreadUpdated(ctx context.Context, tx core.Execer, channel, root core.ID) error {
+	_, err := tx.Exec(ctx, `WITH e AS (INSERT INTO events(type,audience,target,data) SELECT 'thread.updated','channel',$1::uuid,
+		jsonb_build_object('rootId',m.id,'channelId',$1::uuid,'replyCount',m.reply_count,'lastReplyAt',m.last_reply_at,'repliers',
+			(SELECT COALESCE(jsonb_agg(user_id ORDER BY s DESC),'[]') FROM (SELECT user_id,max(seq) s FROM messages WHERE root_id=m.id AND deleted_at IS NULL AND kind<>'system' GROUP BY user_id ORDER BY s DESC LIMIT 4) x))
+		FROM messages m WHERE m.id=$2 RETURNING id) SELECT pg_notify('muster_ev','') FROM e`, channel, root)
+	return err
 }
 
 // queueNotifications writes rows for the notify package, which checks presence and quiet hours when it sends.
-func queueNotifications(ctx context.Context, tx *core.Tx, msg *core.Message, channelName, author string, list []recipient) error {
+func queueNotifications(ctx context.Context, tx core.Execer, msg *core.Message, channelName, author string, list []recipient) error {
 	var users []core.ID
 	var kinds, reasons []string
 	var delays []float64

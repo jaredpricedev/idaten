@@ -179,10 +179,14 @@ func registerBootstrap(app *core.App) {
 		if b.Emoji, err = collect(ctx, app, func(e *emoji) []any { return []any{&e.Name, &e.FileID} }, `SELECT name,file_id FROM custom_emoji ORDER BY name`); err != nil {
 			return err
 		}
-		if b.ThreadUnread, err = threadUnreadCount(ctx, app, u); err != nil {
+		_, ids, err := readable(ctx, app.DB, u)
+		if err != nil {
 			return err
 		}
-		if b.CatchUpCount, err = catchUpCount(ctx, app, u); err != nil {
+		if b.ThreadUnread, err = threadUnreadCount(ctx, app, u, ids); err != nil {
+			return err
+		}
+		if b.CatchUpCount, err = catchUpCount(ctx, app, u, ids); err != nil {
 			return err
 		}
 		return c.OK(b)

@@ -20,6 +20,12 @@ import (
 type msgQuerier interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 	QueryRow(context.Context, string, ...any) pgx.Row
+	SendBatch(context.Context, *pgx.Batch) pgx.BatchResults
+}
+
+// each queues a query and calls fn for every row, scanned into dest. All that is queued on b goes in one trip.
+func each(b *pgx.Batch, dest []any, fn func() error, sql string, args ...any) {
+	b.Queue(sql, args...).Query(func(rows pgx.Rows) error { _, err := pgx.ForEachRow(rows, dest, fn); return err })
 }
 
 const msgCols = `m.id,m.seq,m.channel_id,m.user_id,m.root_id,m.kind,m.body,m.props,m.priority,m.ack_requested,m.persistent,m.burn_seconds,m.expires_at,m.client_id,m.pinned_at,m.reply_count,m.last_reply_at,m.edited_at,m.deleted_at,m.created_at`
@@ -45,14 +51,14 @@ func blank(m *core.Message) {
 	m.Body, m.Files, m.Props = "", []core.File{}, json.RawMessage("{}")
 }
 
-// hydrate fills files, reactions, acks, repliers and saved in a fixed number of queries, then applies what this viewer
+// hydrate fills files, reactions, acks, repliers and saved in one trip to the database, then applies what this viewer
 // may see. It is the only way a stored message becomes a response: a zero viewer gives the broadcast form.
 func hydrate(ctx context.Context, q msgQuerier, viewer core.ID, msgs []*core.Message) error {
 	if len(msgs) == 0 {
 		return nil
 	}
 	byID := map[core.ID][]*core.Message{}
-	var ids, roots, burns []core.ID
+	var ids, roots, burns, asked []core.ID
 	for _, m := range msgs {
 		m.Files, m.Reactions, m.Acks, m.Repliers = []core.File{}, []core.Reaction{}, []core.Ack{}, []core.ID{}
 		m.Saved, m.Burned = false, false
@@ -64,82 +70,50 @@ func hydrate(ctx context.Context, q msgQuerier, viewer core.ID, msgs []*core.Mes
 			if m.BurnSeconds != nil {
 				burns = append(burns, m.ID)
 			}
+			if m.AckRequested {
+				asked = append(asked, m.ID)
+			}
 		}
 		byID[m.ID] = append(byID[m.ID], m)
 	}
-	each := func(id core.ID, f func(*core.Message)) {
+	on := func(id core.ID, f func(*core.Message)) {
 		for _, m := range byID[id] {
 			f(m)
 		}
 	}
+	b := &pgx.Batch{}
 	var mid, uid core.ID
-
-	rows, err := q.Query(ctx, `SELECT message_id,id,name,mime,size,width,height,has_thumb FROM files WHERE message_id=ANY($1) AND deleted_at IS NULL ORDER BY created_at,id`, ids)
-	if err != nil {
-		return err
-	}
 	var f core.File
-	if _, err := pgx.ForEachRow(rows, []any{&mid, &f.ID, &f.Name, &f.Mime, &f.Size, &f.Width, &f.Height, &f.HasThumb}, func() error {
-		each(mid, func(m *core.Message) { m.Files = append(m.Files, f) })
+	each(b, []any{&mid, &f.ID, &f.Name, &f.Mime, &f.Size, &f.Width, &f.Height, &f.HasThumb}, func() error {
+		on(mid, func(m *core.Message) { m.Files = append(m.Files, f) })
 		f = core.File{}
 		return nil
-	}); err != nil {
-		return err
-	}
+	}, `SELECT message_id,id,name,mime,size,width,height,has_thumb FROM files WHERE message_id=ANY($1) AND deleted_at IS NULL ORDER BY created_at,id`, ids)
 
-	rows, err = q.Query(ctx, `SELECT message_id,emoji,array_agg(user_id ORDER BY created_at,user_id) FROM reactions WHERE message_id=ANY($1) GROUP BY message_id,emoji ORDER BY min(created_at),emoji`, ids)
-	if err != nil {
-		return err
-	}
 	var emoji string
 	var users []core.ID
-	if _, err := pgx.ForEachRow(rows, []any{&mid, &emoji, &users}, func() error {
+	each(b, []any{&mid, &emoji, &users}, func() error {
 		r := core.Reaction{Emoji: emoji, UserIDs: slices.Clone(users)}
-		each(mid, func(m *core.Message) { m.Reactions = append(m.Reactions, r) })
+		on(mid, func(m *core.Message) { m.Reactions = append(m.Reactions, r) })
 		users = nil
 		return nil
-	}); err != nil {
-		return err
-	}
+	}, `SELECT message_id,emoji,array_agg(user_id ORDER BY created_at,user_id) FROM reactions WHERE message_id=ANY($1) GROUP BY message_id,emoji ORDER BY min(created_at),emoji`, ids)
 
-	rows, err = q.Query(ctx, `SELECT message_id,user_id,created_at FROM acknowledgements WHERE message_id=ANY($1) ORDER BY created_at`, ids)
-	if err != nil {
-		return err
-	}
-	var at time.Time
-	if _, err := pgx.ForEachRow(rows, []any{&mid, &uid, &at}, func() error {
-		a := core.Ack{UserID: uid, At: at}
-		each(mid, func(m *core.Message) { m.Acks = append(m.Acks, a) })
-		return nil
-	}); err != nil {
-		return err
+	if len(asked) > 0 {
+		var at time.Time
+		each(b, []any{&mid, &uid, &at}, func() error {
+			a := core.Ack{UserID: uid, At: at}
+			on(mid, func(m *core.Message) { m.Acks = append(m.Acks, a) })
+			return nil
+		}, `SELECT message_id,user_id,created_at FROM acknowledgements WHERE message_id=ANY($1) ORDER BY created_at`, asked)
 	}
 
 	if len(roots) > 0 {
-		rows, err = q.Query(ctx, `SELECT root_id,user_id FROM (SELECT root_id,user_id,row_number() OVER (PARTITION BY root_id ORDER BY max(seq) DESC) n
+		each(b, []any{&mid, &uid}, func() error {
+			on(mid, func(m *core.Message) { m.Repliers = append(m.Repliers, uid) })
+			return nil
+		}, `SELECT root_id,user_id FROM (SELECT root_id,user_id,row_number() OVER (PARTITION BY root_id ORDER BY max(seq) DESC) n
 			FROM messages WHERE root_id=ANY($1) AND deleted_at IS NULL AND kind<>'system' GROUP BY root_id,user_id) x WHERE n<=4 ORDER BY root_id,n`, roots)
-		if err != nil {
-			return err
-		}
-		if _, err := pgx.ForEachRow(rows, []any{&mid, &uid}, func() error {
-			each(mid, func(m *core.Message) { m.Repliers = append(m.Repliers, uid) })
-			return nil
-		}); err != nil {
-			return err
-		}
-	}
-
-	if !viewer.IsZero() {
-		rows, err = q.Query(ctx, `SELECT message_id FROM saved_messages WHERE user_id=$1 AND message_id=ANY($2)`, viewer, ids)
-		if err != nil {
-			return err
-		}
-		if _, err := pgx.ForEachRow(rows, []any{&mid}, func() error {
-			each(mid, func(m *core.Message) { m.Saved = true })
-			return nil
-		}); err != nil {
-			return err
-		}
 	}
 
 	// Burn-on-read: each reader's timer runs from their own reveal, on the database clock.
@@ -148,16 +122,20 @@ func hydrate(ctx context.Context, q msgQuerier, viewer core.ID, msgs []*core.Mes
 		live  bool
 	}
 	revealed := map[core.ID]reveal{}
-	if len(burns) > 0 && !viewer.IsZero() {
-		rows, err = q.Query(ctx, `SELECT m.id, LEAST(r.revealed_at+make_interval(secs=>m.burn_seconds), m.expires_at), LEAST(r.revealed_at+make_interval(secs=>m.burn_seconds), m.expires_at)>now()
-			FROM burn_reveals r JOIN messages m ON m.id=r.message_id WHERE r.user_id=$1 AND r.message_id=ANY($2)`, viewer, burns)
-		if err != nil {
-			return err
+	if !viewer.IsZero() {
+		each(b, []any{&mid}, func() error {
+			on(mid, func(m *core.Message) { m.Saved = true })
+			return nil
+		}, `SELECT message_id FROM saved_messages WHERE user_id=$1 AND message_id=ANY($2)`, viewer, ids)
+		if len(burns) > 0 {
+			var rv reveal
+			each(b, []any{&mid, &rv.until, &rv.live}, func() error { revealed[mid] = rv; return nil },
+				`SELECT m.id, LEAST(r.revealed_at+make_interval(secs=>m.burn_seconds), m.expires_at), LEAST(r.revealed_at+make_interval(secs=>m.burn_seconds), m.expires_at)>now()
+				FROM burn_reveals r JOIN messages m ON m.id=r.message_id WHERE r.user_id=$1 AND r.message_id=ANY($2)`, viewer, burns)
 		}
-		var rv reveal
-		if _, err := pgx.ForEachRow(rows, []any{&mid, &rv.until, &rv.live}, func() error { revealed[mid] = rv; return nil }); err != nil {
-			return err
-		}
+	}
+	if err := q.SendBatch(ctx, b).Close(); err != nil {
+		return err
 	}
 
 	for _, m := range msgs {

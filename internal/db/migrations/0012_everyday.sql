@@ -7,9 +7,6 @@ CREATE INDEX channels_shared ON channels(id) WHERE shared_team_ids <> '{}';
 -- Read receipts: null is off, otherwise only messages after this one show who has read them.
 ALTER TABLE channels ADD COLUMN receipts_since bigint;
 
--- A mark lives in the message itself (props.mark), so reading a channel costs nothing extra; this finds them per channel.
-CREATE INDEX messages_marked ON messages(channel_id, seq DESC) WHERE props ? 'mark';
-
 CREATE TABLE message_moves (                              -- where a message was before, for legal holds, exports and audits
   id bigserial PRIMARY KEY, message_id uuid NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
   from_channel uuid NOT NULL REFERENCES channels(id), to_channel uuid NOT NULL REFERENCES channels(id), from_root uuid,

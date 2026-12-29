@@ -11,6 +11,8 @@ import (
 	"unicode"
 
 	"muster/internal/core"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func registerChannels(app *core.App) {
@@ -156,8 +158,7 @@ func registerChannelCore(app *core.App) {
 			MemberCount int          `json:"memberCount"`
 			Joined      bool         `json:"joined"`
 		}
-		sql := `SELECT ` + core.ChannelCols + `,
-			(SELECT count(*) FROM channel_members m JOIN users x ON x.id=m.user_id AND x.deactivated_at IS NULL WHERE m.channel_id=c.id),
+		sql := `SELECT ` + core.ChannelCols + `, 0,
 			EXISTS(SELECT 1 FROM channel_members m WHERE m.channel_id=c.id AND m.user_id=$2)
 			FROM channels c WHERE (c.team_id=$1 OR c.shared_team_ids<>'{}' AND $1=ANY(c.shared_team_ids)) AND c.kind='public' AND (c.archived_at IS NOT NULL)=$3 AND (c.slug,c.id::text)>($4,$7)
 			AND (c.name || ' ' || c.slug || ' ' || c.purpose) ILIKE $5`
@@ -178,6 +179,20 @@ func registerChannelCore(app *core.App) {
 			p.NextCursor = rows[limit-1].Channel.Slug + " " + rows[limit-1].Channel.ID.String()
 		}
 		p.Items = slices.DeleteFunc(rows, func(r row) bool { return !r.Channel.Policy.Allows(u.Attributes) })
+		at, ids := map[core.ID]*row{}, make([]core.ID, len(p.Items))
+		for i := range p.Items {
+			ids[i] = p.Items[i].Channel.ID
+			at[ids[i]] = &p.Items[i]
+		}
+		counts, err := app.DB.Query(ctx, `SELECT m.channel_id,count(*) FROM channel_members m JOIN users x ON x.id=m.user_id AND x.deactivated_at IS NULL WHERE m.channel_id=ANY($1) GROUP BY 1`, ids)
+		if err != nil {
+			return err
+		}
+		var ch core.ID
+		var n int
+		if _, err := pgx.ForEachRow(counts, []any{&ch, &n}, func() error { at[ch].MemberCount = n; return nil }); err != nil {
+			return err
+		}
 		return c.OK(p)
 	})
 
