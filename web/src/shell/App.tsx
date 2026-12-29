@@ -8,6 +8,7 @@ import { applyPrefs, get, inTeam, myTeamIn, start, useStore } from '@/state/stor
 import { openDialog, openPanel, usePanel } from '@/state/panel'
 import { useLink } from '@/state/socket'
 import { SectionName, Sidebar } from './Sidebar'
+import { MuteDialog } from './Mute'
 import { Banners, Marked } from './Banners'
 import { Dialogs } from './Dialogs'
 import { SignIn, Terms } from './SignIn'
@@ -55,7 +56,7 @@ function Workspace() {
     <div className="sh-notices"><Banners />{link === 'offline' && <div className="sh-offline" role="status">Reconnecting. Messages you send now go out when the connection is back.</div>}</div>
     <Sidebar /><Track />
     <main className="main" id="main" tabIndex={-1}><Safe><Suspense fallback={<Wait />}><Switch>
-      <Route path="/"><Redirect to="/catch-up" replace /></Route>
+      <Route path="/"><Redirect to="/catch-up" replace state={{ landed: true }} /></Route>
       <Route path="/catch-up"><CatchUpView /></Route><Route path="/threads"><ThreadsView /></Route><Route path="/saved"><SavedView /></Route><Route path="/drafts"><DraftsView /></Route><Route path="/search"><SearchView /></Route>
       <Route path="/m/:id">{(p) => <Permalink key={p.id} id={p.id} />}</Route>
       <Route path="/c/:id">{(p) => <ChannelView key={p.id} channelId={p.id} />}</Route>
@@ -67,7 +68,7 @@ function Workspace() {
       {panel.kind === 'thread' && <ThreadPanel key={panel.rootId} rootId={panel.rootId} focusId={panel.focusId} />}{panel.kind === 'channel' && <ChannelPanel key={panel.channelId} channelId={panel.channelId} tab={panel.tab} />}{panel.kind === 'user' && <UserPanel key={panel.userId} userId={panel.userId} />}{panel.kind === 'jira' && <JiraPanel key={panel.key} issueKey={panel.key} />}{panel.kind === 'run' && <RunPanel key={panel.runId} runId={panel.runId} />}
     </Suspense></Safe></aside>}
     {phone && <BottomBar />}
-    <Suspense><Safe quiet><CallDock /></Safe></Suspense><Dialogs /><SectionName />
+    <Suspense><Safe quiet><CallDock /></Safe></Suspense><Dialogs /><SectionName /><MuteDialog />
   </div></Router>
 }
 

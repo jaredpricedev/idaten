@@ -5,7 +5,7 @@ import { channelTitle, inTeam, type State } from '@/state/store'
 // One comparer for all of it: localeCompare with options builds a new one for every pair, and this runs on every message.
 const byName = new Intl.Collator(undefined, { numeric: true }).compare
 export type Sort = SidebarSection['sort']
-export interface LayoutSection { key: string; name: string; custom: boolean; sort: Sort; folded: boolean; ids: ID[]; total: number }
+export interface LayoutSection { key: string; name: string; custom: boolean; sort: Sort; folded: boolean; ids: ID[]; total: number; all: ID[] /* every channel in it, shown or not */ }
 export interface LayoutUI { unreadOnly: boolean; folded: Record<string, boolean>; sort: Record<string, Sort> }
 type Src = Pick<State, 'channels' | 'sections' | 'users' | 'me' | 'viewing'>
 
@@ -22,7 +22,7 @@ export function buildLayout(s: Src, team: ID | null, ui: LayoutUI): LayoutSectio
   const order = (l: MyChannel[], sort: Sort) => sort === 'alpha' ? l.sort((a, b) => byName(name(a), name(b))) : sort === 'recent' ? l.sort((a, b) => (recent(b) < recent(a) ? -1 : recent(b) > recent(a) ? 1 : 0)) : l
   const make = (key: string, label: string, custom: boolean, l: MyChannel[], sort: Sort, folded: boolean): LayoutSection => {
     const keep = ui.unreadOnly || folded ? l.filter((c) => isUnread(c) || c.id === s.viewing) : l
-    return { key, name: label, custom, sort, folded, ids: order([...keep], sort).map((c) => c.id), total: l.length }
+    return { key, name: label, custom, sort, folded, ids: order([...keep], sort).map((c) => c.id), total: l.length, all: l.map((c) => c.id) }
   }
   const out: LayoutSection[] = []
   for (const x of [...(s.sections[team ?? ''] ?? [])].sort((a, b) => a.position - b.position)) {

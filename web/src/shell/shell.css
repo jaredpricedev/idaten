@@ -36,6 +36,8 @@
 .side-group { display: grid; place-items: center; width: 19px; height: 19px; border-radius: 5px; background: var(--line-strong); color: var(--ink); font-size: 11px; font-weight: 650; }
 .side-mark { flex: none; color: var(--ink-2); } .side-mark.live { color: var(--ok); }
 .side-kebab { position: absolute; right: 3px; top: 50%; translate: 0 -50%; opacity: 0; } .side-item:hover .side-kebab, .side-kebab:focus-visible { opacity: 1; } .side-item:hover .side-row { padding-right: 32px; }
+.side-flag { position: absolute; left: 0; top: 0; bottom: 0; display: flex; align-items: center; width: 33px; padding: 0; border: 0; border-radius: 0 var(--r1) var(--r1) 0; background: none; } .side-flag:hover { background: var(--hover); } .side-flag > span { display: flex; } .side-flag .flag { min-width: 24px; } .side-flag:focus-visible { outline-offset: -2px; }
+.side-start { display: block; margin-top: -3px; padding: 0 8px 6px 62px; color: var(--ink-2); font-size: var(--t-sm); line-height: 1.4; } .side-start:hover { text-decoration: none; color: var(--ink); } .side-start span { color: var(--link); font-weight: 600; white-space: nowrap; } .side-start:hover span { text-decoration: underline; }
 .sh-edge { position: absolute; left: 0; top: 50%; translate: 0 -50%; display: flex; } .sh-edge .flag { min-width: 24px; }
 .side-none { padding: 4px 16px 6px 34px; color: var(--ink-2); font-size: var(--t-sm); }
 .side-foot { display: flex; align-items: center; gap: 2px; padding: 6px 8px; border-top: 1px solid var(--line); } .side-me { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 4px 6px; border: 0; border-radius: var(--r2); background: none; text-align: left; font-size: var(--t-sm); font-weight: 600; line-height: 1.3; } .side-me .muted { font-weight: 400; } .side-me:hover { background: var(--hover); }
@@ -94,7 +96,7 @@
 @media (max-width: 760px) {
   .app { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); grid-template-areas: 'notices' 'main' 'bar'; } .main { border-radius: 0; border-width: 0; } .panel { width: 100vw; } .view-head { padding-left: var(--s4); }
   .side { grid-area: main; z-index: 25; visibility: hidden; translate: -100% 0; transition: translate .2s var(--ease), visibility 0s .2s; --row: 44px; } .side[data-open] { visibility: visible; translate: 0 0; transition: translate .2s var(--ease); }
-  .side-head { height: 38px; } .side-fold { height: 36px; } .side-search { height: 40px; } .side-search kbd { display: none; } .side-views { margin: 0 8px 0 0; } .side-views > :is(:nth-child(1), :nth-child(2), :nth-child(5)) { display: none; } .side-row { font-size: 16px; }
+  .side-head { height: 38px; } .side-fold { height: 36px; } .side-search { height: 40px; } .side-search kbd { display: none; } .side-views { margin: 0 8px 0 0; } .side-views > :is(:nth-child(1):not(:has(.side-start)), :nth-child(2), :nth-child(5)) { display: none; } .side-row { font-size: 16px; }
   .sh-bar { grid-area: bar; z-index: 26; display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--line); background: var(--ground); padding-bottom: env(safe-area-inset-bottom); }
   .sh-bar-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; height: 52px; padding: 0; border: 0; background: none; color: var(--ink-2); font-size: var(--t-xs); font-weight: 550; } .sh-bar-btn[aria-current] { color: var(--accent); font-weight: 680; } .sh-bar-icon { position: relative; display: flex; } .sh-bar-icon .flag { position: absolute; left: 17px; top: -6px; } .sh-bar-icon .side-dot { position: absolute; right: -5px; top: -2px; background: currentColor; border: 1px solid var(--ground); }
   :root .toasts { bottom: calc(126px + var(--mark-h)); } .input, .sh-people-box input { font-size: 16px; } .sh-switcher { margin-top: 12px; max-height: calc(100dvh - 90px); } .gate { padding: 9vh 20px 40px; }
@@ -110,3 +112,8 @@
 .sh-teams { margin: 0 0 var(--s2); padding: 0; list-style: none; } .sh-teams li { display: flex; align-items: center; gap: var(--s2); padding: 5px 0; } .sh-teams b { font-weight: 600; }
 .sh-line { display: flex; align-items: baseline; gap: 7px; max-width: 100%; padding: 0; border: 0; background: none; text-align: left; } .sh-line time { flex: none; color: var(--ink-3); font-size: var(--t-xs); } .sh-line:hover b { text-decoration: underline; }
 .sh-settled .sh-line svg { flex: none; align-self: center; color: var(--accent); } .sh-settled.past { color: var(--ink-2); } .sh-settled.past .sh-line svg { color: var(--ink-3); } .sh-asked { margin: 0 0 2px; color: var(--ink-2); font-size: var(--t-sm); }
+/* choosing channels to mute: the list keeps its height while you search */
+.sh-mute { height: min(384px, 44dvh); flex: none; margin: -4px -8px 0; padding: 0 0 2px; list-style: none; }
+.sh-mute-row { display: flex; align-items: center; gap: var(--s2); min-height: 36px; padding: 0 10px; border-radius: var(--r2); cursor: pointer; } .sh-mute-row:hover { background: var(--hover); } .sh-mute-row:focus-within { background: var(--selected); } .sh-mute-row input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--accent); }
+.sh-mute-none { padding: 8px 10px; } .sh-mute-n { align-self: center; }
+@media (max-width: 760px) { .sh-mute-row { min-height: 44px; } }

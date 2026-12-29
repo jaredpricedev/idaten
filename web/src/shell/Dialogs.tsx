@@ -126,7 +126,7 @@ export const KEYS: { name: string; keys: [string, string][] }[] = [
   { name: 'Anywhere', keys: [[mod + 'K', 'Find a channel, person, page or command'], [mod + 'Shift+F', 'Search messages'], ['Alt+↑ ↓', 'Previous or next channel'], ['Alt+Shift+↑ ↓', 'Previous or next unread channel'], [mod + '/', 'This list'], ['Esc', 'Close the panel, menu or dialog']] },
   { name: 'Catch up', keys: [['J K', 'Next or previous'], ['Enter', 'Open in its channel'], ['R', 'Reply'], ['E', 'Done, and go to the next'], ['A', 'Acknowledge'], ['U', 'Undo'], ['Shift+E', 'Clear this one and everything below']] },
   { name: 'On a message', keys: [['↑ ↓', 'Move between messages'], ['R', 'Reply in thread'], ['E', 'React'], ['S', 'Save for later'], ['P', 'Pin'], ['D', 'Mark as a decision'], ['V', 'Move or split'], ['M', 'Mark unread from here']] },
-  { name: 'Lists of channels', keys: [['↑ ↓', 'Move'], ['Enter', 'Open'], ['Shift+F10', 'Options for the channel']] },
+  { name: 'Lists of channels', keys: [['↑ ↓', 'Move'], ['Enter', 'Open'], ['←', 'On a row with a count: the count, which opens Catch up'], ['Shift+F10', 'Options for the channel']] },
   { name: 'Writing', keys: [['↑', 'Edit your last message, when the box is empty'], [mod + 'B', 'Bold'], [mod + 'I', 'Italic'], ['Shift+Enter', 'New line'], ['@', 'Mention a person or group'], [':', 'Emoji'], ['/', 'Commands']] },
 ]
 export function KeyList() { return <div className="sh-keys">{KEYS.map((g) => <section key={g.name}><h3>{g.name}</h3><dl>{g.keys.map(([k, d]) => <div key={k + d}><dt>{k.split(' ').map((x) => <kbd key={x}>{x}</kbd>)}</dt><dd>{d}</dd></div>)}</dl></section>)}</div> }
