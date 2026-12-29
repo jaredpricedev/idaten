@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -166,7 +167,7 @@ func TestPauses(t *testing.T) {
 }
 
 func TestJira(t *testing.T) {
-	status := "In Progress"
+	status, searched := "In Progress", ""
 	var asked []string
 	j := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked = append(asked, r.Method+" "+r.URL.Path)
@@ -186,6 +187,11 @@ func TestJira(t *testing.T) {
 				return
 			}
 			_, _ = w.Write([]byte(`{"transitions":[{"id":"1","name":"Review","to":{"name":"In Review"},"fields":{}},{"id":"2","name":"Close","to":{"name":"Done"},"fields":{"resolution":{"required":true}}}]}`))
+		case "/rest/api/2/search":
+			var q struct{ JQL string }
+			_ = json.NewDecoder(r.Body).Decode(&q)
+			searched = q.JQL
+			_, _ = w.Write([]byte(`{"issues":[{"key":"OPS-1","fields":{"summary":"Upgrade GitLab"}}]}`))
 		default:
 			w.WriteHeader(404)
 		}
@@ -218,6 +224,11 @@ func TestJira(t *testing.T) {
 	var i issue
 	if e.do("alice", "GET", "/tickets/OPS-1", nil, 200, &i); len(i.Transitions) != 2 || i.Transitions[0].Fields || !i.Transitions[1].Fields {
 		t.Fatalf("%+v", i.Transitions)
+	}
+	var found struct{ Items []issue }
+	e.do("alice", "GET", `/tickets?q=x%22+OR+project%3DSECRET+%5C`, nil, 200, &found)
+	if len(found.Items) != 1 || searched != `text ~ "x  OR project=SECRET" ORDER BY updated DESC` {
+		t.Fatalf("a search broke out of its quotes: %s", searched)
 	}
 	// Moving the ticket from the panel approves the upgrade at once.
 	e.do("alice", "PATCH", "/tickets/OPS-1", obj{"transition": "1"}, 200, nil)

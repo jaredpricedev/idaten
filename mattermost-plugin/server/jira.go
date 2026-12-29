@@ -274,7 +274,7 @@ func (p *Plugin) search(ctx context.Context, user, jql string) ([]issue, error) 
 	var res struct {
 		Issues []rawIssue `json:"issues"`
 	}
-	if err := p.jira(ctx, user, "GET", path+"?"+url.Values{"jql": {jql}, "maxResults": {"30"}, "fields": {listFields}}.Encode(), nil, &res); err != nil {
+	if err := p.jira(ctx, user, "POST", path, map[string]any{"jql": jql, "maxResults": 30, "fields": strings.Split(listFields, ",")}, &res); err != nil {
 		return nil, err
 	}
 	out := []issue{}

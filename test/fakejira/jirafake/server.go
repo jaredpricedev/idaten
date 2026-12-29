@@ -652,19 +652,13 @@ func (s *Server) routes() {
 		}
 		return 200, s.issueJSON(u, i, want, false)
 	})
-	s.api("PUT /issue/{key}", func(_ http.ResponseWriter, r *http.Request, u *user) (int, any) {
+	edit := func(r *http.Request, u *user, fields map[string]any) (int, any) {
 		i := s.visible(r, u)
 		if i == nil {
 			return 404, noIssue
 		}
-		var in struct {
-			Fields map[string]any `json:"fields"`
-		}
-		if err := readJSON(r, &in); err != nil {
-			return 400, errs("Bad request.")
-		}
 		draft := *i
-		items, bad := s.set(&draft, in.Fields)
+		items, bad := s.set(&draft, fields)
 		if len(bad) > 0 {
 			return 400, fieldErrs(bad)
 		}
@@ -677,6 +671,22 @@ func (s *Server) routes() {
 		}
 		s.hook("jira:issue_updated", u, i, map[string]any{"issue_event_type_name": event, "changelog": map[string]any{"id": h.id, "items": items}})
 		return 204, nil
+	}
+	s.api("PUT /issue/{key}", func(_ http.ResponseWriter, r *http.Request, u *user) (int, any) {
+		var in struct {
+			Fields map[string]any `json:"fields"`
+		}
+		if err := readJSON(r, &in); err != nil {
+			return 400, errs("Bad request.")
+		}
+		return edit(r, u, in.Fields)
+	})
+	s.api("PUT /issue/{key}/assignee", func(_ http.ResponseWriter, r *http.Request, u *user) (int, any) {
+		var who map[string]any
+		if err := readJSON(r, &who); err != nil {
+			return 400, errs("Bad request.")
+		}
+		return edit(r, u, map[string]any{"assignee": who})
 	})
 
 	resolution := fieldMeta("resolution", "Resolution", true, map[string]any{"type": "resolution", "system": "resolution"}, options(resolutions))
