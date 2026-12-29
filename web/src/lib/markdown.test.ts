@@ -7,7 +7,7 @@ import { appPath, mentionsIn, plainText, renderMarkdown, sanitize, toMarkdown } 
 
 const user = (id: string, username: string, displayName: string) => ({ id, username, displayName }) as User
 beforeAll(() => {
-  const me = user('u1', 'jared', 'Jared Price')
+  const me = user('u1', 'casey', 'Casey Lin')
   useStore.setState({ me: me as never, users: { u1: me, u2: user('u2', 'maya.chen', 'Maya <b>Chen') }, channels: { c1: { id: 'c1', slug: 'platform', name: 'Platform', teamId: 't1', kind: 'public' } as MyChannel }, emoji: { ship: 'f1' }, groups: { g1: { id: 'g1', name: 'sre', displayName: 'SRE', source: 'custom', externalId: null, mentionable: true, memberCount: 3 } } })
 })
 const dom = (html: string) => { const d = document.createElement('div'); d.innerHTML = html; return d }
@@ -34,12 +34,12 @@ describe('untrusted text', () => {
 
 describe('names', () => {
   const at = (t: string) => [...render(t).querySelectorAll('[data-at]')].map((e) => e.getAttribute('data-at'))
-  it('finds people, groups and channel-wide names, and leaves unknown names alone', () => expect(at('@jared @sre @here @types/node @nobody')).toEqual(['jared', 'sre', 'here']))
-  it('ends a name before sentence punctuation but keeps dots inside it', () => expect(at('Thanks @maya.chen. (@jared)')).toEqual(['maya.chen', 'jared']))
-  it('ignores addresses, code and link text', () => expect(at('jared@jared.mil x@jared `@jared` [@jared](https://x.test)\n```\n@jared\n```')).toEqual([]))
-  it('flags only what is addressed to me', () => expect([...render('@jared @maya.chen @channel @sre').querySelectorAll('.me')].map((e) => e.getAttribute('data-at'))).toEqual(['jared', 'channel']))
+  it('finds people, groups and channel-wide names, and leaves unknown names alone', () => expect(at('@casey @sre @here @types/node @nobody')).toEqual(['casey', 'sre', 'here']))
+  it('ends a name before sentence punctuation but keeps dots inside it', () => expect(at('Thanks @maya.chen. (@casey)')).toEqual(['maya.chen', 'casey']))
+  it('ignores addresses, code and link text', () => expect(at('casey@casey.example x@casey `@casey` [@casey](https://x.test)\n```\n@casey\n```')).toEqual([]))
+  it('flags only what is addressed to me', () => expect([...render('@casey @maya.chen @channel @sre').querySelectorAll('.me')].map((e) => e.getAttribute('data-at'))).toEqual(['casey', 'channel']))
   it('links known channels', () => { const d = render('see ~platform and ~nowhere, ~5 min'); expect([...d.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/c/c1']) })
-  it('lists names for the composer warning, outside code', () => expect(mentionsIn('@Channel `@here` mail me@all.mil\n```\n@all\n```\n@jared.')).toEqual(['channel', 'jared']))
+  it('lists names for the composer warning, outside code', () => expect(mentionsIn('@Channel `@here` mail me@all.mil\n```\n@all\n```\n@casey.')).toEqual(['channel', 'casey']))
 })
 
 describe('emoji', () => {

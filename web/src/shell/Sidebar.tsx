@@ -96,10 +96,10 @@ const Section = memo(function Section({ s, here, tab, team, quiet }: { s: Layout
   const sort = (v: LayoutSection['sort']) => { if (!s.custom) sortDefault(s.key, v); else if (team) void saveSections(team, (get().sections[team] ?? []).map((x) => (x.id === s.key ? { ...x, sort: v } : x))) }
   return <section className="side-sec" data-sec={s.key} aria-label={s.name}>
     <div className="side-head"><button className="side-fold" data-stop tabIndex={tab === 's:' + s.key ? 0 : -1} aria-expanded={!s.folded} onFocus={() => useNav.setState({ stop: 's:' + s.key })} onClick={fold}><ChevronRight size={14} aria-hidden /><span className="truncate">{s.name}</span></button>
-      {!s.custom && (s.key === 'direct' || (team && !guest)) && <button className="icon-btn sm side-more" aria-label={s.key === 'direct' ? 'New message' : 'Browse or create channels'} onClick={() => openDialog({ kind: s.key === 'direct' ? 'direct' : 'channel-browse' })}><Plus size={15} /></button>}
+      {!s.custom && (s.key === 'direct' || (team && !guest)) && <button className="icon-btn sm side-more" aria-label={s.key === 'direct' ? 'New message' : 'Find or add a channel'} onClick={() => openDialog({ kind: s.key === 'direct' ? 'direct' : 'channel-browse' })}><Plus size={15} /></button>}
       <Menu align="end" trigger={<button className="icon-btn sm side-more" aria-label={`Options for ${s.name}`}><Ellipsis size={15} /></button>} items={[
         { heading: 'Order' }, { label: 'As I arrange them', hidden: !s.custom, checked: s.sort === 'manual', onSelect: () => sort('manual') }, { label: 'By name', checked: s.sort === 'alpha', onSelect: () => sort('alpha') }, { label: 'Most recent first', checked: s.sort === 'recent', onSelect: () => sort('recent') }, 'sep',
-        { label: 'Mark all as read', onSelect: () => void markSection(s) },
+        { label: 'Mark all read', onSelect: () => void markSection(s) },
         { label: 'Rename section', hidden: !s.custom, onSelect: () => renameSection(s.key) }, { label: 'Move section up', hidden: !s.custom, onSelect: () => team && void saveSections(team, moveSection(get().sections[team] ?? [], s.key, -1)) }, { label: 'Move section down', hidden: !s.custom, onSelect: () => team && void saveSections(team, moveSection(get().sections[team] ?? [], s.key, 1)) },
         { label: 'New section', hidden: !team, onSelect: () => newSection() }, { label: 'Delete section', danger: true, hidden: !s.custom, onSelect: () => void deleteSection(s) }]} /></div>
     {s.ids.map((id) => <Row key={id} id={id} here={here === id} stop={tab === id} />)}

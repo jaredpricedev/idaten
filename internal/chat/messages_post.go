@@ -283,13 +283,13 @@ func (s *messages) Post(ctx context.Context, author *core.User, in core.PostInpu
 			return nil, err
 		}
 		if !cfg.AllowBurnOnRead {
-			return nil, core.Forbidden("Burn-on-read messages are turned off on this server.")
+			return nil, core.Forbidden("Messages that disappear after reading are turned off on this server.")
 		}
 		if *in.BurnSeconds < 5 || *in.BurnSeconds > 86400 {
 			return nil, core.Invalid("burnSeconds", "Choose a burn timer between 5 seconds and 24 hours.")
 		}
 		if in.Props["attachments"] != nil {
-			return nil, core.Invalid("burnSeconds", "A burn-on-read message cannot carry attachments in its properties.")
+			return nil, core.Invalid("burnSeconds", "A message that disappears after reading cannot carry attachments in its properties.")
 		}
 	}
 
@@ -665,7 +665,7 @@ func (s *messages) edit(ctx context.Context, u *core.User, id core.ID, body stri
 		return nil, core.Conflict("That message was deleted.")
 	}
 	if m.BurnSeconds != nil {
-		return nil, core.Forbidden("Burn-on-read messages cannot be edited. Delete it and send it again.")
+		return nil, core.Forbidden("Messages that disappear after reading cannot be edited. Delete it and send it again.")
 	}
 	x, err := s.app.CanPost(ctx, u, m.ChannelID)
 	if err != nil {

@@ -421,7 +421,7 @@ func (s *messages) reveal(c *core.Ctx) error {
 		return err
 	}
 	if m.BurnSeconds == nil {
-		return core.BadRequest("That is not a burn-on-read message.")
+		return core.BadRequest("That message does not disappear after reading.")
 	}
 	gone := &core.Error{Status: 410, Code: "burned", Msg: "This message has burned and can no longer be read."}
 	if m.DeletedAt != nil || (m.ExpiresAt != nil && !m.ExpiresAt.After(time.Now())) {
@@ -471,7 +471,7 @@ func (s *messages) forward(c *core.Ctx) error {
 	case m.DeletedAt != nil:
 		return core.Conflict("That message was deleted.")
 	case m.BurnSeconds != nil:
-		return core.Forbidden("Burn-on-read messages cannot be forwarded.")
+		return core.Forbidden("Messages that disappear after reading cannot be forwarded.")
 	case m.Kind == "system":
 		return core.BadRequest("System messages cannot be forwarded.")
 	}

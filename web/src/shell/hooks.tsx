@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type DependencyList, type ReactNode } from 'react'
 import { Button, Empty, Skeleton, toast } from '@/ui'
 
-export const fail = (e: unknown) => { if ((e as Error)?.name !== 'AbortError') toast((e as Error)?.message || 'Something went wrong. Try again.', { error: true }) }
+export const fail = (e: unknown) => { if ((e as Error)?.name !== 'AbortError') toast((e as Error)?.message || 'That did not work. Try again.', { error: true }) }
 
 export interface Loaded<T> { data?: T; error?: string; reload: () => void; setData: (f: T | ((d: T | undefined) => T | undefined)) => void }
 export function useLoad<T>(f: (signal: AbortSignal) => Promise<T>, deps: DependencyList): Loaded<T> {
