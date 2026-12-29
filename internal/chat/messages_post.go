@@ -696,12 +696,16 @@ func (s *messages) edit(ctx context.Context, u *core.User, id core.ID, body stri
 		var old string
 		var oldProps json.RawMessage
 		var broadcast bool
-		err := tx.QueryRow(ctx, `SELECT body,props,props ? 'broadcast' FROM messages WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, id).Scan(&old, &oldProps, &broadcast)
+		var ch, thread core.ID
+		err := tx.QueryRow(ctx, `SELECT body,props,props ? 'broadcast',channel_id,root_id FROM messages WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, id).Scan(&old, &oldProps, &broadcast, &ch, &thread)
 		if core.IsNoRows(err) {
 			return core.Conflict("That message was deleted.")
 		}
 		if err != nil {
 			return err
+		}
+		if ch != m.ChannelID || thread != m.RootID {
+			return errMoved
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO message_revisions(id,message_id,body,props,action,actor_id) VALUES($1,$2,$3,$4,'edit',$5)`, core.NewID(), id, old, oldProps, u.ID); err != nil {
 			return err
@@ -789,6 +793,10 @@ func (s *messages) edit(ctx context.Context, u *core.User, id core.ID, body stri
 	return s.Get(ctx, u, id)
 }
 
+// errMoved: what was looked up before the publication lock was taken is no longer where it was. Going on would count it
+// in the conversation it came from, or act in a channel nobody checked.
+var errMoved = core.Conflict("That message was moved meanwhile. Open it in its new place and try again.")
+
 func collectIDs(ctx context.Context, q msgQuerier, sql string, args ...any) ([]core.ID, error) {
 	rows, err := q.Query(ctx, sql, args...)
 	if err != nil {
@@ -834,12 +842,16 @@ func (s *messages) remove(ctx context.Context, c *core.Ctx, id core.ID) error {
 		var body string
 		var props json.RawMessage
 		var broadcast bool
-		err := tx.QueryRow(ctx, `SELECT body,props,props ? 'broadcast' FROM messages WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, id).Scan(&body, &props, &broadcast)
+		var ch, root core.ID
+		err := tx.QueryRow(ctx, `SELECT body,props,props ? 'broadcast',channel_id,root_id FROM messages WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, id).Scan(&body, &props, &broadcast, &ch, &root)
 		if core.IsNoRows(err) {
 			return nil
 		}
 		if err != nil {
 			return err
+		}
+		if ch != m.ChannelID || root != m.RootID {
+			return errMoved
 		}
 		deleted = true
 		if _, err := tx.Exec(ctx, `INSERT INTO message_revisions(id,message_id,body,props,action,actor_id) VALUES($1,$2,$3,$4,'delete',$5)`, core.NewID(), id, body, props, u.ID); err != nil {

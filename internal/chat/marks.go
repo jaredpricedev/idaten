@@ -54,12 +54,12 @@ func (s *messages) mark(c *core.Ctx) error {
 	err = s.publish(ctx, func(tx *core.Tx) error {
 		// Ending a decision keeps who made the mark and when; every other change is a new mark.
 		tag, err := tx.Exec(ctx, `UPDATE messages SET props=props || jsonb_build_object('mark', CASE WHEN $3 AND props->'mark'->>'kind'='decision'
-			THEN props->'mark' || jsonb_build_object('ended',$2::jsonb->'ended') ELSE $2::jsonb END) WHERE id=$1 AND deleted_at IS NULL`, m.ID, v, in.Ended)
+			THEN props->'mark' || jsonb_build_object('ended',$2::jsonb->'ended') ELSE $2::jsonb END) WHERE id=$1 AND deleted_at IS NULL AND channel_id=$4 AND root_id IS NOT DISTINCT FROM $5`, m.ID, v, in.Ended, m.ChannelID, m.RootID)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
-			return core.Conflict("That message was deleted.")
+			return core.Conflict("That message was moved or deleted meanwhile. Look at it again.")
 		}
 		if in.Kind == "answer" {
 			if _, err := tx.Exec(ctx, `UPDATE messages SET props=props || jsonb_build_object('answered',$2::uuid) WHERE id=$1`, m.RootID, m.ID); err != nil {
@@ -89,9 +89,16 @@ func (s *messages) unmark(c *core.Ctx) error {
 		return err
 	}
 	err = s.publish(ctx, func(tx *core.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE messages SET props=props-'mark' WHERE id=$1 AND props ? 'mark'`, m.ID)
-		if err != nil || tag.RowsAffected() == 0 {
+		var ch, root core.ID
+		err := tx.QueryRow(ctx, `UPDATE messages SET props=props-'mark' WHERE id=$1 AND props ? 'mark' RETURNING channel_id,root_id`, m.ID).Scan(&ch, &root)
+		if core.IsNoRows(err) {
+			return nil
+		}
+		if err != nil {
 			return err
+		}
+		if ch != m.ChannelID || root != m.RootID {
+			return errMoved
 		}
 		if !m.RootID.IsZero() {
 			if err := dropAnswers(ctx, tx, []core.ID{m.RootID}); err != nil {
