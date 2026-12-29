@@ -58,10 +58,11 @@ func (s *messages) Address(ctx context.Context, tx *core.Tx, msg, user core.ID, 
 		ON CONFLICT (message_id,user_id) DO UPDATE SET done_at=NULL, reason='direct' RETURNING (SELECT channel_id FROM messages WHERE id=$1)`, msg, user).Scan(&channel); err != nil {
 		return err
 	}
-	if err := recount(ctx, tx, user, []core.ID{channel}); err != nil {
+	if err := tx.Emit(ctx, core.ToUser(user), "mention", map[string]any{"messageId": msg, "channelId": channel, "reason": "direct"}); err != nil {
 		return err
 	}
-	if err := tx.Emit(ctx, core.ToUser(user), "mention", map[string]any{"messageId": msg, "channelId": channel, "reason": "direct"}); err != nil {
+	// After "mention", which open screens count for themselves: this gives them the true number.
+	if err := recount(ctx, tx, user, []core.ID{channel}); err != nil {
 		return err
 	}
 	if err := tx.Emit(ctx, core.ToUser(user), "catchup.changed", nil); err != nil {
