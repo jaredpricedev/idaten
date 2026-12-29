@@ -46,6 +46,14 @@ describe('sending', () => {
   })
 })
 
+describe('people', () => {
+  it('stay the same object when an event names their fields in another order', () => {
+    const u = { id: 'u7', username: 'ann', displayName: 'Ann', roles: ['a'], presence: 'online' } as unknown as User; S.addUsers([u]); const was = S.get().users
+    S.addUsers([{ presence: 'online', roles: ['a'], displayName: 'Ann', username: 'ann', id: 'u7' } as unknown as User]); expect(S.get().users).toBe(was)
+    S.addUsers([{ ...u, displayName: 'Ann B' }]); expect(S.get().users.u7.displayName).toBe('Ann B')
+  })
+})
+
 describe('order and gaps', () => {
   it('ignores an event that is replayed', async () => { const d = { message: msg(4), mentions: [], user: { id: 'u2' } }; await event('message.new', d); eventId--; await event('message.new', d); expect(ids()).toEqual(['m1', 'm2', 'm3', 'm4']); expect(S.get().channels.c1.unread).toBe(1) })
   it('sorts by sequence, not by arrival', async () => { await event('message.new', { message: msg(6), mentions: [], user: { id: 'u2' } }); await event('message.new', { message: msg(5), mentions: [], user: { id: 'u2' } }); expect(ids().slice(-2)).toEqual(['m5', 'm6']) })
@@ -107,6 +115,7 @@ describe('edits to what I have read', () => {
     const sent: unknown[] = [], stop = S.watchEdits('c1'); await edited(1); expect(Object.keys(S.get().edits.c1)).toEqual(['m1']); expect(count()).toBe(1)
     answer = (m, p, b) => { if (m === 'POST') { sent.push([p, b]); return reply(null, 204) } return p.endsWith('/edits') ? { items: [{ message: S.get().messages.m1, root: null, position: 40, at: S.get().messages.m1.editedAt }], users: [], position: 44 } : {} }
     await S.sawAllEdits('c1', true); expect(count()).toBe(0); expect(S.get().edits.c1).toBeUndefined(); expect(sent).toEqual([['/channels/c1/edits/seen', { position: 44 }]]); stop()
+    await S.sawAllEdits('c1'); expect(S.get().edits.c1).toBeUndefined() // nobody looks at it any more
   })
   it('marked as seen in another window of mine: the line goes here too', async () => {
     const stop = S.watchEdits('c1'), read = (edited?: number) => event('channel.read', { channelId: 'c1', seq: 3, unread: 0, mentionCount: 0, edited })

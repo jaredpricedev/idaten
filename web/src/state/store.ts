@@ -81,7 +81,9 @@ export function need(ids: (ID | null | undefined)[]) {
   if (wanted.size && !wantTimer) wantTimer = window.setTimeout(async () => { const l = [...wanted].slice(0, 100); l.forEach((i) => wanted.delete(i)); wantTimer = 0; try { const r = await api.get<{ items: User[] }>('/users/by-ids', { ids: l.join(',') }); addUsers(r.items) } catch { /* shown as Unknown */ } if (wanted.size) need([]) }, 30)
 }
 // Every page of messages repeats its authors; an unchanged person keeps the same object, so rows showing them do not redraw.
-export const addUsers = (l: User[]) => { const { users } = get(); const news = l.filter((u) => { const o = users[u.id]; return !o || JSON.stringify(o) !== JSON.stringify(u) }); if (news.length) set((s) => ({ users: { ...s.users, ...byId(news) } })) }
+// Field by field: a live event names the same fields in another order than a page does.
+const samePerson = (a: User, b: User) => (Object.keys(b) as (keyof User)[]).every((k) => a[k] === b[k] || JSON.stringify(a[k]) === JSON.stringify(b[k]))
+export const addUsers = (l: User[]) => { const { users } = get(); const news = l.filter((u) => { const o = users[u.id]; return !o || !samePerson(o, u) }); if (news.length) set((s) => ({ users: { ...s.users, ...byId(news) } })) }
 export async function savePrefs(p: Prefs) { const old = get().me!; set({ me: { ...old, prefs: { ...old.prefs, ...p } } }); applyPrefs(); try { await api.patch('/me', { prefs: p }) } catch (e) { set({ me: old }); applyPrefs(); throw e } }
 export function applyPrefs() {
   const p = get().me?.prefs ?? {}; const dark = p.theme === 'dark' || ((p.theme ?? 'system') === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
@@ -283,7 +285,7 @@ export function sawEdit(m: Message) {
 }
 /** I opened the list of changes, or put it away: all of them are seen. Says whether the server knows it now. */
 export async function sawAllEdits(ch: ID, drop = false): Promise<boolean> {
-  const all = () => { const e = get().edits[ch] ?? {}; setEdits(ch, drop ? undefined : Object.fromEntries(Object.values(e).map((x) => [x.id, { ...x, seen: true }])), 0) }
+  const all = () => { const e = get().edits[ch]; setEdits(ch, drop || !e ? undefined : Object.fromEntries(Object.values(e).map((x) => [x.id, { ...x, seen: true }])), 0) }
   all(); clearTimeout(telling.get(ch)); telling.delete(ch)
   try { if (behind.has(ch) || !listed.has(ch)) { if (drop) await askEdits(ch); else { await asking.get(ch); await loadEdits(ch); all() } } await sendSeen(ch, listed.get(ch)!.end); return true } catch { return false /* it is listed again next time */ }
 }
