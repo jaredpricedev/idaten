@@ -563,3 +563,37 @@ func TestDrainWithoutListenerReleasesClientsAtOnce(t *testing.T) {
 		t.Fatalf("clients were held for %v", took)
 	}
 }
+
+// News of what runs where names apps and environments, so it does not reach guests, live or on resume.
+func TestRunningNewsSkipsGuests(t *testing.T) {
+	c := newCluster(t)
+	ann, gus := c.User("ann"), c.User("gus")
+	c.Exec(`UPDATE users SET is_guest=true WHERE id=$1`, gus.ID)
+	gus, err := c.a.app.UserByID(context.Background(), gus.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	team := c.Team("ops", ann, gus)
+	annAt, gusAt := dial(t, c.a, ann, 0), dial(t, c.a, gus, 0)
+	since := gusAt.hello.LastID
+	emit(t, c.a.app, core.ToTeam(team), "running.changed", map[string]any{"teamId": team, "environment": "dev1", "app": "Vault"})
+	emit(t, c.a.app, core.ToTeam(team), "test.end", nil)
+	seen := func(cl *client) (got []string) {
+		for {
+			f := cl.next()
+			got = append(got, f.T)
+			if f.T == "test.end" {
+				return got
+			}
+		}
+	}
+	if !slices.Contains(seen(annAt), "running.changed") {
+		t.Fatal("a member did not hear of it")
+	}
+	if slices.Contains(seen(gusAt), "running.changed") {
+		t.Fatal("a guest heard of it")
+	}
+	if got := seen(dial(t, c.a, gus, since)); slices.Contains(got, "running.changed") {
+		t.Fatalf("a guest got it on resume: %v", got)
+	}
+}

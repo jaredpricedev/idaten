@@ -214,14 +214,6 @@ type upgradeView struct {
 	Events       []upgradeEvent    `json:"events,omitempty"`
 }
 
-type runningVersion struct {
-	Environment string    `json:"environment"`
-	App         string    `json:"app"`
-	Versions    []string  `json:"versions"`
-	ReportedAt  time.Time `json:"reportedAt"`
-	ReporterID  core.ID   `json:"reporterId"`
-}
-
 func upgradeSteps(f *upgradeFlow, versions []string) []upgradeStep {
 	out := []upgradeStep{{ID: "ticket", Kind: "ticket", Label: "Ticket filed", Role: f.TicketRole}, {ID: "approved", Kind: "approved", Label: "Approved", Role: f.ApprovedRole}}
 	for _, st := range f.Stages {

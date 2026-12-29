@@ -68,6 +68,8 @@ An upgrade cannot be stopped or finished while its own pause is on, because nobo
 
 ## Report what the environments run
 
+The reports also fill Work, What runs where, with image digests, state and who looks after each app. See [What runs where](INTEGRATIONS.md#what-runs-where).
+
 Muster has no access to your clusters, so something has to tell it. Without reports, people mark each upgrade.
 
 1. Create a bot and a token. See [Bots](INTEGRATIONS.md#bots).
