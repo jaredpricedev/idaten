@@ -298,7 +298,9 @@ func (s *messages) react(c *core.Ctx) error {
 		return core.Invalid("emoji", "That is not an emoji name.")
 	}
 	err = s.publish(ctx, func(tx *core.Tx) error {
-		sql := `DELETE FROM reactions WHERE message_id=$1 AND user_id=$2 AND emoji=$3`
+		// The message may have been moved or deleted since it was looked up; then there is nothing here to react to.
+		const here = ` FROM messages m WHERE m.id=$1 AND m.channel_id=$4 AND m.deleted_at IS NULL`
+		sql := `DELETE FROM reactions WHERE message_id=$1 AND user_id=$2 AND emoji=$3 AND EXISTS(SELECT 1` + here + `)`
 		if c.R.Method == "PUT" {
 			var n int
 			var has bool
@@ -308,9 +310,9 @@ func (s *messages) react(c *core.Ctx) error {
 			if !has && n >= 50 {
 				return core.Conflict("This message already has 50 different reactions.")
 			}
-			sql = `INSERT INTO reactions(message_id,user_id,emoji) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`
+			sql = `INSERT INTO reactions(message_id,user_id,emoji) SELECT m.id,$2,$3` + here + ` ON CONFLICT DO NOTHING`
 		}
-		tag, err := tx.Exec(ctx, sql, m.ID, c.User.ID, emoji)
+		tag, err := tx.Exec(ctx, sql, m.ID, c.User.ID, emoji, m.ChannelID)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}

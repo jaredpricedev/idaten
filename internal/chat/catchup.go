@@ -249,7 +249,7 @@ func (s *messages) catchUp(c *core.Ctx) error {
 	var ch core.ID
 	var n int
 	each(b, []any{&ch, &n}, func() error { changed = append(changed, ch); edited[ch] = n; return nil },
-		`SELECT cm.channel_id,x.n FROM channel_members cm JOIN channels c ON c.id=cm.channel_id CROSS JOIN LATERAL (SELECT count(*) n,max(position) p FROM (SELECT e.position `+unseenEdits+` ORDER BY e.position DESC LIMIT 20) q) x
+		`SELECT cm.channel_id,x.n FROM channel_members cm JOIN channels c ON c.id=cm.channel_id CROSS JOIN LATERAL (SELECT count(*) n,max(position) p FROM (SELECT e.position FROM `+unseenEdits+` ORDER BY e.position DESC LIMIT 20) q) x
 		WHERE cm.user_id=$1 AND NOT cm.muted AND NOT cm.hidden AND c.archived_at IS NULL AND c.id=ANY($2) AND x.n>0 ORDER BY x.p DESC LIMIT 100`, u.ID, ids)
 	if err := s.app.DB.SendBatch(ctx, b).Close(); err != nil {
 		return err
@@ -261,7 +261,7 @@ func (s *messages) catchUp(c *core.Ctx) error {
 		addressed[m.ChannelID] = true
 	}
 	latest, err := queryMsgs(ctx, s.app.DB, `SELECT `+msgCols+` FROM channel_members cm JOIN channels c ON c.id=cm.channel_id CROSS JOIN LATERAL
-		(SELECT * FROM messages x WHERE x.channel_id=c.id AND x.seq>cm.last_read_seq AND x.user_id<>cm.user_id AND x.deleted_at IS NULL
+		(SELECT * FROM messages x WHERE x.channel_id=c.id AND x.seq>cm.last_read_seq AND x.user_id<>cm.user_id AND x.kind<>'system' AND x.deleted_at IS NULL
 			AND (x.root_id IS NULL OR x.props ? 'broadcast') ORDER BY x.seq DESC LIMIT 1) m
 		WHERE cm.user_id=$1 AND NOT cm.muted AND NOT cm.hidden AND c.archived_at IS NULL AND c.last_seq>cm.last_read_seq AND c.id=ANY($2)
 		ORDER BY m.seq DESC LIMIT 100`, u.ID, ids)

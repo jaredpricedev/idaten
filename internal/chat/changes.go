@@ -37,6 +37,13 @@ func registerChanges(s *messages) {
 // goes down: whatever is erased leaves a row with a higher number, and what is forgotten moves the start up.
 const positionSQL = `SELECT s.position, GREATEST(s.position, (SELECT max(seq) FROM messages), (SELECT max(position) FROM message_changes)) FROM message_changes_start s`
 
+// windowSQL is what happened in channel $1 after position $2, up to $3: two walks along an index, merged.
+const windowSQL = `SELECT * FROM (
+	(SELECT m.seq AS position, m.id, 'new', NULL::uuid FROM messages m WHERE m.channel_id=$1 AND m.seq>$2 AND m.seq<=$3 ORDER BY m.seq LIMIT $4)
+	UNION ALL
+	(SELECT position, message_id, kind, root_id FROM message_changes WHERE channel_id=$1 AND position>$2 AND position<=$3 ORDER BY position LIMIT $4)
+	) x ORDER BY position LIMIT $4`
+
 type channelChange struct {
 	Position int64         `json:"position"`
 	What     []string      `json:"what"`
@@ -88,7 +95,7 @@ func (s *messages) changes(c *core.Ctx) error {
 	}
 	limit := max(1, c.QueryInt("limit", 100, 200))
 
-	// Two walks along an index, merged. A message can be on both, and once for each kind of change.
+	// A message can be in the window as new, and once for each kind of change.
 	byID := map[core.ID]*channelChange{}
 	var ids []core.ID
 	n, last := 0, after
@@ -111,11 +118,7 @@ func (s *messages) changes(c *core.Ctx) error {
 		v.add(kind)
 		v.Position, v.RootID, last = pos, root, pos
 		return nil
-	}, `SELECT * FROM (
-		(SELECT m.seq AS position, m.id, 'new', NULL::uuid FROM messages m WHERE m.channel_id=$1 AND m.seq>$2 AND m.seq<=$3 ORDER BY m.seq LIMIT $4)
-		UNION ALL
-		(SELECT position, message_id, kind, root_id FROM message_changes WHERE channel_id=$1 AND position>$2 AND position<=$3 ORDER BY position LIMIT $4)
-		) x ORDER BY position LIMIT $4`, ch, after, out.Next, limit+1)
+	}, windowSQL, ch, after, out.Next, limit+1)
 	// Read after the rows: if old ones were removed in between, this has moved too.
 	b.Queue(`SELECT position FROM message_changes_start`).QueryRow(func(r pgx.Row) error { return r.Scan(&start) })
 	if err := s.app.DB.SendBatch(ctx, b).Close(); err != nil {
@@ -191,12 +194,10 @@ func (s *messages) forgetChanges(ctx context.Context) error {
 
 // ───────── changed after I had read it
 
-// unseenEdits finds the texts others changed after the member of row cm had read them, and that are not marked as seen.
-const unseenEdits = `FROM message_edits e JOIN messages m ON m.id=e.message_id LEFT JOIN threads_followed f ON f.root_id=m.root_id AND f.user_id=cm.user_id
-	WHERE e.channel_id=cm.channel_id AND e.position>cm.edits_seen AND cm.user_id=ANY(e.readers) AND m.deleted_at IS NULL
-	AND m.seq<=read_place(f.following,f.last_read_seq,cm.last_read_seq)`
+// unseenEdits is the texts others changed after the member of row cm had read them. How that is known is in 0018_changes.sql.
+const unseenEdits = `unseen_edits(cm.channel_id,cm.user_id,cm.last_read_seq,cm.edits_checked,cm.edits_unseen) e`
 
-const editedSQL = `(SELECT count(*) FROM (SELECT 1 ` + unseenEdits + ` LIMIT 20) q)`
+const editedSQL = `(SELECT count(*) FROM (SELECT 1 FROM ` + unseenEdits + ` LIMIT 20) q)`
 
 type editItem struct {
 	Message  *core.Message `json:"message"`
@@ -220,8 +221,8 @@ func (s *messages) edits(c *core.Ctx) error {
 	if err := s.app.DB.QueryRow(ctx, positionSQL).Scan(&start, &out.Position); err != nil {
 		return err
 	}
-	rows, err := s.app.DB.Query(ctx, `SELECT `+msgCols+`,e.position,e.at FROM channel_members cm CROSS JOIN LATERAL (SELECT e.position,e.at,e.message_id `+unseenEdits+`
-		AND e.position<=$3 ORDER BY e.position DESC LIMIT $4) e JOIN messages m ON m.id=e.message_id WHERE cm.channel_id=$1 AND cm.user_id=$2 ORDER BY e.position DESC`, x.Channel.ID, c.User.ID, out.Position, maxEdits)
+	rows, err := s.app.DB.Query(ctx, `SELECT `+msgCols+`,e.position,e.at FROM channel_members cm CROSS JOIN LATERAL `+unseenEdits+` JOIN messages m ON m.id=e.message_id
+		WHERE cm.channel_id=$1 AND cm.user_id=$2 AND e.position<=$3 ORDER BY e.position DESC LIMIT $4`, x.Channel.ID, c.User.ID, out.Position, maxEdits)
 	if err != nil {
 		return err
 	}
@@ -287,8 +288,9 @@ func (s *messages) editsSeen(c *core.Ctx) error {
 			MentionCount int     `json:"mentionCount"`
 			Edited       int     `json:"edited"`
 		}
-		err := tx.QueryRow(ctx, `UPDATE channel_members cm SET edits_seen=LEAST($3,p.newest) FROM (`+positionSQL+`) p(start,newest)
-			WHERE cm.channel_id=$1 AND cm.user_id=$2 AND cm.edits_seen<LEAST($3,p.newest)
+		err := tx.QueryRow(ctx, `UPDATE channel_members cm SET edits_checked=GREATEST(cm.edits_checked,LEAST($3,p.newest)), edits_unseen=ARRAY(SELECT x FROM unnest(cm.edits_unseen) x WHERE x>$3)
+			FROM (`+positionSQL+`) p(start,newest)
+			WHERE cm.channel_id=$1 AND cm.user_id=$2 AND (cm.edits_checked<LEAST($3,p.newest) OR EXISTS(SELECT 1 FROM unnest(cm.edits_unseen) x WHERE x<=$3))
 			RETURNING cm.channel_id,cm.last_read_seq,`+unreadSQL+`,cm.mention_count,`+editedSQL, x.Channel.ID, u, *in.Position).Scan(&v.ChannelID, &v.Seq, &v.Unread, &v.MentionCount, &v.Edited)
 		if core.IsNoRows(err) {
 			return nil
@@ -326,6 +328,12 @@ type channelPage struct {
 	Answers    map[core.ID]answerLine `json:"answers"`    // by question id, for answers that are not in the page
 }
 
+// newRepliesSQL counts, for the threads $1 of channel $2, the replies of others after the place of $3, and finds the first.
+const newRepliesSQL = `SELECT r.id, count(*), (array_agg(x.id ORDER BY x.seq))[1] FROM unnest($1::uuid[]) r(id) JOIN channel_members cm ON cm.channel_id=$2 AND cm.user_id=$3
+	LEFT JOIN threads_followed f ON f.root_id=r.id AND f.user_id=cm.user_id CROSS JOIN LATERAL (SELECT m.id,m.seq FROM messages m
+		WHERE m.root_id=r.id AND m.seq>read_place(f.following,f.last_read_seq,cm.last_read_seq) AND m.deleted_at IS NULL AND m.kind<>'system' AND m.user_id<>cm.user_id ORDER BY m.seq LIMIT 100) x
+	GROUP BY r.id`
+
 // about queues what fills NewReplies and Answers for the messages of a page, to go in the trip that hydrates them.
 func (p *channelPage) about(b *pgx.Batch, viewer, channel core.ID, ms []*core.Message) {
 	p.NewReplies, p.Answers = map[core.ID]newReplies{}, map[core.ID]answerLine{}
@@ -343,10 +351,7 @@ func (p *channelPage) about(b *pgx.Batch, viewer, channel core.ID, ms []*core.Me
 		var root core.ID
 		var n newReplies
 		each(b, []any{&root, &n.Count, &n.First}, func() error { p.NewReplies[root] = n; return nil },
-			`SELECT r.id, count(*), (array_agg(x.id ORDER BY x.seq))[1] FROM unnest($1::uuid[]) r(id) JOIN channel_members cm ON cm.channel_id=$2 AND cm.user_id=$3
-			LEFT JOIN threads_followed f ON f.root_id=r.id AND f.user_id=cm.user_id CROSS JOIN LATERAL (SELECT m.id,m.seq FROM messages m
-				WHERE m.root_id=r.id AND m.seq>read_place(f.following,f.last_read_seq,cm.last_read_seq) AND m.deleted_at IS NULL AND m.kind<>'system' AND m.user_id<>cm.user_id ORDER BY m.seq LIMIT 100) x
-			GROUP BY r.id`, roots, channel, viewer)
+			newRepliesSQL, roots, channel, viewer)
 	}
 	if len(answers) > 0 {
 		var m core.Message

@@ -1,6 +1,6 @@
 // Command readbench is a TEST TOOL. It signs in to a running server as one person and times the requests the interface
-// makes most: opening the app, a channel, a thread, Catch up and search. Use it before and after a change, on the same
-// machine and the same data.
+// makes most: opening the app, a channel, a thread, Catch up and search. With -write it also posts, replies, reacts and
+// edits, so use a throwaway database for that. Use it before and after a change, on the same machine and the same data.
 //
 //	READBENCH_PASSWORD=… go run ./test/readbench -url http://127.0.0.1:8080 -user alice
 package main
@@ -23,6 +23,8 @@ var (
 	base = flag.String("url", "http://127.0.0.1:8080", "server under test")
 	user = flag.String("user", "", "who to sign in as (local login)")
 	n    = flag.Int("n", 200, "requests of each kind")
+	wr   = flag.Bool("write", false, "also time posting, replying, reacting and editing (leaves its messages behind)")
+	chg  = flag.Bool("changes", true, "also time the list of changes (a server from before it has none)")
 	hc   = &http.Client{}
 )
 
@@ -42,6 +44,10 @@ func call(method, path string, body, out any) (time.Duration, int) {
 	took := time.Since(t)
 	check(err)
 	res.Body.Close()
+	if res.StatusCode == 429 { // the server limits how much one person does in a minute
+		time.Sleep(2 * time.Second)
+		return call(method, path, body, out)
+	}
 	if res.StatusCode >= 300 {
 		check(fmt.Errorf("%s %s: %d %.200s", method, path, res.StatusCode, b))
 	}
@@ -81,6 +87,10 @@ func main() {
 	if len(boot.Channels) == 0 || len(threads.Items) == 0 {
 		check(fmt.Errorf("this person needs channels and followed threads"))
 	}
+	now := int64(0) // the newest position is at least this
+	for _, c := range boot.Channels {
+		now = max(now, c.LastSeq)
+	}
 	ch := func(i int) string { return boot.Channels[i%len(boot.Channels)].ID }
 	words := []string{"certificate", "etcd compaction", `"pull secret"`, "quota in:chan-7", "snapshot from:user12", "upgrade"}
 	for _, t := range []struct {
@@ -96,12 +106,18 @@ func main() {
 			return "/messages/" + threads.Items[i%len(threads.Items)].Root.ID + "/thread?limit=200"
 		}},
 		{"catch up", func(int) string { return "/catch-up" }},
+		{"what changed", func(i int) string {
+			return fmt.Sprintf("/channels/%s/changes?after=%d", ch(i), now-2000)
+		}},
 		{"list of threads", func(int) string { return "/threads?filter=all&limit=30" }},
 		{"search", func(i int) string {
 			return "/search?q=" + url.QueryEscape(words[i%len(words)])
 		}},
 		{"browse channels", func(int) string { return "/teams/" + boot.Channels[len(boot.Channels)/2].TeamID + "/channels?limit=50" }},
 	} {
+		if t.name == "what changed" && !*chg {
+			continue
+		}
 		var took []time.Duration
 		size := 0
 		for i := range *n + 10 {
@@ -113,8 +129,32 @@ func main() {
 				took, size = append(took, d), size+b
 			}
 		}
-		slices.Sort(took)
-		at := func(p float64) float64 { return float64(took[int(p*float64(len(took)-1))].Microseconds()) / 1000 }
-		fmt.Printf("%-16s p50 %7.1f ms   p95 %7.1f ms   p99 %7.1f ms   %4d KB\n", t.name, at(.5), at(.95), at(.99), size / *n / 1024)
+		report(t.name, took, size)
 	}
+	if !*wr {
+		return
+	}
+	var post, reply, react, edit []time.Duration
+	for i := range *n + 10 {
+		var m struct {
+			ID string `json:"id"`
+		}
+		p, _ := call("POST", "/channels/"+ch(i)+"/messages", map[string]any{"body": fmt.Sprintf("A message of ordinary length, number %d, about a node that is not ready.", i)}, &m)
+		r, _ := call("POST", "/channels/"+ch(i)+"/messages", map[string]any{"body": "And a reply to it.", "rootId": m.ID}, nil)
+		k, _ := call("PUT", "/messages/"+m.ID+"/reactions/eyes", nil, nil)
+		e, _ := call("PATCH", "/messages/"+m.ID, map[string]any{"body": "The same message with another text."}, nil)
+		if i >= 10 {
+			post, reply, react, edit = append(post, p), append(reply, r), append(react, k), append(edit, e)
+		}
+	}
+	report("post", post, 0)
+	report("reply", reply, 0)
+	report("react", react, 0)
+	report("edit", edit, 0)
+}
+
+func report(name string, took []time.Duration, size int) {
+	slices.Sort(took)
+	at := func(p float64) float64 { return float64(took[int(p*float64(len(took)-1))].Microseconds()) / 1000 }
+	fmt.Printf("%-16s p50 %7.2f ms   p95 %7.2f ms   p99 %7.2f ms   %4d KB\n", name, at(.5), at(.95), at(.99), size/len(took)/1024)
 }
