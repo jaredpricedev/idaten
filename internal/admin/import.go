@@ -1404,6 +1404,10 @@ func (im *importer) insertPosts(ctx context.Context, batch []*pending, ids map[s
 		if err := tx.LockOrder(ctx); err != nil {
 			return err
 		}
+		// A new message is one entry in the list of changes; the reactions it comes with are not more of them.
+		if _, err := tx.Exec(ctx, `SELECT set_config('muster.importing','on',true)`); err != nil {
+			return err
+		}
 		b := &pgx.Batch{}
 		var channels, roots, posted []core.ID
 		for _, p := range batch {
