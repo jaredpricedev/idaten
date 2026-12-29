@@ -13,7 +13,8 @@ import { Loading, copy, errText, failed, toLocalInput, useLoad, useNow, useReloa
 import { Calendar } from './UpgradeCalendar'
 import { FlowDialog } from './UpgradeFlow'
 import { RunOfStep } from './UpgradeRun'
-import { SYMBOL, WORD, brief, heldPauses, historyLine, holders, isMine, isOn, progress, reportAge, runningFor, span, target, ticketName, unconfirmed, waiting, when, windowOver } from './upgrades'
+import { SYMBOL, WORD, brief, heldPauses, historyLine, holders, isMine, isOld, isOn, progress, reportAge, runningFor, span, target, ticketName, unconfirmed, waiting, when, windowOver } from './upgrades'
+import { reportCommand } from './running'
 import './upgrades.css'
 
 const loadBoard = (team: ID, ended = false) => api.get<UpgradeBoard>(`/teams/${team}/upgrades`, { ended: ended || undefined })
@@ -107,6 +108,7 @@ function UpgradeCard({ u, board, now, single, apply }: { u: Upgrade; board: Upgr
     <header className="up-head">
       <H className="up-title" style={{ fontSize: 'var(--t-lg)' }}>{single ? `${u.app} ${target(u)}` : <Link href={'/work/upgrades/' + u.id}>{u.app} {target(u)}</Link>}</H>
       <span className="small muted">{[u.fromVersion && `from ${u.fromVersion}`, u.versions.length > 1 && `by way of ${u.versions.slice(0, -1).join(', ')}`].filter(Boolean).join(', ')}</span>
+      <Link className="small" href={`/work/running?team=${u.teamId}&q=${encodeURIComponent(u.app)}`}>What runs where</Link>
       {u.ticket && <Ticket name={u.ticket.key} title={u.ticket.title} status={u.ticket.status} />}
       {Object.entries(u.stageTickets).map(([s, t]) => <span key={s} className="small">{flow.stages.find((x) => x.id === s)?.name ?? s}: <Ticket name={t} outside /></span>)}
       <span className="up-end">{mine && <Flag label="Your turn" />}
@@ -124,7 +126,7 @@ function UpgradeCard({ u, board, now, single, apply }: { u: Upgrade; board: Upgr
       {(step.seen && step.kind !== 'ticket' ? step.seen.text : step.detail) && <p className="muted">{step.seen && step.kind !== 'ticket' ? step.seen.text : step.detail}</p>}
       {step.differs && <p className="up-warn">▲ Marked done, and what is read now differs. {step.differs}</p>}
       {step.state === 'unsure' && <p className="muted">A later step is done and nobody confirmed this one.</p>}
-      {reports.length > 0 ? <ul className="wk-checks">{reports.map(({ env, r }) => <li key={env}><strong>{env}</strong> {r ? <><span className="mono">{r.versions.join(' and ')}</span> <span className="muted">reported {reportAge(r)}</span></> : <span className="muted">no version reported</span>}</li>)}</ul>
+      {reports.length > 0 ? <ul className="wk-checks">{reports.map(({ env, r }) => <li key={env}><strong>{env}</strong> {r ? <><span className="mono">{r.versions.join(' and ')}</span> <span className={isOld(r, now) ? 'up-warn' : 'muted'}>{isOld(r, now) ? 'old report, ' : 'reported '}{reportAge(r)}</span></> : <span className="muted">no version reported</span>}</li>)}</ul>
         : step.kind === 'upgraded' && step.state !== 'done' && <p className="muted">Nothing reports the version on {stage?.name}, so mark this by hand.</p>}
       {step.kind === 'pause' && !step.mark && <p className="muted">Leave the times empty and it is on from now until somebody lifts it. This writes down what you agreed; nothing is paused for you.</p>}
       {(step.run || step.playbook) && <RunOfStep u={u} step={step} teamId={u.teamId} />}
@@ -183,9 +185,9 @@ function TrackDialog({ teamId, board, onClose }: { teamId: ID; board: UpgradeBoa
 }
 
 function Reports({ board, teamId }: { board: UpgradeBoard; teamId: ID }) {
-  const cmd = `curl -X PUT ${location.origin}/api/v1/teams/${teamId}/running \\\n  -H "Authorization: Bearer $MUSTER_TOKEN" -H 'Content-Type: application/json' \\\n  -d '{"items":[{"environment":"${board.flow.stages.flatMap((s) => s.environments)[0] ?? 'dev1'}","app":"GitLab","version":"18.5.0"}]}'`
+  const cmd = reportCommand(location.origin, teamId, board.flow.stages.flatMap((s) => s.environments)[0] ?? 'dev1')
   return <details className="wk-more"><summary>What the environments report</summary><div className="col" style={{ gap: 'var(--s3)' }}>
-    {board.running.length > 0 && <div style={{ overflowX: 'auto' }}><table className="table"><thead><tr><th>Environment</th><th>App</th><th>Version</th><th>Reported</th></tr></thead><tbody>{board.running.map((r) => <tr key={r.environment + r.app}><td>{r.environment}</td><td>{r.app}</td><td className="mono">{r.versions.join(' and ')}</td><td>{reportAge(r)}</td></tr>)}</tbody></table></div>}
+    {board.running.length > 0 && <p className="small"><Link href={`/work/running?team=${teamId}`}>See what runs where</Link></p>}
     <p className="small muted">{board.running.length ? '' : 'Nothing reports versions yet, so people mark each upgrade. '}A bot that is in this team can send what each environment runs, from a pipeline or a CronJob. A stage then counts as upgraded once every one of its environments reports the version.</p>
     <pre className="up-snippet"><code>{cmd}</code></pre><div><Button small onClick={() => void copy(cmd)}><Copy size={14} aria-hidden />Copy</Button></div></div></details>
 }

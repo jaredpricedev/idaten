@@ -52,6 +52,8 @@ export function brief(u: Upgrade, now: number, href: string): string {
 }
 export const runningFor = (u: Upgrade, st: UpgradeStage, all: RunningVersion[]) => st.environments.map((e) => ({ env: e, r: all.find((x) => x.environment === e && x.app.toLowerCase() === u.app.toLowerCase()) }))
 export const reportAge = (r: RunningVersion) => ago(r.reportedAt)
+/** A report older than a day is old: whatever reports every few minutes has stopped. */
+export const isOld = (r: Pick<RunningVersion, 'reportedAt'>, now: number) => now - +new Date(r.reportedAt) > 864e5
 
 // ───── pauses
 export const pauseEnd = (p: Pause) => Math.min(p.liftedAt ? +new Date(p.liftedAt) : Infinity, p.to ? +new Date(p.to) : Infinity)

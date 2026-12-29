@@ -24,7 +24,7 @@ func registerUpgrades(app *core.App) {
 	app.Handle("GET /api/v1/teams/{id}/upgrades", s.list, core.NoGuests())
 	app.Handle("POST /api/v1/teams/{id}/upgrades", s.start, core.NoGuests(), core.Rate(30))
 	app.Handle("PUT /api/v1/teams/{id}/upgrade-flow", s.saveFlow, core.NoGuests(), core.Rate(30))
-	app.Handle("PUT /api/v1/teams/{id}/running", s.report, core.NoGuests(), core.Rate(120))
+	registerRunning(s) // running.go: what runs where
 	app.Handle("POST /api/v1/teams/{id}/pauses", s.addPause, core.NoGuests(), core.Rate(30))
 	app.Handle("PATCH /api/v1/pauses/{id}", s.movePause, core.NoGuests(), core.Rate(60))
 	app.Handle("POST /api/v1/pauses/{id}/lift", s.liftPause, core.NoGuests(), core.Rate(60))
@@ -69,18 +69,6 @@ func scanUpgrade(r pgx.CollectableRow) (*upgradeView, error) {
 		v.Ticket = &t
 	}
 	return v, err
-}
-
-func loadRunning(ctx context.Context, q dbtx, team core.ID) ([]runningVersion, error) {
-	rows, err := q.Query(ctx, `SELECT environment,app,versions,reported_at,reporter_id FROM running_versions WHERE team_id=$1 ORDER BY environment,app`, team)
-	if err != nil {
-		return nil, err
-	}
-	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[runningVersion])
-	if out == nil {
-		out = []runningVersion{}
-	}
-	return out, err
 }
 
 func loadEvents(ctx context.Context, q dbtx, ids []core.ID) (map[core.ID][]upgradeEvent, error) {
@@ -157,6 +145,9 @@ func (s *upgradeSvc) list(c *core.Ctx) error {
 	}
 	pauses, err := pgx.CollectRows(rows, pgx.RowToStructByPos[pauseView])
 	if err != nil {
+		return err
+	}
+	if _, err := s.hideDecisions(ctx, c.User, running); err != nil {
 		return err
 	}
 	now := time.Now()
@@ -944,88 +935,6 @@ func (s *upgradeSvc) open(ctx context.Context, team core.ID, app string) ([]core
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[core.ID])
-}
-
-// ───────── what the environments run
-
-// report takes what environments run, from a bot or a team admin. A pipeline or a CronJob in each cluster can send it.
-func (s *upgradeSvc) report(c *core.Ctx) error {
-	team, err := c.ParamID("id")
-	if err != nil {
-		return err
-	}
-	ctx := c.Context()
-	role, err := s.app.TeamRole(ctx, c.User, team)
-	if err != nil {
-		return err
-	}
-	if c.User.Kind != "bot" && role != "admin" {
-		return core.Forbidden("Only a bot or a team admin can report versions.")
-	}
-	var in struct {
-		Items []struct {
-			Environment string   `json:"environment"`
-			App         string   `json:"app"`
-			Version     string   `json:"version"`
-			Versions    []string `json:"versions"` // during a rollout both run
-		} `json:"items"`
-	}
-	if err := c.Bind(&in); err != nil {
-		return err
-	}
-	if len(in.Items) == 0 || len(in.Items) > 500 {
-		return core.BadRequest("Send 1 to 500 items.")
-	}
-	apps := map[string]bool{}
-	err = s.app.Tx(ctx, func(tx *core.Tx) error {
-		for _, i := range in.Items {
-			if i.Version != "" {
-				i.Versions = append(i.Versions, i.Version)
-			}
-			i.Environment, i.App = strings.TrimSpace(i.Environment), strings.TrimSpace(i.App)
-			if i.Environment == "" || i.App == "" || len(i.Environment) > 60 || len(i.App) > 80 || len(i.Versions) == 0 || len(i.Versions) > 10 {
-				return core.BadRequest("Each item needs an environment, an app and 1 to 10 versions.")
-			}
-			for _, v := range i.Versions {
-				if v == "" || len(v) > 80 || strings.ContainsAny(v, " \n\r\t") {
-					return core.BadRequest("%q is not a version.", core.Truncate(v, 80))
-				}
-			}
-			var changed bool
-			if err := tx.QueryRow(ctx, `WITH old AS (SELECT versions FROM running_versions WHERE team_id=$1 AND environment=$2 AND app=$3)
-				INSERT INTO running_versions(team_id,environment,app,versions,reporter_id) VALUES($1,$2,$3,$4,$5)
-				ON CONFLICT(team_id,environment,app) DO UPDATE SET versions=$4,reporter_id=$5,reported_at=now()
-				RETURNING (SELECT versions FROM old) IS DISTINCT FROM $4::text[]`, team, i.Environment, i.App, i.Versions, c.User.ID).Scan(&changed); err != nil {
-				return err
-			}
-			if changed {
-				apps[i.App] = true
-			}
-		}
-		var n int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM running_versions WHERE team_id=$1`, team).Scan(&n); err != nil {
-			return err
-		}
-		if n > 5000 {
-			return core.Conflict("This team already has 5000 reported versions.")
-		}
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	var ids []core.ID
-	for a := range apps {
-		more, err := s.open(ctx, team, a)
-		if err != nil {
-			return err
-		}
-		ids = append(ids, more...)
-	}
-	if err := s.resettle(ctx, ids...); err != nil {
-		return err
-	}
-	return c.OK(map[string]any{"changed": len(apps)})
 }
 
 // ───────── pauses without an upgrade
