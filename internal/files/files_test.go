@@ -239,6 +239,26 @@ func (f failing) Put(ctx context.Context, key string, r io.Reader, size int64, m
 	return f.Blobs.Put(ctx, key, r, size, mime)
 }
 
+// A sender's mistake is answered as one. It used to count as a fault of the server and set off the error alert.
+func TestAMalformedUploadIsTheSendersFault(t *testing.T) {
+	e, _ := setup(t)
+	alice := e.User("alice")
+	ch := e.Channel(e.Team("t", alice), "public", "c", alice)
+	for _, body := range []string{"--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a\x00b.txt\"\r\n\r\nhi\r\n--b--\r\n", "--b\r\nno header\r\n\r\nhi\r\n--b--\r\n", "nonsense", ""} {
+		req, _ := http.NewRequest("POST", e.Srv.URL+"/api/v1/files?channelId="+ch.String(), strings.NewReader(body))
+		req.Header.Set("Content-Type", "multipart/form-data; boundary=b")
+		req.Header.Set("X-Test-User", alice.ID.String())
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != 400 {
+			t.Errorf("%q answered %d", body, res.StatusCode)
+		}
+	}
+}
+
 func TestAnUploadThatDiesHalfwayLeavesNothing(t *testing.T) {
 	e, s := setup(t)
 	alice := e.User("alice")

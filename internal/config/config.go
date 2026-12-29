@@ -145,6 +145,14 @@ func getList(k, def string) []string {
 	return out
 }
 
+// sampleKey is the one in test/dev.env.example. Anybody can read it there, so it only works on the machine itself.
+const sampleKey = "01234567890123456789012345678901"
+
+func local(host string) bool {
+	ip, err := netip.ParseAddr(host)
+	return host == "localhost" || strings.HasSuffix(host, ".localhost") || err == nil && ip.IsLoopback()
+}
+
 // Load returns every problem at once, so a bad rollout is fixed in one pass.
 func Load() (*Config, error) {
 	errs = nil
@@ -192,6 +200,9 @@ func Load() (*Config, error) {
 	k, err := base64.StdEncoding.DecodeString(get("MUSTER_ENCRYPTION_KEY", ""))
 	if err != nil || len(k) != 32 {
 		errs = append(errs, "MUSTER_ENCRYPTION_KEY: want 32 random bytes in base64 (openssl rand -base64 32)")
+	}
+	if string(k) == sampleKey && c.PublicURL != nil && !local(c.PublicURL.Hostname()) {
+		errs = append(errs, "MUSTER_ENCRYPTION_KEY: this is the sample key from the public repository. Make your own with: openssl rand -base64 32")
 	}
 	c.EncryptionKey = k
 	if c.OIDC.Issuer == "" && !c.LocalLogin {

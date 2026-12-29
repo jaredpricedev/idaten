@@ -90,8 +90,8 @@ github.com/jackc/pgpassfile | v1.0.0 | MIT
 github.com/jackc/pgservicefile | v0.0.0-20240606120523-5a60cdf6a761 | MIT
 github.com/jackc/pgx/v5 | v5.9.2 | MIT
 github.com/jackc/puddle/v2 | v2.2.2 | MIT
-golang.org/x/sync | v0.18.0 | BSD-3-Clause
-golang.org/x/text | v0.31.0 | BSD-3-Clause
+golang.org/x/sync | v0.22.0 | BSD-3-Clause
+golang.org/x/text | v0.41.0 | BSD-3-Clause
 highlight.js | 11.13.0 | BSD-3-Clause
 iamcal/emoji-data shortcodes | through emojibase-data | MIT
 isomorphic.js | 0.2.5 | MIT
@@ -2702,7 +2702,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
 ====================================================================================================
-golang.org/x/sync v0.18.0 (BSD-3-Clause)
+golang.org/x/sync v0.22.0 (BSD-3-Clause)
 ====================================================================================================
 
 --- LICENSE ---
@@ -2762,7 +2762,7 @@ shall terminate as of the date such litigation is filed.
 
 
 ====================================================================================================
-golang.org/x/text v0.31.0 (BSD-3-Clause)
+golang.org/x/text v0.41.0 (BSD-3-Clause)
 ====================================================================================================
 
 --- LICENSE ---
