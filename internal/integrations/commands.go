@@ -65,7 +65,7 @@ func init() {
 		{"msg", "@name [message]", "Write to one person", (*service).cmdMsg},
 		{"call", "", "Start or join a call here", (*service).cmdOpen},
 		{"page", "@name [message]", "Urgent message that repeats until acknowledged", (*service).cmdPage},
-		{"jira", "view KEY | create | assign KEY @name | transition KEY status", "Work with Jira issues", (*service).cmdJira},
+		{"jira", "create SUMMARY | view KEY | assign KEY @name | transition KEY status", "Work with Jira issues", (*service).cmdJira},
 		{"run", "", "Start a playbook run", (*service).cmdOpen},
 		{"poll", "\"question\" \"first\" \"second\" …", "Ask the channel; people vote with reactions", (*service).cmdPoll},
 	}
@@ -538,13 +538,13 @@ var keyRE = regexp.MustCompile(`^[A-Z][A-Z0-9_]+-\d+$`)
 // cmdJira does what it can through the work routes, and otherwise tells the interface which dialog to open.
 func (s *service) cmdJira(v *invocation) error {
 	f := strings.Fields(v.args)
-	usage := core.BadRequest("Use /jira view KEY, /jira create, /jira assign KEY @name, or /jira transition KEY status.")
+	usage := core.BadRequest("Use /jira create SUMMARY, /jira view KEY, /jira assign KEY @name, or /jira transition KEY status.")
 	if len(f) == 0 {
 		return usage
 	}
 	verb := strings.ToLower(f[0])
 	if verb == "create" {
-		v.reply.Open = "jira:new"
+		v.reply.Open = "jira:new:" + core.Truncate(strings.TrimSpace(strings.TrimSpace(v.args)[len(verb):]), 200)
 		return nil
 	}
 	if keyRE.MatchString(strings.ToUpper(f[0])) { // "/jira ABC-1"

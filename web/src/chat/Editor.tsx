@@ -78,7 +78,10 @@ export function Editor({ ref, value, onChange, onSubmit, onEscape, onUp, onFiles
     if (files.length && onFiles && !(text && html)) { e.preventDefault(); onFiles(files); return } // spreadsheets also offer a picture of the cells; the text is what is wanted
     if (!text) return; const a = t.selectionStart, b = t.selectionEnd
     if (/^https?:\/\/\S+$/.test(text.trim()) && a !== b && !/^https?:\/\//.test(t.value.slice(a, b))) { e.preventDefault(); const sel = t.value.slice(a, b); replace(t, a, b, `[${sel}](${text.trim()})`); return }
-    if (inFence(t.value, a)) return; const table = pastedTable(html, text), log = text.length > LOG_CHARS || text.split('\n').length > LOG_LINES
+    if (inFence(t.value, a)) return
+    // The address of an issue becomes its key, still a link; the message shows the issue below.
+    const issue = /^https?:\/\/\S+\/browse\/([A-Z][A-Z0-9_]{1,9}-\d+)$/.exec(text.trim()); if (issue && a === b && get().settings?.jiraEnabled && t.value.slice(a - 2, a) !== '](') { e.preventDefault(); return replace(t, a, b, `[${issue[1]}](${text.trim()})`) }
+    const table = pastedTable(html, text), log = text.length > LOG_CHARS || text.split('\n').length > LOG_LINES
     if (table || log) { e.preventDefault(); replace(t, a, b, text); setPasted({ start: a, text, table: table && table.length <= 200 ? table : null }) }
   }
   const still = pasted && value.slice(pasted.start, pasted.start + pasted.text.length) === pasted.text ? pasted : null

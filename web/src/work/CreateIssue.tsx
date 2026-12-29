@@ -5,6 +5,7 @@ import { named } from '@/catchup/text'
 import type { ID, JiraField, JiraIssue, Message } from '@/api/types'
 import { plainText } from '@/lib/markdown'
 import { openPanel } from '@/state/panel'
+import { channelTitle, sendMessage, useStore } from '@/state/store'
 import { Button, Dialog, Field, Input, Select, Skeleton, Tabs, TextArea, toast } from '@/ui'
 import { ErrorBox, Loading, Plain, useLoad } from './common'
 import { JiraFields, clean, isEmpty, type Values } from './fields'
@@ -19,8 +20,11 @@ const OWN = new Set(['summary', 'description', 'project', 'issuetype', 'reporter
 /** First line of a message as a title, without Markdown marks. */
 const titleOf = (body: string) => named(plainText(body).split('\n').find((l) => l.trim()) ?? '').trim().slice(0, 200)
 
-export function CreateIssue({ messageId, summary, onClose }: { messageId?: ID; channelId?: ID; summary?: string; onClose: () => void }) {
+export function CreateIssue({ messageId, channelId, rootId, summary, onClose }: { messageId?: ID; channelId?: ID; rootId?: ID | null; summary?: string; onClose: () => void }) {
   const st = useJiraStatus()
+  // Made from the message box of a channel: offer to post the issue there, with a word to the others. From a message, the answer in its thread does that.
+  const channel = useStore((s) => (channelId && !messageId ? s.channels[channelId] : undefined)), postable = !!channel?.canPost
+  const [post, setPost] = useState(true), [words, setWords] = useState('')
   const [mode, setMode] = useState<'new' | 'add'>('new')
   const projects = useLoad(st?.linked ? 'projects' : null, async () => (await api.get<List<Project>>('/jira/projects')).items)
   const msg = useLoad(messageId ?? null, () => api.get<Message>('/messages/' + messageId))
@@ -51,15 +55,17 @@ export function CreateIssue({ messageId, summary, onClose }: { messageId?: ID; c
       if (mode === 'add') await api.post(`/jira/issues/${existing}/attach-thread`, { messageId })
       else {
         const i = await api.post<JiraIssue>('/jira/issues', { project: pkey, type: type!.id, summary: title.trim(), description: desc, fields: clean(fields, values), messageId, linkThread: !!messageId && link })
-        key = i.key; remember('project', pkey); remember('type.' + pkey, type!.name)
+        key = i.key; if (postable && post) void sendMessage({ channelId: channel.id, rootId, body: `${words.trim()}${words.trim() ? ' ' : ''}[${key}](${i.url})` })
+        remember('project', pkey); remember('type.' + pkey, type!.name)
       }
-      toast(mode === 'add' ? 'Thread added to ' + key : key + ' created', { action: { label: 'Open', run: () => openPanel({ kind: 'jira', key }) } })
+      if (mode === 'new' && !messageId && !(postable && post)) openPanel({ kind: 'jira', key }) // nothing else would show where it went
+      if (!(mode === 'new' && postable && post)) toast(mode === 'add' ? 'Thread added to ' + key : key + ' created', mode === 'add' || messageId ? { action: { label: 'Open', run: () => openPanel({ kind: 'jira', key }) } } : {})
       onClose()
     } catch (e) { setError(e as Failure) } finally { setBusy(false) }
   }
   const keys = (e: React.KeyboardEvent) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void go() } }
   return <Dialog open onClose={onClose} title={mode === 'add' ? 'Add the thread to an issue' : 'Create a Jira issue'} width={620} onSubmit={go}
-    footer={st?.linked ? <><span className="muted small wk-foot-hint" role="status">{missing.length ? `Still needed: ${missing.join(', ')}` : <><kbd>Ctrl</kbd> <kbd>Enter</kbd> to send</>}</span><Button onClick={onClose}>Cancel</Button><Button type="submit" kind="primary" busy={busy} disabled={!ready}>{mode === 'add' ? 'Add thread' : 'Create issue'}</Button></> : <Button onClick={onClose}>Close</Button>}>
+    footer={st?.linked ? <><span className="muted small wk-foot-hint" role="status">{missing.length ? `Still needed: ${missing.join(', ')}` : <><kbd>Ctrl</kbd> <kbd>Enter</kbd> to send</>}</span><Button onClick={onClose}>Cancel</Button><Button type="submit" kind="primary" busy={busy} disabled={!ready}>{mode === 'add' ? 'Add thread' : postable && post ? 'Create and post' : 'Create issue'}</Button></> : <Button onClick={onClose}>Close</Button>}>
     {!st ? <Skeleton lines={4} /> : !st.configured ? <p>Jira is not set up on this server.</p> : !st.linked ? <><p>Link your Jira account so the issue is created in your name.</p><div><LinkJira /></div></> : <div className="col wk-form" onKeyDown={keys}>
       {messageId && <Tabs label="What to do" value={mode} onChange={(m) => { setMode(m); setError(undefined) }} items={[{ id: 'new', label: 'New issue' }, { id: 'add', label: 'Add to existing' }]} />}
       {error && <ErrorBox error={error} />}
@@ -71,10 +77,12 @@ export function CreateIssue({ messageId, summary, onClose }: { messageId?: ID; c
           </div>
           {types.error && <ErrorBox error={types.error} retry={types.reload} />}
           <Field label="Summary" error={error?.fields.summary}>{(a) => <Input {...a} autoFocus value={title} maxLength={255} onChange={(e) => setTitle(e.target.value)} />}</Field>
-          <Field label="Description" error={error?.fields.description} hint={messageId ? 'The message, its replies and a link back are added below what you write.' : undefined}>{(a) => <TextArea {...a} rows={messageId ? 3 : 6} value={desc} onChange={(e) => setDesc(e.target.value)} />}</Field>
+          <Field label="Description" error={error?.fields.description} hint={messageId ? 'The message, its replies and a link back are added below what you write.' : undefined}>{(a) => <TextArea {...a} rows={messageId ? 3 : 4} value={desc} onChange={(e) => setDesc(e.target.value)} />}</Field>
           {msg.data?.body && <blockquote className="wk-quote" aria-label="Message that will be added"><Plain text={msg.data.body} /></blockquote>}
           <JiraFields fields={required} values={values} set={setValues} errors={error?.fields ?? {}} project={pkey} />
           {optional.length > 0 && <details className="wk-more"><summary>More fields</summary><div className="col wk-form"><JiraFields fields={optional} values={values} set={setValues} errors={error?.fields ?? {}} project={pkey} /></div></details>}
+          {postable && <div className="wk-post"><label className="wk-check"><input type="checkbox" checked={post} onChange={(e) => setPost(e.target.checked)} />{rootId ? 'Post it in this thread' : `Post it in ${channelTitle(channel)}`}</label>
+            {post && <TextArea aria-label="Your message" rows={2} placeholder="Could someone please take this?" value={words} onChange={(e) => setWords(e.target.value)} />}</div>}
           {messageId && <label className="wk-check"><input type="checkbox" checked={link} onChange={(e) => setLink(e.target.checked)} />Link the thread: replies and Jira comments stay connected</label>}
         </>}</Loading>}
     </div>}

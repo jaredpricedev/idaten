@@ -10,6 +10,8 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"runtime"
+	"sync"
 )
 
 const (
@@ -18,11 +20,52 @@ const (
 	avatarPx  = 256
 )
 
-// maxDecode bounds the memory one picture may take while it is decoded, and decodeSlots makes them take turns, so that
-// a small file that unpacks to gigabytes cannot take the pod down.
+// maxDecode bounds the memory that pictures may take while they are decoded, all of them together, so that small files
+// that unpack to gigabytes cannot take the pod down. Everyday pictures share it; a huge one waits until it has the room
+// to itself. Half the processors stay free, because a message must not wait for somebody's pictures.
 const maxDecode = 200 << 20
 
-var decodeSlots = make(chan struct{}, 1)
+var decoding = &budget{free: maxDecode, slots: max(1, runtime.GOMAXPROCS(0)/2)}
+
+// budget hands out memory in the order it was asked for, so a large picture is not passed over for ever by small ones.
+type budget struct {
+	mu    sync.Mutex
+	free  int64
+	slots int
+	line  []*claim
+}
+
+type claim struct {
+	n     int64
+	ready chan struct{}
+}
+
+func (b *budget) take(n int64) {
+	c := &claim{n, make(chan struct{})}
+	b.mu.Lock()
+	b.line = append(b.line, c)
+	b.next()
+	b.mu.Unlock()
+	<-c.ready
+}
+
+func (b *budget) give(n int64) {
+	b.mu.Lock()
+	b.free += n
+	b.slots++
+	b.next()
+	b.mu.Unlock()
+}
+
+func (b *budget) next() {
+	for len(b.line) > 0 && b.slots > 0 && b.line[0].n <= b.free {
+		c := b.line[0]
+		b.line = b.line[1:]
+		b.free -= c.n
+		b.slots--
+		close(c.ready)
+	}
+}
 
 // decodeCost estimates the bytes image.Decode allocates. Progressive JPEGs keep every coefficient as an int32.
 func decodeCost(r io.ReadSeeker, mime string) (int64, error) {
@@ -158,13 +201,15 @@ func tiffOrientation(t []byte) int {
 // EXIF location). With square it crops the centre to edge×edge; otherwise it fits within edge×edge without enlarging.
 // The caller has already checked the dimensions against maxPixels.
 func render(r io.ReadSeeker, mime string, edge int, square bool) ([]byte, string, error) {
-	decodeSlots <- struct{}{}
-	defer func() { <-decodeSlots }()
-	if n, err := decodeCost(r, mime); err != nil {
+	cost, err := decodeCost(r, mime)
+	if err != nil {
 		return nil, "", err
-	} else if n > maxDecode {
+	}
+	if cost > maxDecode {
 		return nil, "", errors.New("the picture needs too much memory to decode")
 	}
+	decoding.take(cost)
+	defer decoding.give(cost)
 	turn := 1
 	if mime == "image/jpeg" {
 		turn = orientation(r)

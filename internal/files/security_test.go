@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/jpeg"
 	"testing"
+	"time"
 )
 
 // A progressive JPEG of a few hundred kilobytes can take over a gigabyte to decode.
@@ -25,5 +26,40 @@ func TestDecodeCostCountsProgressiveJPEG(t *testing.T) {
 	}
 	if _, _, err := render(bytes.NewReader(prog), "image/jpeg", 480, false); err == nil || err.Error() != "the picture needs too much memory to decode" {
 		t.Fatal(err)
+	}
+}
+
+// Everyday pictures are drawn side by side, but never past the memory they share, and a huge one gets its turn.
+func TestPicturesShareTheMemory(t *testing.T) {
+	b := &budget{free: 100, slots: 4}
+	b.take(40)
+	b.take(40) // both at once
+	big, small := make(chan struct{}), make(chan struct{})
+	go func() { b.take(100); close(big) }()
+	for { // the large one is in line before the small one asks
+		b.mu.Lock()
+		n := len(b.line)
+		b.mu.Unlock()
+		if n == 1 {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	go func() { b.take(10); close(small) }()
+	select {
+	case <-big:
+		t.Fatal("100 of 100 handed out while 80 were in use")
+	case <-small:
+		t.Fatal("a later picture passed the large one, which could then wait for ever")
+	case <-time.After(30 * time.Millisecond):
+	}
+	b.give(40)
+	b.give(40)
+	<-big
+	b.give(100)
+	<-small
+	b.give(10)
+	if b.free != 100 || b.slots != 4 || len(b.line) != 0 {
+		t.Errorf("not all given back: %d free, %d slots, %d waiting", b.free, b.slots, len(b.line))
 	}
 }

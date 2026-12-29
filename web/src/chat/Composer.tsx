@@ -23,10 +23,10 @@ const FORMATS: [Mark, string, string, ReactNode][] = [['bold', 'Bold', 'B', <Bol
 const BURNS: [string, number][] = [['30 seconds', 30], ['1 minute', 60], ['5 minutes', 300], ['1 hour', 3600]]
 
 /** What a slash command asks the interface to open. */
-function follow(open: string, channelId: ID) {
+function follow(open: string, channelId: ID, rootId: ID | null) {
   const [a, b, ...rest] = open.split(':'), c = rest.join(':')
   if (a === 'channel') navigate('/c/' + b); else if (a === 'call') void startCall(channelId); else if (a === 'run') b === 'new' ? openDialog({ kind: 'run-start' }) : openPanel({ kind: 'run', runId: b })
-  else if (a === 'jira') b === 'new' ? openDialog({ kind: 'jira-create', channelId }) : openPanel({ kind: 'jira', key: c }); else if (a === 'dialog') openDialog({ kind: b } as AppDialog); else if (open.startsWith('/')) navigate(open)
+  else if (a === 'jira') b === 'new' ? openDialog({ kind: 'jira-create', channelId, rootId, summary: c }) : openPanel({ kind: 'jira', key: c }); else if (a === 'dialog') openDialog({ kind: b } as AppDialog); else if (open.startsWith('/')) navigate(open)
 }
 
 export interface ComposerHandle { focus(): void; files(f: File[]): void }
@@ -58,7 +58,7 @@ export function Composer({ ref, channel, rootId = null, onSent, onUp, autoFocus 
     if (cmd && !ready.length) {
       setBusy(true); setNote(null)
       try { const known = !channel.teamId || (await teamCommands(myTeamIn(channel)!)).some((c) => c.trigger === cmd[1].toLowerCase()); if (!known) { setNote({ text: `There is no command /${cmd[1]}. Type / to see the commands.`, error: true, plain: true }); return }
-        const r = await api.post<{ ephemeral?: string; message?: Message; open?: string }>(`/channels/${channel.id}/commands`, { text: t, rootId }); reset(); if (r.ephemeral) setNote({ text: r.ephemeral }); if (r.open) follow(r.open, channel.id); if (r.message) onSent()
+        const r = await api.post<{ ephemeral?: string; message?: Message; open?: string }>(`/channels/${channel.id}/commands`, { text: t, rootId }); reset(); if (r.ephemeral) setNote({ text: r.ephemeral }); if (r.open) follow(r.open, channel.id, rootId); if (r.message) onSent()
       } catch (e) { setNote({ text: (e as Error).message, error: true }) } finally { setBusy(false); ed.current?.focus() }
       return
     }

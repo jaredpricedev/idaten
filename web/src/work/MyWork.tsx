@@ -10,17 +10,16 @@ import { refreshCatchUp, useStore } from '@/state/store'
 import { full, stamp } from '@/lib/time'
 import { Button, Empty, IconButton, Skeleton } from '@/ui'
 import { ErrorBox, Loading, overdue, shortDay, useLoad, useReloadOn } from './common'
-import { removeFilter, useFilters, type Filter } from './filters'
+import { CREATED, MINE, removeFilter, useFilters } from './filters'
 import { AssigneeControl, LinkJira, PriorityControl, StatusControl, TypeIcon } from './JiraControls'
 import { searchIssues, useJira, useJiraStatus } from './jira'
 import { setTaskState } from './runs'
 
-const MINE: Filter = { id: 'mine', name: 'Assigned to me', jql: 'assignee = currentUser() AND statusCategory != Done ORDER BY priority DESC, updated DESC' }
 
 export function MyWork() {
   const st = useJiraStatus()
   const saved = useFilters(); const [pick, setPick] = useState('mine')
-  const filter = [MINE, ...saved].find((f) => f.id === pick) ?? MINE
+  const filter = [MINE, CREATED, ...saved].find((f) => f.id === pick) ?? MINE
   const issues = useLoad(st?.linked ? filter.jql : null, () => searchIssues({ jql: filter.jql, limit: 100 }))
   const mine = useLoad('mine', () => api.get<Mine>('/me/work'))
   useReloadOn(['card.changed', 'card.deleted', 'board.changed', 'run.task', 'run.updated'], mine.reload)
@@ -60,7 +59,7 @@ export function MyWork() {
       <h2 id="wk-jira-h">Jira</h2>
       {!st.linked ? <div className="wk-none"><LinkJira text="Link your Jira account to see your issues" /></div>
         : <>
-          <div className="wk-filters" role="group" aria-label="Which issues">{[MINE, ...saved].map((f) => <span key={f.id} className="wk-filterwrap"><button type="button" className="wk-filter" aria-pressed={f.id === filter.id} title={f.jql} onClick={() => setPick(f.id)}>{f.name}</button>
+          <div className="wk-filters" role="group" aria-label="Which issues">{[MINE, CREATED, ...saved].map((f) => <span key={f.id} className="wk-filterwrap"><button type="button" className="wk-filter" aria-pressed={f.id === filter.id} title={f.jql} onClick={() => setPick(f.id)}>{f.name}</button>
             {f.own && f.id === filter.id && <IconButton small label="Remove saved search" onClick={() => { removeFilter(f.id); setPick('mine') }}><Trash2 size={14} /></IconButton>}</span>)}</div>
           {issues.error ? <ErrorBox error={issues.error} retry={issues.reload} /> : issues.data ? <IssueGroups list={issues.data} empty={filter.id === 'mine' ? 'No open issues are assigned to you.' : 'No issues match this search.'} /> : issues.slow && <Skeleton lines={6} />}
         </>}

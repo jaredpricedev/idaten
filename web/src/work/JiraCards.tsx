@@ -5,7 +5,7 @@ import type { JiraIssue } from '@/api/types'
 import { openPanel } from '@/state/panel'
 import { Button } from '@/ui'
 import { AssigneeControl, LinkJira, OpenInJira, PriorityControl, StatusControl, TypeIcon } from './JiraControls'
-import { requestCards, useJira, useJiraStatus } from './jira'
+import { patchIssue, requestCards, trying, useJira, useJiraStatus } from './jira'
 
 export function JiraCards({ keys }: { keys: string[] }) {
   const unique = [...new Set(keys)]; const id = unique.join()
@@ -26,6 +26,7 @@ export function JiraCards({ keys }: { keys: string[] }) {
 }
 
 export function JiraCard({ issue: i }: { issue: JiraIssue }) {
+  const st = useJiraStatus(), free = !i.assignee && i.statusCategory !== 'done' && !!st?.linked && !i.stale
   return <div className="wk-card" role="group" aria-label={`${i.key}: ${i.summary}`}>
     <div className="wk-card-head">
       <TypeIcon icon={i.typeIcon} type={i.type} />
@@ -34,7 +35,8 @@ export function JiraCard({ issue: i }: { issue: JiraIssue }) {
       <OpenInJira url={i.url} />
     </div>
     <div className="wk-card-meta">
-      <StatusControl issue={i} /><PriorityControl issue={i} /><AssigneeControl issue={i} />
+      <StatusControl issue={i} /><PriorityControl issue={i} />{!(free && st) && <AssigneeControl issue={i} />}
+      {free && st && <><span className="muted small">Nobody has it</span><Button small onClick={() => void trying(patchIssue(i.key, { assignee: st.username }, st.displayName))}>I’ve got this</Button></>}
       {i.stale && <span className="wk-stale" title="Jira is unreachable. This is the last known state.">Stale: Jira is unreachable</span>}
     </div>
   </div>

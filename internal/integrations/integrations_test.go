@@ -277,6 +277,12 @@ func TestSlashCommands(t *testing.T) {
 	if r := run(e.sam, e.open, "/shrug well", 200); r.Message == nil || !strings.Contains(r.Message.Body, "ツ") {
 		t.Fatal(r)
 	}
+	if r := run(e.sam, e.open, "/jira create  Create CSR for Taco Truck ", 200); r.Open != "jira:new:Create CSR for Taco Truck" {
+		t.Fatalf("create with a summary: %+v", r)
+	}
+	if r := run(e.sam, e.open, "/jira create", 200); r.Open != "jira:new:" {
+		t.Fatalf("create: %+v", r)
+	}
 	if r := run(e.sam, e.open, "/jira view abc-12", 200); r.Open != "jira:view:ABC-12" {
 		t.Fatal(r)
 	}

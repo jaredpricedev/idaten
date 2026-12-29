@@ -89,7 +89,7 @@ Custom commands receive a signed form POST (`command, text, channel_id, channel_
 
 ### `open` values for the interface
 
-`POST /channels/{id}/commands` may return `open`: `jira:new`, `jira:view:KEY`, `jira:assign:KEY`, `jira:transition:KEY`, `run:new`, `call`, `channel:<id>`.
+`POST /channels/{id}/commands` may return `open`: `jira:new:SUMMARY` (the summary may be empty; the dialog offers to post the new issue in the channel, with a message), `jira:view:KEY`, `jira:assign:KEY`, `jira:transition:KEY`, `run:new`, `call`, `channel:<id>`.
 
 ## Bots
 
