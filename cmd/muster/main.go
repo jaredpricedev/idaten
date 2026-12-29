@@ -108,6 +108,7 @@ func run(cmd string) error {
 			if i == 30 || ctx.Err() != nil {
 				return fmt.Errorf("database unreachable: %w", err)
 			}
+			log.Warn("waiting for the database", "err", err)
 			time.Sleep(2 * time.Second)
 		}
 		applied, err := db.Migrate(ctx, pool)
