@@ -25,7 +25,7 @@ export function Context({ around: a, onSent, onEscape }: { around: Around; onSen
   const toReply = useCallback(() => document.querySelector<HTMLElement>('.ctx-reply textarea')?.focus(), [])
   return <div className="ctx">
     <div ref={box} className="ctx-list scroll" tabIndex={-1}>{err ? <Failed error={err} retry={() => setN(n + 1)} /> : !ids ? <Wait lines={5} /> : <MessageHost place={place} editing={editing} setEditing={setEditing} toComposer={toReply}>{ids.map((id, i) => <div key={id} className="ctx-item" data-focus={id === a.messageId ? '' : undefined}><MessageItem id={id} prev={ids[i - 1]} editing={editing === id} /></div>)}</MessageHost>}</div>
-    <Reply channelId={a.channelId} rootId={a.replyTo} onSent={onSent} onEscape={onEscape} />
+    <Reply channelId={a.channelId} rootId={a.replyTo} loaded={!!ids} onSent={onSent} onEscape={onEscape} />
   </div>
 }
 /** The root and the replies up to and past the one that matters. */

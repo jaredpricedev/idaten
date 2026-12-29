@@ -57,22 +57,23 @@ on('hello', () => { if (connected) allChanged(); connected = true })
 on('signed-out', () => { useAudiences.setState({ by: {}, failed: {} }); asked.clear(); connected = false })
 if (typeof window !== 'undefined') addEventListener('focus', () => { for (const id of watched.keys()) freshen(id) })
 
-export function AudienceLine({ channel, rootId = null, firm = false }: { channel: MyChannel; rootId?: ID | null; firm?: boolean }) {
+/** `loaded` is for a place that shows messages without the channel or thread being open, such as Catch up. */
+export function AudienceLine({ channel, rootId = null, firm = false, loaded }: { channel: MyChannel; rootId?: ID | null; firm?: boolean; loaded?: boolean }) {
   const id = channel.id, shown = channel.kind === 'public' || channel.kind === 'private'
   // Not before the messages are there: they matter more.
-  const ready = useStore((s) => !!(rootId ? s.threads[rootId] : s.timelines[id])?.loaded)
+  const here = useStore((s) => !!(rootId ? s.threads[rootId] : s.timelines[id])?.loaded), ready = loaded ?? here
   const a = useAudiences((s) => s.by[id]), failed = useAudiences((s) => !!s.failed[id])
   const [open, setOpen] = useState(false)
   useEffect(() => {
     if (!shown || !ready) return
     watched.set(id, (watched.get(id) ?? 0) + 1)
-    later(id, 0) // every time the channel is opened
+    if (loaded === undefined) later(id, 0); else freshen(id) // every time the channel is opened; going through Catch up asks less often
     return () => {
       const n = watched.get(id)! - 1
       if (n) return void watched.set(id, n)
       watched.delete(id); stale.delete(id); clearTimeout(due.get(id)?.timer); due.delete(id)
     }
-  }, [id, shown, ready])
+  }, [id, shown, ready]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (firm) freshen(id) }, [firm, id])
   if (!shown) return null
   const line = a && audienceLine(a), Icon = channel.kind === 'private' ? Lock : Users
