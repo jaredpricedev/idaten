@@ -8,11 +8,11 @@ import type { ID, MyChannel } from '@/api/types'
 import { get, useStore } from '@/state/store'
 import { openPanel } from '@/state/panel'
 import { copyLink, leaveChannel, markChannelRead, setMine } from './actions'
-import { currentTeam, go, saveSections, useNav } from './nav'
+import { currentTeam, go, saveSections, showInCatchUp, useNav } from './nav'
 import { buildLayout, isDirect, moveChannel, nudge } from './sections'
 import { newSection } from './Sidebar'
 
-const useRow = create<{ at: { id: ID; x: number; y: number } | null }>(() => ({ at: null }))
+const useRow = create<{ at: { id: ID; x: number; y: number } | null; leaving?: boolean /* focus goes to what was chosen, not back to the row */ }>(() => ({ at: null }))
 export const openRowMenu = (id: ID, x: number, y: number) => useRow.setState({ at: { id, x, y } })
 const LEVELS: { id: MyChannel['notify']; name: string }[] = [{ id: 'default', name: 'Use my default' }, { id: 'all', name: 'Every message' }, { id: 'mentions', name: 'Mentions only' }, { id: 'none', name: 'Nothing' }]
 
@@ -24,7 +24,8 @@ export function RowMenu() {
   const item = (label: string, run: () => void, o: { danger?: boolean; checked?: boolean } = {}) => <M.Item className={'menu-item' + (o.danger ? ' danger' : '')} onSelect={run}><span className="grow">{label}</span>{o.checked && <span aria-label="selected">✓</span>}</M.Item>
   const sub = (label: string, children: ReactNode) => <M.Sub><M.SubTrigger className="menu-item"><span className="grow">{label}</span><ChevronRight size={15} /></M.SubTrigger><M.Portal><M.SubContent className="menu" collisionPadding={edge()}>{children}</M.SubContent></M.Portal></M.Sub>
   return <M.Root open modal={false} onOpenChange={(o) => !o && close()}><M.Trigger asChild><span key={at.id + at.x + at.y} className="menu-point" style={{ left: at.x, top: at.y }} aria-hidden /></M.Trigger><M.Portal>
-    <M.Content className="menu" align="start" sideOffset={2} collisionPadding={edge()} aria-label="Channel options" onCloseAutoFocus={(e) => { e.preventDefault(); setTimeout(() => { if (!document.querySelector('[role="dialog"]')) document.querySelector<HTMLElement>(`a[data-row="${at.id}"]`)?.focus({ preventScroll: true }) }) }}>
+    <M.Content className="menu" align="start" sideOffset={2} collisionPadding={edge()} aria-label="Channel options" onCloseAutoFocus={(e) => { e.preventDefault(); if (useRow.getState().leaving) return useRow.setState({ leaving: false }); setTimeout(() => { if (!document.querySelector('[role="dialog"]')) document.querySelector<HTMLElement>(`a[data-row="${at.id}"]`)?.focus({ preventScroll: true }) }) }}>
+      {c.mentionCount > 0 && item('Show what waits in Catch up', () => { useRow.setState({ leaving: true }); showInCatchUp(c.id) })}
       {(c.unread > 0 || c.mentionCount > 0) && item('Mark as read', () => void markChannelRead(c.id))}
       {item(c.muted ? 'Unmute' : 'Mute', () => void setMine(c.id, { muted: !c.muted }))}
       {sub('Notify me about', LEVELS.map((l) => <M.Item key={l.id} className="menu-item" onSelect={() => void setMine(c.id, { notify: l.id })}><span className="grow">{l.name}</span>{c.notify === l.id && <span aria-label="selected">✓</span>}</M.Item>))}

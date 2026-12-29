@@ -28,6 +28,15 @@ export function rowsOf(c: CatchUp | null, gone: Record<string, number>, channels
   for (const x of c.channels) { const sig = chSig(x), mine = channels[x.channelId]; if (!hidden(sig) && mine && !(x.latest?.kind === 'system' && !mine.unread) && (mine.unread > 0 || mine.lastReadSeq < (x.latest?.seq ?? 0))) out.push({ kind: 'channel', key: 'c' + x.channelId, sig, ...x }) }
   return out
 }
+/** The channel an entry is in; tasks, cards and upgrade steps are in none. */
+export const channelOf = (r: Row): ID | null => (r.kind === 'channel' ? r.channelId : hasMessage(r.item) ? r.item.channel.id : null)
+/** The most pressing thing waiting for me in a channel. Its merely unread messages do not count. */
+export const waitingIn = (rows: Row[], channel: ID) => rows.find((r) => r.kind === 'item' && channelOf(r) === channel)
+/** What following a link to a channel's entries should do. A person coming back (not fresh) keeps the entry they were on. */
+export function arrive(rows: Row[], channel: ID, at: string | null, fresh: boolean): { choose: string } | { keep: true } | { nothing: true } {
+  if (!fresh && at && rows.some((r) => r.key === at)) return { keep: true }
+  const r = waitingIn(rows, channel); return r ? { choose: r.key } : { nothing: true }
+}
 export const currentRows = () => rowsOf(get().catchUp, useQueue.getState().gone, get().channels)
 export const select = (at: string | null) => useQueue.setState({ at })
 export function move(dir: number) { const l = currentRows(); if (!l.length) return; const i = l.findIndex((r) => r.key === useQueue.getState().at); select(l[Math.max(0, Math.min(l.length - 1, i < 0 ? 0 : i + dir))].key) }

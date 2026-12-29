@@ -260,7 +260,10 @@ for (const t of ['channel.created', 'channel.updated', 'channel.archived']) on(t
   set((s) => ({ channels: patch(s.channels, old.id, { ...d.channel, ...(archived ? { canPost: false } : {}) }) }))
   if (archived !== !!old.archivedAt || d.channel.posting !== old.posting || d.channel.kind !== old.kind) fetchChannel(old.id).catch(() => {}) // what I may do there has changed
 })
-on('membership.changed', (d) => { if (d.channelId) { if (d.joined) fetchChannel(d.channelId).catch(() => {}); else forget(d.channelId) } else if (d.teamId) void load() })
+// Muting a long list changes many memberships at once, so channels are read again a few at a time.
+const stale = new Set<ID>(); let reading = 0
+function readStale() { while (reading < 4 && stale.size) { const id = stale.values().next().value!; stale.delete(id); reading++; fetchChannel(id).catch(() => {}).finally(() => { reading--; readStale() }) } }
+on('membership.changed', (d) => { if (d.channelId) { if (d.joined) { stale.add(d.channelId); readStale() } else { stale.delete(d.channelId); forget(d.channelId) } } else if (d.teamId) void load() })
 on('user.updated', (d: { user: User }) => { addUsers([d.user]); if (d.user.id === get().me?.id) set((s) => ({ me: { ...s.me!, ...d.user } })) })
 on('presence', (d) => set((s) => ({ users: patch(s.users, d.userId, { presence: d.presence }), me: s.me?.id === d.userId ? { ...s.me!, presence: d.presence } : s.me })))
 on('prefs.changed', (d) => { set((s) => ({ me: { ...s.me!, prefs: d.prefs } })); applyPrefs() })

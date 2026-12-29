@@ -4,6 +4,7 @@ import type { ID, MyChannel, User } from '@/api/types'
 import { ask, toast } from '@/ui'
 import { channelTitle, get, set, signOut as endSession } from '@/state/store'
 import { fail } from './hooks'
+import { chunks, muteChange, mutedSaid } from './mute'
 
 const put = (id: ID, p: Partial<MyChannel>) => set((s) => (s.channels[id] ? { channels: { ...s.channels, [id]: { ...s.channels[id], ...p } } } : {}))
 /** Change something on a channel at once, and put it back if the server refuses. */
@@ -36,4 +37,18 @@ export const titleOf = (id: ID) => { const c = get().channels[id]; return c ? ch
 export async function signOut() {
   await Promise.race([(async () => { if ('serviceWorker' in navigator && 'PushManager' in window) await (await import('@/settings/push')).disablePush() })().catch(() => {}), new Promise((r) => setTimeout(r, 2500))])
   try { await endSession() } catch (e) { fail(e) }
+}
+
+/** Mutes or unmutes several at once: shown in one step, and put back if the server refuses. Returns what changed. */
+export async function muteMany(ids: ID[], muted: boolean): Promise<ID[]> {
+  const todo = muteChange(get().channels, ids, muted); if (!todo.length) return []
+  const show = (list: ID[], v: boolean) => set((s) => { const channels = { ...s.channels }; for (const i of list) if (channels[i]) channels[i] = { ...channels[i], muted: v }; return { channels } })
+  show(todo, muted); const done: ID[] = []
+  try { for (const part of chunks(todo, 500)) { await api.put('/me/muted', { channelIds: part, muted }); done.push(...part) } } catch (e) { show(todo.slice(done.length), !muted); fail(e) }
+  return done
+}
+/** Mutes and unmutes, then says what happened and offers to put it back exactly as it was. */
+export async function applyMutes(mute: ID[], unmute: ID[]) {
+  const [on, off] = await Promise.all([muteMany(mute, true), muteMany(unmute, false)])
+  if (on.length || off.length) toast(mutedSaid(on.length, off.length), { action: { label: 'Undo', run: () => void Promise.all([muteMany(on, false), muteMany(off, true)]) }, ms: 8000 })
 }
