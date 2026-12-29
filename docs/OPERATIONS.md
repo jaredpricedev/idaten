@@ -86,9 +86,24 @@ Reliability, with 1,000 clients and 60 messages/s on two servers. No message was
 | The previous version serving on the new database, then replaced | 0.98 s |
 | Earlier: 400 clients, three pods in Kubernetes, a rolling update with every database connection cut | 1.3 s |
 
+Attachments: 10,000 messages, each with a file (screenshots, photos, logs, documents, some of 12 MB; 9.8 GB in all), sent 64 at a time as fast as the server would take them, with 500 people connected. A four-processor lab machine that also ran the database, the load tool and another Muster:
+
+| | Previews one at a time | Previews side by side |
+|---|---|---|
+| Time for all 10,000 | 3 min 56 s | 2 min 10 s |
+| Failed, lost, doubled, out of order, damaged | 0 | 0 |
+| Upload a picture, median, with 63 others on their way | 2.1 s | 1.2 s |
+| Upload a log or document, median | 4 to 9 ms | 5 to 10 ms |
+| Post a message, median and slowest 1% | 2.9 ms, 17 ms | 3.3 ms, 130 ms |
+| Open a channel meanwhile, median | 2.7 ms | 3.3 ms |
+| Most memory the server used | 257 MB | 301 MB |
+| Database afterwards | 44 MB | 47 MB |
+
+Every file was then downloaded and compared with what was sent. A preview is drawn while its picture uploads. Previews use at most half of the processors and share 200 MB of memory, so a rush of pictures makes pictures wait, not messages.
+
 In the browser, on a processor slowed four times: a first load takes about 1.2 s, a later one 1.0 s, opening a channel 0.2 to 0.3 s, and a key press shows in under 0.03 s.
 
-Repeat it on your own hardware with `test/readbench` (how fast pages open) and `test/loadgen` (posting, delivery, disruptions), against a throwaway database.
+Repeat it on your own hardware with `test/readbench` (how fast pages open) and `test/loadgen` (posting, delivery, disruptions; `-files -messages 10000` for attachments), against a throwaway database.
 
 All message ordering passes through one database lock, so throughput depends on commit latency. That suits thousands of people on one server. It has not been tested at tens of thousands.
 
