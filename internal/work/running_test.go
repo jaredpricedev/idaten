@@ -386,17 +386,17 @@ func TestRunningFilters(t *testing.T) {
 	p.Must(200, p.alice, "PATCH", p.path(""), item{"environment": "dev1", "app": "GitLab", "ownerId": p.alice.ID}, nil)
 	p.Must(200, p.alice, "PATCH", p.path(""), item{"environment": "dev2", "app": "GitLab", "ownerId": p.bob.ID}, nil)
 	for query, want := range map[string]string{
-		"":                             "dev1 GitLab, dev2 GitLab, prod Vault",
-		"?owner=me":                    "dev1 GitLab",
-		"?owner=" + p.bob.ID.String():  "dev2 GitLab",
-		"?owner=none":                  "prod Vault",
-		"?state=healthy":               "dev1 GitLab, prod Vault",
-		"?state=healthy&owner=none":    "prod Vault",
-		"?q=vault":                     "prod Vault",
-		"?q=18.5":                      "dev2 GitLab",
-		"?q=ccccccc":                   "dev1 GitLab",
-		"?q=bob":                       "dev2 GitLab",
-		"?q=nothing":                   "",
+		"":                            "dev1 GitLab, dev2 GitLab, prod Vault",
+		"?owner=me":                   "dev1 GitLab",
+		"?owner=" + p.bob.ID.String(): "dev2 GitLab",
+		"?owner=none":                 "prod Vault",
+		"?state=healthy":              "dev1 GitLab, prod Vault",
+		"?state=healthy&owner=none":   "prod Vault",
+		"?q=vault":                    "prod Vault",
+		"?q=18.5":                     "dev2 GitLab",
+		"?q=ccccccc":                  "dev1 GitLab",
+		"?q=bob":                      "dev2 GitLab",
+		"?q=nothing":                  "",
 	} {
 		l := p.list(p.alice, query)
 		got := []string{}

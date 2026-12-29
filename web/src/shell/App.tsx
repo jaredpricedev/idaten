@@ -31,6 +31,7 @@ const Permalink = part(() => import('@/catchup'), 'Permalink')
 const WorkRoutes = part(() => import('@/work'), 'WorkRoutes')
 const JiraPanel = part(() => import('@/work'), 'JiraPanel')
 const RunPanel = part(() => import('@/work'), 'RunPanel')
+const RunningPanel = part(() => import('@/work'), 'RunningPanel')
 const PagesView = part(() => import('@/pages'), 'PagesView')
 const CallDock = part(() => import('@/calls'), 'CallDock')
 const SettingsView = part(() => import('@/settings'), 'SettingsView')
@@ -64,7 +65,7 @@ function Workspace() {
       <Route><Empty title="There is nothing at this address">Pick a channel on the left, or check the link.</Empty></Route>
     </Switch></Suspense></Safe></main>
     {panel && <aside className="panel" aria-label="Details" onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); openPanel(null) } }}><Safe key={JSON.stringify(panel)}><Suspense fallback={<Skeleton />}>
-      {panel.kind === 'thread' && <ThreadPanel key={panel.rootId} rootId={panel.rootId} focusId={panel.focusId} />}{panel.kind === 'channel' && <ChannelPanel key={panel.channelId} channelId={panel.channelId} tab={panel.tab} />}{panel.kind === 'user' && <UserPanel key={panel.userId} userId={panel.userId} />}{panel.kind === 'jira' && <JiraPanel key={panel.key} issueKey={panel.key} />}{panel.kind === 'run' && <RunPanel key={panel.runId} runId={panel.runId} />}
+      {panel.kind === 'thread' && <ThreadPanel key={panel.rootId} rootId={panel.rootId} focusId={panel.focusId} />}{panel.kind === 'channel' && <ChannelPanel key={panel.channelId} channelId={panel.channelId} tab={panel.tab} />}{panel.kind === 'user' && <UserPanel key={panel.userId} userId={panel.userId} />}{panel.kind === 'jira' && <JiraPanel key={panel.key} issueKey={panel.key} />}{panel.kind === 'run' && <RunPanel key={panel.runId} runId={panel.runId} />}{panel.kind === 'running' && <RunningPanel key={panel.environment + panel.app + panel.teamId} teamId={panel.teamId} environment={panel.environment} app={panel.app} />}
     </Suspense></Safe></aside>}
     {phone && <BottomBar />}
     <Suspense><Safe quiet><CallDock /></Safe></Suspense><Dialogs /><SectionName />
