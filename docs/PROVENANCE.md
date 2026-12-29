@@ -46,9 +46,9 @@ The chart ships one image, Muster's. PostgreSQL (through CloudNativePG), Keycloa
 | Outgoing webhooks and custom slash commands | The form Slack and Mattermost document publicly. `file_ids` and `root_id` were not found in the Mattermost documentation pages checked; Mattermost's `server/public/` model (Apache-2.0) has them |
 | `X-Muster-Signature` | The same construction as Slack's public request signing |
 | Jira | Atlassian's REST API |
-| Bulk import | Mattermost's export file. **Not all from public documentation**, see below |
+| Bulk import | Mattermost's export file, checked against a real one, see below |
 
-The "Bulk import data" page does not describe `acknowledged_at`, `acknowledgements`, `deleted_at`, `edit_at`, `is_pinned`, `owner`, `participants`, `priority`, `requested_ack` or `thread_followers`. A comment in `internal/admin/import.go` named `server/channels/app/imports/import_types.go`, part of Mattermost's AGPL-3.0 server source, as the reference. So assume the importer was written with that file in view. What it shares with it is the field names and types a reader of the file must use; the comparison found no copied code. Whether that is enough is for a lawyer. To give these fields a second, independent basis, check them against an export from your own server.
+An early comment in `internal/admin/import.go` named a file of Mattermost's AGPL-3.0 server source as the reference for ten field names, so assume the first draft was written with that file in view. The comparison below found no copied code. The names now rest on two sources of their own. On December 28, 2026 an export was made with `mmctl export create` on an unmodified Mattermost Team Edition 11.11.6: it holds `deleted_at`, `edit_at`, `is_pinned`, `owner`, `participants` and `thread_followers`. The other four, `priority`, `requested_ack`, `acknowledgements` and `acknowledged_at`, need a paid license; they are in Mattermost's public API reference. Check those four against an export from your own Enterprise server. A reader has to use the names the file uses; whether anything more is needed is for a lawyer.
 
 ## Comparison with Mattermost
 

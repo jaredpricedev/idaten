@@ -106,7 +106,7 @@ function Classification(p: Props) {
         <td><Input aria-label={`Key of marking ${i + 1}`} className="mono" value={m.key} onChange={(e) => mark(i, { key: e.target.value })} /></td>
         <td><Input aria-label={`Label of marking ${i + 1}`} value={m.label} onChange={(e) => mark(i, { label: e.target.value })} /></td>
         <td><input type="color" aria-label={`Background of ${m.label}`} value={m.background} onChange={(e) => mark(i, { background: e.target.value })} /></td>
-        <td><input type="color" aria-label={`Text colour of ${m.label}`} value={m.color} onChange={(e) => mark(i, { color: e.target.value })} /></td>
+        <td><input type="color" aria-label={`Text color of ${m.label}`} value={m.color} onChange={(e) => mark(i, { color: e.target.value })} /></td>
         <td><span className="adm-marking" style={{ background: m.background, color: m.color }}>{m.label}</span></td>
         <td><IconButton label={`Remove ${m.label}`} onClick={() => f.change({ markings: v.markings.filter((_, n) => n !== i) })}><Trash2 size={15} /></IconButton></td>
       </tr>)}

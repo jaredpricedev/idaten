@@ -33,9 +33,9 @@ kubectl -n muster rollout status deploy/muster
 
 With Flux, start from `deploy/flux/release.yaml`.
 
-## Behaviour worth knowing
+## Behavior worth knowing
 
-**Upgrades.** An init container applies migrations under a lock, then the pod starts. Migrations only add, so old and new pods run side by side. On shutdown a pod stops accepting new sockets, asks its clients to reconnect at staggered times, and exits when they have gone. People do not see a disconnect.
+**Upgrades.** An init container applies migrations under a lock, then the pod starts. Migrations only add, so old and new pods run side by side. On shutdown a pod stops accepting new sockets, asks its clients to reconnect at staggered times, and exits when they have gone. People do not see a disconnect. A migration file that starts with `-- live` builds its indexes without blocking writes and fills rows in small batches, so on a large database it can take minutes while people keep working on the old pods. If it is interrupted, the next run picks it up again.
 
 **Database pooling.** `LISTEN` does not work through a transaction pooler. If `database.uriKey` points at a PgBouncer or CNPG Pooler, set `database.listenUriKey` to a direct connection. Each pod uses one extra connection for it. Size `max_connections` for `(replicas + 1) × (database.maxConns + 1)`.
 
@@ -53,15 +53,42 @@ With Flux, start from `deploy/flux/release.yaml`.
 
 ## What was measured
 
-On a two-core virtual machine that also ran the database, the cluster and the load tool, so treat these as a floor:
+On a two-core virtual machine that also ran the database and the load tool, so treat these as a floor. "Before" is the previous version on the same machine and the same data: 300,000 messages, 1,000 people, 220 channels.
 
-| Test | Deliveries | Lost, doubled or out of order | Median | Slowest 1% | Worst |
-|---|---|---|---|---|---|
-| 1,500 clients, 100 messages/s, two servers, quiet machine | 300,000 | 0 | 7 ms | 464 ms | not recorded |
-| 400 clients, 40 messages/s, three pods in Kubernetes, during a rolling update | 96,000 | 0 | 6 ms | 70 ms | 1.0 s |
-| The same, plus every database connection cut while old pods were draining | 96,000 | 0 | 7 ms | 337 ms | 1.3 s |
+Time for the server to answer, median of 200 requests:
 
-Search over 300,000 messages took 16 to 178 ms on a busy machine. Repeat the load test on your own hardware with `test/loadgen`, against a throwaway database.
+| Request | Before | Now | Before, database 2.4 ms away | Now, database 2.4 ms away |
+|---|---|---|---|---|
+| Open the app | 55 ms | 9 ms | 109 ms | 46 ms |
+| Catch up | 41 ms | 8 ms | 86 ms | 28 ms |
+| Open a channel | 2.5 ms | 2.0 ms | 28 ms | 16 ms |
+| Open a thread | 2.1 ms | 1.8 ms | 47 ms | 25 ms |
+| List of threads | 18 ms | 3 ms | 54 ms | 24 ms |
+| Browse channels | 8 ms | 3 ms | 29 ms | 14 ms |
+
+Search was not changed: 20 to 50 ms at the median, up to 180 ms on a busy machine.
+
+Posting, with 1,000 connected clients:
+
+| Rate asked for | Before | Now |
+|---|---|---|
+| 100 messages/s | 4 ms | 3.5 ms |
+| 300 messages/s | 1.2 s, and only 274/s got through | 4.7 ms |
+| Most it could take | 274/s | 378/s |
+| 100/s, database 2.4 ms away | 4 s, and only 62/s got through | 17 ms |
+
+Reliability, with 1,000 clients and 60 messages/s on two servers. No message was lost, doubled or delivered out of order in any of these:
+
+| Test | Slowest delivery |
+|---|---|
+| One server killed without warning, then started again; its 500 clients moved to the other | 0.97 s |
+| Every database connection cut, twice | 0.55 s |
+| The previous version serving on the new database, then replaced | 0.98 s |
+| Earlier: 400 clients, three pods in Kubernetes, a rolling update with every database connection cut | 1.3 s |
+
+In the browser, on a processor slowed four times: a first load takes about 1.2 s, a later one 1.0 s, opening a channel 0.2 to 0.3 s, and a key press shows in under 0.03 s.
+
+Repeat it on your own hardware with `test/readbench` (how fast pages open) and `test/loadgen` (posting, delivery, disruptions), against a throwaway database.
 
 All message ordering passes through one database lock, so throughput depends on commit latency. That suits thousands of people on one server. It has not been tested at tens of thousands.
 

@@ -29,6 +29,9 @@ Every rule is in `internal/core/access.go`, and every route that names a channel
 6. **Jira:** an issue is shown to a person only after their own Jira token has fetched it. People without a linked account see cards through the service token, if the operator set one. Give that token only what everyone may see. When someone who can see an issue links it in a channel, updates to that issue go to the whole channel.
 7. **System permissions** (`roles`) open the admin routes. Compliance staff read other people's messages only through review and export, which need `messages.read_any` and are audited.
 
+8. **A shared channel** is open to the teams it is shared with, by the same rules: a public one can be read by their members who are not guests, a private one only by the people added to it. Sharing takes an admin of the channel who is also in the other team. Admins of the other team get no power over the channel, except to end the sharing. When sharing ends, people who had the channel only through that team are removed.
+9. **Moving messages** takes the right to change them where they are and to post where they go. A channel admin can move anyone's; everyone else, what they wrote and conversations they started, the latter only between public channels of one team. Nothing leaves a marked or restricted channel for one with a different marking or rule. A move is audited, a legal hold and an export of the old channel still cover the message, and a line left behind names the new channel only if it is public.
+
 A refusal does not say whether the thing exists. Socket events are filtered on the server by current membership, both live and when a client resumes.
 
 Adding people to a private channel, or a guest to any channel, takes a channel or team admin. Group links to roles take a system admin, and links to private channels take an admin of that channel.
@@ -105,6 +108,7 @@ The chart has a value for the common ones, including `tokenRequiresLoginWithin`,
 - **Terms of service** are shown and enforced by the web interface. The API does not refuse people who have not accepted.
 - **A webhook outlives its creator** in its own channel. Review webhooks when someone leaves.
 - **The Jira webhook secret** may be sent in the address, which proxies tend to log. Prefer the `X-Hub-Signature` header where your Jira version supports it.
+- **Read receipts** are off until a channel admin turns them on, and an admin can forbid them for the server. Turning them on is announced in the channel, and earlier messages are not covered. They show who has read a message, never when, and there is no per-person opt out: people who do not want them should be asked before they are turned on.
 - **Calls** connect browsers directly, so participants see each other's network addresses. Media is encrypted between browsers.
 - **Rate limits are per pod,** and there is no storage quota per person. Watch storage growth.
 - **One slow webhook receiver** delays other outgoing deliveries by up to ten seconds each.
