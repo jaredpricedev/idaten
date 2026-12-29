@@ -54,3 +54,42 @@ func TestQuietChannelsReadOnlyTheirOwnMessages(t *testing.T) {
 		t.Errorf("GET %s read %d rows it did not need, in 8 calls", path, settled()-before)
 	}
 }
+
+// Somebody follows, saved and was mentioned in a few hundred old messages, and today in a new one. Looking those up means
+// a few hundred reads. PostgreSQL may prefer to walk through all messages in the order of their ids: by its statistics
+// the last one it needs is old, so it expects to stop early, and then today's takes it to the very end. It does this in
+// the first calls of a connection only, which makes it easy to miss.
+func TestOldReferencesAreLookedUpOneByOne(t *testing.T) {
+	w := newWorld(t)
+	registerPeople(w.App)
+	const id = `(lpad(to_hex(g),12,'0')||'70008000000000000000')::uuid` // ordered by age, as the ids of the server are
+	add := `INSERT INTO messages(id,seq,channel_id,user_id,body,reply_count,last_reply_at) SELECT ` + id + `,nextval('message_seq'),$1,$2,'m '||g,$3,now() FROM generate_series($4::int,$5::int) g`
+	w.Exec(add, w.town, w.alice.ID, 1, 1, 300)
+	w.Exec(add, w.town, w.alice.ID, 0, 301, 15000)
+	w.Exec(`UPDATE channels SET last_seq=(SELECT max(seq) FROM messages) WHERE id=$1`, w.town)
+	w.Exec(`INSERT INTO threads_followed(root_id,user_id,following) SELECT `+id+`,$1,true FROM generate_series(1,300) g`, w.bob.ID)
+	w.Exec(`UPDATE threads_followed SET last_reply_seq=1000000+(SELECT seq FROM messages WHERE id=root_id)`)
+	w.Exec(`INSERT INTO saved_messages(message_id,user_id,remind_at) SELECT `+id+`,$1,now()-interval '1 hour' FROM generate_series(1,300) g`, w.bob.ID)
+	w.Exec(`INSERT INTO mentions(message_id,user_id,seq,reason) SELECT id,$1,seq,'direct' FROM messages WHERE reply_count=1`, w.bob.ID)
+	w.Exec(`ANALYZE`)
+	w.Exec(`UPDATE messages SET reply_count=1, last_reply_at=now() WHERE id=(SELECT id FROM messages ORDER BY id DESC LIMIT 1)`)
+	w.Exec(`INSERT INTO threads_followed(root_id,user_id,following) SELECT id,$1,true FROM messages ORDER BY id DESC LIMIT 1`, w.bob.ID)
+	w.Exec(`UPDATE threads_followed SET last_reply_seq=2000000 WHERE root_id=(SELECT id FROM messages ORDER BY id DESC LIMIT 1)`)
+	w.Exec(`INSERT INTO saved_messages(message_id,user_id,remind_at) SELECT id,$1,now()-interval '1 hour' FROM messages ORDER BY id DESC LIMIT 1`, w.bob.ID)
+	w.Exec(`INSERT INTO mentions(message_id,user_id,seq,reason) SELECT id,$1,seq,'direct' FROM messages ORDER BY id DESC LIMIT 1`, w.bob.ID)
+	read := func() int { // a connection reports what it read when it closes, and a new one plans everything afresh
+		w.App.DB.Reset()
+		time.Sleep(200 * time.Millisecond)
+		return w.count(`SELECT (SELECT idx_tup_read FROM pg_stat_user_indexes WHERE indexrelname='messages_pkey')+(SELECT seq_tup_read FROM pg_stat_user_tables WHERE relname='messages')`)
+	}
+	before := read()
+	for _, path := range []string{"/threads", "/threads?filter=unread", "/bootstrap", "/saved", "/catch-up"} {
+		for range 4 {
+			w.Must(200, w.bob, "GET", path, nil, nil)
+		}
+		if n := read(); n-before > 4*1500 {
+			t.Errorf("GET %s read %d messages in 4 calls", path, n-before)
+		}
+		before = read()
+	}
+}

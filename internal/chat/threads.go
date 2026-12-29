@@ -139,7 +139,7 @@ func (s *messages) threads(c *core.Ctx) error {
 	if before == 0 {
 		before = math.MaxInt64
 	}
-	roots, err := queryMsgs(ctx, s.app.DB, `SELECT `+msgCols+` FROM threads_followed f JOIN messages m ON m.id=f.root_id
+	roots, err := queryMsgs(ctx, s.app.DB, `SELECT `+msgCols+` FROM threads_followed f`+oneBy("f.root_id")+`
 		WHERE f.user_id=$1 AND f.following AND `+which+` AND f.last_reply_seq<$3 AND m.reply_count>0 AND m.channel_id=ANY($2) ORDER BY f.last_reply_seq DESC LIMIT $4`, c.User.ID, ids, before, limit+1)
 	if err != nil {
 		return err
@@ -167,7 +167,7 @@ func (s *messages) threads(c *core.Ctx) error {
 // threadUnreadCount is the number of followed threads with replies I have not read, for bootstrap. It stops at 100,
 // which is shown as "99+".
 func threadUnreadCount(ctx context.Context, app *core.App, u *core.User, readable []core.ID) (n int, err error) {
-	err = app.DB.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1 FROM threads_followed f JOIN messages m ON m.id=f.root_id
+	err = app.DB.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1 FROM threads_followed f`+oneBy("f.root_id")+`
 		WHERE f.user_id=$1 AND f.following AND f.last_reply_seq>f.last_read_seq AND m.reply_count>0 AND m.channel_id=ANY($2) LIMIT 100) x`, u.ID, readable).Scan(&n)
 	return
 }
