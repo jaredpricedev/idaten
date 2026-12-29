@@ -1,5 +1,5 @@
 // Upgrade paths: where each version is on its way through the environments, and whose turn it is.
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { api, go, openTicket, useDraft, useLoad, useNames, useNow } from './api'
 import { FlowDialog } from './Flow'
@@ -87,7 +87,7 @@ function Card({ u, board, now, name, apply }: { u: Upgrade; board: Board; now: n
   // What is typed belongs to the step it was typed at, and stays on screen when the line moves meanwhile.
   const key = `${u.id}:${step.id}`; const [d, setD, clearD] = useDraft<Draft>(key, {})
   const draft = (p: Draft) => { setD({ ...d, ...p }); setPick(step.id) }
-  const a = useAction(); const [dialog, setDialog] = useState<'path' | 'stop' | null>(null)
+  const a = useAction(); const [dialog, setDialog] = useState<'path' | 'stop' | null>(null); const next = useRef<HTMLDivElement>(null)
   const send = (action: string, id = '', more: Record<string, unknown> = {}) => a.run(async () => {
     const n = await api<Upgrade>(`/upgrades/${u.id}/events`, 'POST', { action, step: id, ...more })
     clearD(`${u.id}:${id || step.id}`); setPick(''); apply(n)
@@ -106,8 +106,7 @@ function Card({ u, board, now, name, apply }: { u: Upgrade; board: Board; now: n
     <p className="upg-muted">{[u.fromVersion && `from ${u.fromVersion}`, u.versions.length > 1 && `by way of ${u.versions.slice(0, -1).join(', ')}`].filter(Boolean).join(', ')}</p>
     {u.ticket && <p><Ticket name={u.ticket.key} /> {u.ticket.title} {u.ticket.status && <span className="upg-muted">({u.ticket.status})</span>}</p>}
     {Object.entries(u.stageTickets).map(([s, t]) => <p key={s}>{flow.stages.find((x) => x.id === s)?.name ?? s}: <Ticket name={t} outside /></p>)}
-    <Line u={u} flow={flow} picked={step.id} name={name} onPick={(id) => { a.clear(); setPick(id === u.currentId ? '' : id) }} />
-    {u.ended ? <p className="upg-muted">{u.how === 'finish' ? 'Finished' : 'Stopped'} by {name(u.ended.userId)}, {when(u.ended.at)}{gaps.length > 0 && `, with ${gaps.length} not confirmed: ${gaps.map((s) => s.label).join(', ')}`}{u.ended.text && `. ${u.ended.text}`}</p> : <div className="upg-next">
+    {u.ended ? <p className="upg-muted">{u.how === 'finish' ? 'Finished' : 'Stopped'} by {name(u.ended.userId)}, {when(u.ended.at)}{gaps.length > 0 && `, with ${gaps.length} not confirmed: ${gaps.map((s) => s.label).join(', ')}`}{u.ended.text && `. ${u.ended.text}`}</p> : <div className="upg-next" ref={next}>
       <h3>{!u.currentId && !pick ? (gaps.length ? `The last step is done, ${gaps.length} not confirmed` : 'Every step is done') : current ? `Next: ${step.label}` : `${step.label}: ${WORD[step.state].toLowerCase()}`}</h3>
       <p className="upg-muted">{[step.role && `${step.role}${names && ` (${names})`}`, current && waiting(u, now)].filter(Boolean).join(', ')}</p>
       {current && u.blocked && <p><span className="upg-sign">▲</span> <strong>Waiting for:</strong> {u.blocked.text} <span className="upg-muted">({name(u.blocked.userId)}, {when(u.blocked.at)})</span></p>}
@@ -136,6 +135,7 @@ function Card({ u, board, now, name, apply }: { u: Upgrade; board: Board; now: n
       {stage && ['signoff', 'pause', 'upgraded'].includes(step.kind) && !stage.environments.length && <StageTicket key={stage.id} id={`${u.id}:ticket:${stage.id}`} name={stage.name} value={u.stageTickets[stage.id] ?? ''} busy={a.busy} save={(t) => send('ticket', 'ticket:' + stage.id, { ticket: t })} />}
     </div>}
     <ErrorText error={a.error} />
+    <Line u={u} flow={flow} picked={step.id} name={name} onPick={(id) => { a.clear(); setPick(id === u.currentId ? '' : id); next.current?.scrollIntoView({ block: 'nearest' }) }} />
     <div className="upg-row">
       <CopyButton label="Copy as text" text={brief(u, now, thread ? location.origin + thread : '')} />
       {thread && <Button onClick={() => window.WebappUtils?.browserHistory.push(`/_redirect/pl/${u.messageId}`)}>Open its thread</Button>}
