@@ -76,6 +76,14 @@ describe('replies I have not read', () => {
     let asked = ''; S.set({ timelines: {} }); answer = (_, p) => { asked = p; return p.startsWith('/channels/c1/messages') ? { ...page([msg(1)]), newReplies: { m1: { count: p.includes('around') ? 1 : 3, first: 'x' } } } : {} }
     await S.loadTimeline('c1'); await event('thread.read', { rootId: 'm1', seq: 4 }); expect(now()?.count).toBe(3); await vi.waitFor(() => expect(now()?.count).toBe(1)); expect(asked).toContain('around=1')
   })
+  it('in a thread I do not follow are settled after I leave, with one question, and only if I read on', async () => {
+    vi.useFakeTimers(); try {
+      const asked: string[] = []; answer = (_, p) => { asked.push(p); return p.startsWith('/channels/c1/messages') ? { ...page([msg(1, { replyCount: 1, lastReplyAt: msg(4).createdAt })]), newReplies: {} } : {} }
+      S.openChannel('c1'); await live(4); S.openChannel(null); await vi.advanceTimersByTimeAsync(2000); expect(asked).toEqual([]); expect(now()?.count).toBe(1)
+      S.openChannel('c1'); await event('message.new', { message: msg(5), mentions: [], user: { id: 'u2' } }); S.markRead('c1', 5); expect(now()?.count).toBe(1); S.openChannel(null); await vi.advanceTimersByTimeAsync(2000)
+      expect(asked.filter((p) => p.includes('/messages'))).toHaveLength(1); expect(now()).toBeUndefined()
+    } finally { vi.useRealTimers() }
+  })
   it('one that is deleted no longer counts', async () => {
     answer = (_, p) => (p.startsWith('/messages/m1/thread') ? { ...page([msg(1)]), thread: { following: true, lastReadSeq: 1 } } : {}); await S.loadThread('m1'); await live(4); await live(5)
     await event('message.deleted', { id: 'm4', channelId: 'c1', rootId: 'm1' }); await Promise.resolve(); expect(now()).toEqual({ count: 1, first: 'm5' })

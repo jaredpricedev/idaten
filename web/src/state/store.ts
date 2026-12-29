@@ -103,11 +103,7 @@ const revealed = (n: Message, o?: LocalMessage): Message => (o && n.burnSeconds 
 export function putMessages(l: Message[]) { if (!l.length) return; set((s) => { const m = { ...s.messages }; for (const x of l) { const o = m[x.id]; m[x.id] = o ? { ...x, saved: x.saved || o.saved } : x }; return { messages: m } }); need(l.flatMap((m) => [m.userId, ...(m.repliers ?? []), m.props?.mark?.by, m.props?.moved?.by])) }
 /** A page of a channel: its messages, and what it says about the replies and answers that are not in it. */
 export function putPage(p: MessagePage) {
-  const was = get(), time = (t?: string | null) => (t ? +new Date(t) : 0)
-  // A reply that came by socket while this page was on its way is newer than what the page counts.
-  const late = p.messages.filter((m) => time(was.messages[m.id]?.lastReplyAt) > time(m.lastReplyAt)).map((m) => m.id)
-  addUsers(p.users); putMessages(p.messages); for (const m of p.messages) if (m.lastReplyAt) pageAt.set(m.id, time(m.lastReplyAt))
-  putSaid(p, p.messages.map((m) => m.id).filter((i) => !late.includes(i))); if (late.length) recount(late)
+  const late = outrun(p); addUsers(p.users); putMessages(p.messages); putSaid(p, p.messages.map((m) => m.id).filter((i) => !late.includes(i))); if (late.length) recount(late)
 }
 const setLine = (k: Key, id: ID, p: Partial<Timeline>) => set((s) => ({ [k]: { ...s[k], [id]: { ...(s[k][id] ?? EMPTY), ...p } } }) as Partial<State>)
 
@@ -190,7 +186,7 @@ export async function followThread(root: ID, following: boolean) {
 }
 export function markThreadRead(root: ID, seq: number) { readReplies(root, seq); const i = get().threadInfo[root]; if (!i || i.lastReadSeq >= seq) return; set((s) => ({ threadInfo: patch(s.threadInfo, root, { lastReadSeq: seq }) })); api.post(`/messages/${root}/thread/read`, { seq }).catch(() => {}) }
 export function openChannel(ch: ID | null) {
-  const s = get(); const c = ch ? s.channels[ch] : null; if (s.viewing && s.viewing !== ch) leaveReplies(s.viewing)
+  const s = get(); const c = ch ? s.channels[ch] : null; if (s.viewing && s.viewing !== ch) leaveReplies(s.viewing); placeAt = c?.lastReadSeq ?? 0
   set({ viewing: ch, newFrom: c ? { ...s.newFrom, [c.id]: c.unread ? c.lastReadSeq : -1 } : s.newFrom }); send('view', { channelId: ch })
 }
 const readTimers = new Map<ID, number>()
@@ -213,7 +209,11 @@ export async function refreshCatchUp() {
 const pageAt = new Map<ID, number>() // question → its last reply when a page counted them
 const repliesTo = (root: ID) => Object.values(get().messages).filter((m) => m.rootId === root)
 const setNew = (root: ID, n: NewReplies | undefined) => set((s) => { const l = fromPage(s.newReplies, n ? { [root]: n } : {}, [root]); return l === s.newReplies ? s : { newReplies: l } })
+const time = (t?: string | null) => (t ? +new Date(t) : 0)
+/** Questions that got a reply by socket while this page was on its way: what the page counts for them is too old. */
+const outrun = (p: MessagePage) => { const { messages } = get(); return p.messages.filter((m) => time(messages[m.id]?.lastReplyAt) > time(m.lastReplyAt)).map((m) => m.id) }
 function putSaid(p: MessagePage, ids: ID[]) {
+  for (const m of p.messages) if (m.lastReplyAt && ids.includes(m.id)) pageAt.set(m.id, time(m.lastReplyAt))
   const s = get(), me = s.me!.id, said = p.newReplies && { ...p.newReplies }
   // The server may not have heard yet that I read this thread a moment ago.
   if (said) for (const [root, n] of Object.entries(said)) { const read = s.threadInfo[root]?.lastReadSeq ?? 0, first = s.messages[n.first]; if (first && first.seq <= read) { const left = countNew(repliesTo(root), me, read); if (left) said[root] = left; else delete said[root] } }
@@ -225,7 +225,7 @@ const doubt = new Set<ID>(); let doubtTimer = 0
 function recount(roots: ID[], after = 300) {
   for (const r of roots) doubt.add(r); if (!doubt.size) return; clearTimeout(doubtTimer)
   doubtTimer = window.setTimeout(async () => { const l = [...doubt].slice(0, 10); doubt.clear()
-    for (const r of l) { const m = get().messages[r]; if (m) try { const p = await api.get<MessagePage>(`/channels/${m.channelId}/messages`, { around: m.seq, limit: 1 }); const x = p.messages.find((y) => y.id === r); if (x?.lastReplyAt) pageAt.set(r, +new Date(x.lastReplyAt)); putSaid(p, [r]) } catch { /* the next page says it */ } }
+    for (const r of l) { const m = get().messages[r]; if (m) try { putSaid(await api.get<MessagePage>(`/channels/${m.channelId}/messages`, { around: m.seq, limit: 1 }), [r]) } catch { /* the next page says it */ } }
   }, after)
 }
 /** This thread is read up to seq. */
@@ -236,10 +236,15 @@ function readReplies(root: ID, seq: number) {
   const all = s.threads[root]?.loaded || (!!first && (countNew(known, me, first.seq - 1)?.count ?? 0) >= old.count) || known.some((m) => m.seq === seq && m.userId === me)
   if (all) setNew(root, countNew(known, me, seq)); else recount([root])
 }
-/** Reading on in a channel also passes the threads I do not follow. That is settled once I leave, not under my eyes. */
+let placeAt = 0 // where I had read to when I opened the channel that is on screen
+/** Reading on in a channel also passes the threads I do not follow. That is settled after I leave, not under my eyes, and
+ * with one question to the server about the part that is loaded here. */
 function leaveReplies(ch: ID) {
-  const s = get(), read = s.channels[ch]?.lastReadSeq ?? 0
-  recount(Object.keys(s.newReplies).filter((r) => { const f = s.messages[s.newReplies[r].first]; return s.messages[r]?.channelId === ch && !s.threadInfo[r]?.following && !(f && f.seq > read) }), 1200)
+  const s = get(), read = s.channels[ch]?.lastReadSeq ?? 0, t = s.timelines[ch]; if (read <= placeAt || !t?.loaded) return
+  const passed = (r: ID) => { const f = s.messages[s.newReplies[r]?.first ?? '']; return !!s.newReplies[r] && !s.threadInfo[r]?.following && !(f && f.seq > read) }
+  if (!t.ids.some(passed)) return
+  const middle = t.hasNewer ? s.messages[t.ids[t.ids.length >> 1]]?.seq : undefined
+  setTimeout(async () => { try { const p = await api.get<MessagePage>(`/channels/${ch}/messages`, { limit: Math.min(200, Math.max(50, t.ids.length)), around: middle }), late = outrun(p); putSaid(p, p.messages.map((m) => m.id).filter((i) => !late.includes(i))) } catch { /* the next page says it */ } }, 1200)
 }
 
 // ───── edits to what I have read
