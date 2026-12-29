@@ -79,7 +79,9 @@ function describe(r: Row): { who: string; does: string; where?: ReactNode; text:
   if (i.type === 'card') return { who: i.title, does: '', where: i.boardName, text: due(i.dueOn, true), at: '' }
   const m = i.message, who = m.props?.overrideName || displayName(get().users[m.userId])
   const mine = m.userId === get().me?.id
-  return { who: i.type === 'reminder' ? 'Your reminder' : who, does: i.type === 'ack' ? 'asks you to acknowledge' : i.type === 'reminder' ? (mine ? 'about your own message' : `about a message from ${who}`) : i.count > 1 ? (i.reason === 'thread' ? `and others, ${i.count} new replies` : i.reason === 'dm' ? `wrote ${i.count} messages` : `mentioned you, ${i.count} messages`) : REASON[i.reason], where: i.channel.kind === 'dm' ? undefined : <><ChannelIcon kind={i.channel.kind} size={13} />{placeName(i.channel)}{m.rootId && ', in a thread'}</>, text: plain(m), at: i.at, userId: m.userId }
+  // An alert is here because it was handed to me, or because it fired while I was on call.
+  const alert = i.type === 'mention' && i.reason === 'direct' ? m.props?.alert : undefined
+  return { who: i.type === 'reminder' ? 'Your reminder' : who, does: alert ? (alert.owner === get().me?.id ? 'alert handed to you' : 'alert while you are on call') : i.type === 'ack' ? 'asks you to acknowledge' : i.type === 'reminder' ? (mine ? 'about your own message' : `about a message from ${who}`) : i.count > 1 ? (i.reason === 'thread' ? `and others, ${i.count} new replies` : i.reason === 'dm' ? `wrote ${i.count} messages` : `mentioned you, ${i.count} messages`) : REASON[i.reason], where: i.channel.kind === 'dm' ? undefined : <><ChannelIcon kind={i.channel.kind} size={13} />{placeName(i.channel)}{m.rootId && ', in a thread'}</>, text: plain(m), at: i.at, userId: m.userId }
 }
 
 function Entry({ r, on, pick }: { r: Row; on: boolean; pick: () => void }) {

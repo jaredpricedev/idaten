@@ -21,30 +21,53 @@ const local = (u) => { try { const x = new URL(u, location.origin); return x.ori
 const get = async (p) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 6000); try { const r = await fetch('/api/v1' + p, { credentials: 'same-origin', cache: 'no-store', signal: c.signal }); return r.ok ? await r.json() : null } catch { return null } finally { clearTimeout(t) } }
 const text = (s) => s.replace(/```[^\n]*\n?/g, ' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_~`#>]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 200)
 
+// The buttons on a notification, where the browser has room for one. "Acknowledge" is a statement to the sender, so
+// it is offered only on a notification that shows the words.
+const ACTIONS = { read: [{ action: 'read', title: 'Mark read' }], ack: [{ action: 'ack', title: 'Acknowledge' }] }
+const withAction = (o, act) => (Notification.maxActions > 0 && ACTIONS[act] ? { ...o, actions: ACTIONS[act] } : o)
+
 self.addEventListener('push', (e) => e.waitUntil((async () => {
   let d = {}; try { d = e.data.json() } catch { /* an empty push still shows something */ }
   let title = d.title || 'Muster', body = d.body || 'New message'; const id = d.messageId
   // Id-only pushes carry no words through the push service. This device asks its own server for them, with its own session.
+  let words = title !== 'Muster', burns = false
   if (id && title === 'Muster') {
     const m = await get('/messages/' + encodeURIComponent(id))
     if (m) {
       const [u, c] = await Promise.all([get('/users/' + encodeURIComponent(m.userId)), get('/channels/' + encodeURIComponent(m.channelId))])
       const who = (m.props && m.props.overrideName) || (u && (u.displayName || u.username)); if (who) title = who + (c && c.name && c.teamId ? ' in ' + c.name : '')
-      body = m.burned || m.burnSeconds ? 'Sent a message that disappears after reading.' : text(m.body || '') || (m.files && m.files.length ? 'Sent a file.' : body)
+      burns = !!(m.burned || m.burnSeconds); words = true
+      const a = m.props && m.props.attachments && m.props.attachments[0] // alerts have no body, only this
+      body = burns ? 'Sent a message that disappears after reading.' : text(m.body || (a && (a.title || a.text || a.fallback)) || '') || (m.files && m.files.length ? 'Sent a file.' : body)
     }
   }
-  await self.registration.showNotification(title, { body, tag: id ? 'm-' + id : d.tag || 'muster', icon: '/icon.svg', data: { url: id ? '/m/' + id : local(d.url || '/') } })
+  const act = !id ? '' : d.ask ? (words && !burns ? 'ack' : '') : 'read'
+  const data = { url: id ? '/m/' + id : local(d.url || '/'), id, channelId: d.channelId, rootId: d.rootId, seq: d.seq, threadOnly: d.threadOnly, keep: d.keep, act }
+  await self.registration.showNotification(title, withAction({ body, tag: id ? 'm-' + id : d.tag || 'muster', icon: '/icon.svg', data }, act))
 })()))
 
-self.addEventListener('notificationclick', (e) => {
-  e.notification.close(); const url = local((e.notification.data && e.notification.data.url) || '/')
-  e.waitUntil((async () => {
-    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true }); const w = all.find((x) => x.focused) || all.find((x) => x.visibilityState === 'visible') || all[0]
-    if (!w) return self.clients.openWindow(url)
-    try { await w.focus() } catch { /* the page still moves */ }
-    w.postMessage({ type: 'open', url })
-  })())
-})
+self.addEventListener('notificationclick', (e) => e.waitUntil(clicked(e.notification, e.action)))
+async function clicked(n, action) {
+  n.close(); const d = n.data || {}
+  if (d.id && (action === 'read' || action === 'ack')) return act(n, d, action)
+  const url = local(d.url || '/')
+  const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true }); const w = all.find((x) => x.focused) || all.find((x) => x.visibilityState === 'visible') || all[0]
+  if (!w) return self.clients.openWindow(url)
+  try { await w.focus() } catch { /* the page still moves */ }
+  w.postMessage({ type: 'open', url })
+}
+// The request is same-origin and carries the session cookie, so the server's cross-site check sees it for what it is.
+// If it does not succeed the notification comes back and says so: nothing is lost in silence.
+async function act(n, d, action) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 10000); let why = 'the server could not be reached'
+  try {
+    const r = await fetch('/api/v1/messages/' + encodeURIComponent(d.id) + '/' + action, { method: 'POST', credentials: 'same-origin', signal: c.signal })
+    if (r.ok) return
+    why = r.status === 401 ? 'you are signed out' : 'the server answered ' + r.status
+  } catch { /* offline or too slow */ } finally { clearTimeout(t) }
+  const body = d.body || n.body
+  await self.registration.showNotification(n.title, withAction({ body: `Could not ${action === 'ack' ? 'acknowledge' : 'mark as read'}: ${why}.\n${body}`, tag: n.tag, icon: '/icon.svg', requireInteraction: true, data: { ...d, body } }, action))
+}
 
 self.addEventListener('pushsubscriptionchange', (e) => e.waitUntil((async () => {
   const s = await get('/public'); if (!s || !s.pushPublicKey) return

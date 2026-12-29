@@ -64,7 +64,15 @@ export interface MessageProps {
   endedAt?: Time; durationSeconds?: number        // call messages, once the call has ended
   broadcast?: boolean                              // reply also shown in channel
   dataRemoved?: boolean                            // spillage removal; body is gone
+  alert?: AlertState                               // webhook alerts that can be taken
 }
+/** Who has an alert. A copy of the server's record, kept on the message. */
+export interface AlertState { state: 'firing' | 'resolved'; owner: ID | null; takenAt: Time | null /* since when the owner has had it */; firstTakenAt: Time | null; firedAt: Time; resolvedAt: Time | null }
+export interface AlertHistory { alert: AlertState; history: { at: Time; actorId: ID; action: 'took' | 'handed' | 'released'; userId: ID | null }[] /* newest first */; users: User[] }
+export interface AlertList { items: (AlertState & { messageId: ID; title: string })[]; nextCursor: string; firing: number; unowned: number; users: User[] }
+export interface Rota { userIds: ID[]; turnDays: number; startsOn: string /* 2026-01-05 */; changeAt: string /* 09:00 */; timezone: string }
+export interface RotaSwap { id: ID; userId: ID; startsAt: Time; endsAt: Time }
+export interface RotaView { rota: Rota | null; onCall: { userId: ID; until: Time; swap: boolean } | null; swaps: RotaSwap[]; users: User[] }
 export interface Attachment { fallback?: string; color?: string; pretext?: string; author_name?: string; author_link?: string; title?: string; title_link?: string; text?: string; fields?: { title: string; value: string; short?: boolean }[]; image_url?: string; footer?: string }
 export interface MessagePage { messages: Message[]; users: User[]; hasOlder: boolean; hasNewer: boolean } // oldest first
 export interface ThreadSummary { root: Message; lastReply: Message | null; unread: number; mentionCount: number; following: boolean; lastReadSeq: number; channel: { id: ID; name: string; kind: Channel['kind'] } }

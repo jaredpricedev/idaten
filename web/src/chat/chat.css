@@ -98,3 +98,8 @@
 @media (max-width: 760px) { .thread-wide { display: none; } .item[data-hot] .bar-hot .bar-em { display: none; } }
 @media (hover: none) { .cmp-bar .icon-btn, .cmp-marks .icon-btn { width: 34px; height: 34px; } .cmp-send { width: 40px; height: 34px; } .react { height: 30px; } }
 @media (hover: none) { .menu-item kbd { display: none; } }
+
+/* who has an alert */
+.alert-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: 2px 0; font-size: var(--t-sm); }
+.alert-pick { width: 240px; } .alert-people { list-style: none; margin: 4px 0 0; padding: 0; max-height: 240px; overflow-y: auto; } .alert-people .menu-item { width: 100%; border: 0; background: none; text-align: left; } .alert-people .menu-item:hover, .alert-people .menu-item:focus-visible { background: var(--hover); }
+.alert-history { max-width: 320px; max-height: 260px; overflow-y: auto; padding: var(--s2) var(--s3); font-size: var(--t-sm); } .alert-history ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }

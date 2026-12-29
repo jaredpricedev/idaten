@@ -544,8 +544,11 @@ func (s *service) payload(f *facts, q *row) []byte {
 	// seq and threadOnly let an open app close the notification once that far has been read; ask offers "Acknowledge".
 	p := map[string]any{"title": "Muster", "body": "New message", "messageId": f.message, "channelId": f.channel, "rootId": f.root, "url": s.link(f.message), "tag": f.channel,
 		"seq": f.seq, "threadOnly": !f.root.IsZero() && !f.broadcast}
-	if f.asks && !f.acked && !f.burn {
+	if f.asks && !f.acked {
 		p["ask"] = true
+	}
+	if q.payload["reason"] == "reminder" {
+		p["keep"] = true // about a message already read, so reading must not close it
 	}
 	if !s.app.Cfg.Push.IDOnly && f.classification == "" {
 		title := f.author
