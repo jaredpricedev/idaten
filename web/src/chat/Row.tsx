@@ -95,7 +95,7 @@ function Body({ m }: { m: Message }) {
   const long = isLong(m.body); const [open, setOpen] = useState(false)
   return <div className="msg-body"><div className={cx(long && !open && 'folded')} data-src={m.id}><Markdown text={m.body} /></div>
     {long && <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show the whole message'}</button>}
-    {m.editedAt && <EditedMark m={m} />}</div>
+    {m.editedAt && <><span className="edited-gap"> </span><EditedMark m={m} /></>}</div>
 }
 /** The longer words always have their room, so a line of text never breaks differently when they come or go. */
 function EditedMark({ m }: { m: Message }) {

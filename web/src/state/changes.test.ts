@@ -45,6 +45,7 @@ describe('the list of changes', () => {
     const e = mergeEdits(items, { b: { id: 'b', at: at(20), seen: true } }, new Map([['a', at(10)], ['b', at(20)]]), 0)
     expect(newestFirst(e).map((x) => [x.id, x.seen])).toEqual([['c', false], ['b', true]]); expect(unseen(e)).toBe(1)
   })
+  it('names a change the same whether it came by socket or from the server', () => expect(newestFirst(mergeEdits([{ ...item('a', 110, 10), at: at(11) }], undefined, new Map(), 0))[0].at).toBe(at(10)))
   it('lists a message again when it changed after I saw it', () => expect(unseen(mergeEdits([item('a', 140, 40)], undefined, new Map([['a', at(10)]]), 0))).toBe(1))
   it('keeps an edit that came by socket after the server was asked, and drops one from before that', () => {
     const live = (id: string, came: number) => ({ id, at: at(50), seen: false, came })

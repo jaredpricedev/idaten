@@ -57,12 +57,13 @@ export type Seen = ReadonlyMap<ID, Time>
 export const sawIt = (seen: Seen, id: ID, at: Time) => { const t = seen.get(id); return !!t && +new Date(t) >= +new Date(at) }
 
 type Listed = ChannelEdits['items'][number]
+/** The message's own time, which is also what came by socket, so that both name the same change. */
 const editOf = (x: Listed) => x.message.editedAt ?? x.at
 /** The server's list as this visit shows it: without what I saw on an earlier visit, with what I saw on this one, and with
  * what came by socket after I asked. */
 export function mergeEdits(items: Listed[], old: Edits | undefined, seen: Seen, asked: number): Edits {
   const out: Edits = {}
-  for (const x of items) { const saw = sawIt(seen, x.message.id, editOf(x)); if (!saw || old?.[x.message.id]) out[x.message.id] = { id: x.message.id, at: x.at, seen: saw } }
+  for (const x of items) { const saw = sawIt(seen, x.message.id, editOf(x)); if (!saw || old?.[x.message.id]) out[x.message.id] = { id: x.message.id, at: editOf(x), seen: saw } }
   for (const x of Object.values(old ?? {})) if (!out[x.id] && (x.seen || (x.came ?? 0) >= asked)) out[x.id] = x
   return out
 }
