@@ -1,0 +1,91 @@
+name: demo
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  db:
+    <<: *restart
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: mattermost
+      POSTGRES_DB: mattermost
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -U, mattermost]
+      interval: 5s
+      retries: 20
+
+  mattermost:
+    <<: *restart
+    image: mattermost/mattermost-team-edition:11.11.6
+    depends_on:
+      db: {condition: service_healthy}
+    ports: ["8065:8065"]
+    environment:
+      MM_SQLSETTINGS_DRIVERNAME: postgres
+      MM_SQLSETTINGS_DATASOURCE: postgres://mattermost:${DB_PASSWORD}@db:5432/mattermost?sslmode=disable&connect_timeout=10
+      MM_SERVICESETTINGS_SITEURL: ${SITE_URL}
+      MM_SERVICESETTINGS_ALLOWCORSFROM: ${SITE_URL}
+      MM_SERVICESETTINGS_ENABLELOCALMODE: "true"
+      MM_SERVICESETTINGS_ENABLEBOTACCOUNTCREATION: "true"
+      MM_SERVICESETTINGS_ENABLEUSERACCESSTOKENS: "true"
+      MM_SERVICESETTINGS_ENABLETUTORIAL: "false"
+      MM_SERVICESETTINGS_ENABLEONBOARDINGFLOW: "false"
+      MM_SERVICESETTINGS_ENABLESECURITYFIXALERT: "false"
+      MM_TEAMSETTINGS_ENABLEOPENSERVER: "false"
+      MM_PLUGINSETTINGS_ENABLEUPLOADS: "true"
+      MM_PLUGINSETTINGS_ENABLEMARKETPLACE: "false"
+      MM_PLUGINSETTINGS_ENABLEREMOTEMARKETPLACE: "false"
+      MM_PLUGINSETTINGS_AUTOMATICPREPACKAGEDPLUGINS: "false"
+      MM_LOGSETTINGS_ENABLEDIAGNOSTICS: "false"
+      MM_EMAILSETTINGS_SENDEMAILNOTIFICATIONS: "false"
+      MM_EMAILSETTINGS_REQUIREEMAILVERIFICATION: "false"
+    volumes:
+      - mm-config:/mattermost/config
+      - mm-data:/mattermost/data
+      - mm-logs:/mattermost/logs
+      - mm-plugins:/mattermost/plugins
+      - mm-client-plugins:/mattermost/client/plugins
+
+  fakejira:
+    <<: *restart
+    build: ./fakejira
+    image: demo-fakejira:c42e898
+
+  jira-keeper:
+    <<: *restart
+    build: ./dana
+    image: demo-dana:1
+    command: [python, -u, /app/keeper.py]
+    depends_on: [fakejira]
+    volumes: [./secrets:/secrets:ro]
+
+  ollama:
+    <<: *restart
+    image: ollama/ollama:${OLLAMA_TAG}
+    environment:
+      OLLAMA_KEEP_ALIVE: "-1"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_NO_CLOUD: "1"
+    volumes: [ollama:/root/.ollama]
+
+  dana:
+    <<: *restart
+    image: demo-dana:1
+    build: ./dana
+    command: [python, -u, /app/dana.py]
+    depends_on: [mattermost, ollama]
+    environment:
+      MODEL: ${MODEL}
+    volumes: [./secrets:/secrets:ro]
+
+volumes:
+  db:
+  mm-config:
+  mm-data:
+  mm-logs:
+  mm-plugins:
+  mm-client-plugins:
+  ollama:
