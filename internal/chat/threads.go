@@ -186,9 +186,12 @@ func (s *messages) follow(c *core.Ctx) error {
 	if !x.Member {
 		return core.Forbidden("Join the channel to follow its threads.")
 	}
-	// A new follower starts with the existing replies read.
-	if _, err := s.app.DB.Exec(c.Context(), `INSERT INTO threads_followed(root_id,user_id,following,last_read_seq) SELECT id,$2,$3,COALESCE(last_reply_seq,seq) FROM messages WHERE id=$1
-		ON CONFLICT (root_id,user_id) DO UPDATE SET following=$3`, root.ID, c.User.ID, in.Following); err != nil {
+	// A new follower starts with the existing replies read. Under the publication lock, as everything that moves a place.
+	if err := s.publish(c.Context(), func(tx *core.Tx) error {
+		_, err := tx.Exec(c.Context(), `INSERT INTO threads_followed(root_id,user_id,following,last_read_seq) SELECT id,$2,$3,COALESCE(last_reply_seq,seq) FROM messages WHERE id=$1
+		ON CONFLICT (root_id,user_id) DO UPDATE SET following=$3`, root.ID, c.User.ID, in.Following)
+		return err
+	}); err != nil {
 		return err
 	}
 	return c.NoContent()

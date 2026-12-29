@@ -497,6 +497,15 @@ func TestFollowersEndWithWhatTheChannelShows(t *testing.T) {
 		t.Error(s)
 	}
 
+	if n := w.count(`SELECT count(*) FROM messages q WHERE q.reply_count<>(SELECT count(*) FROM messages r WHERE r.root_id=q.id AND r.deleted_at IS NULL AND r.kind<>'system')`); n != 0 {
+		t.Errorf("%d questions have a wrong number of replies", n)
+	}
+	if n := w.count(`SELECT count(*) FROM messages a LEFT JOIN messages q ON q.id=a.root_id WHERE a.props->'mark'->>'kind'='answer' AND q.deleted_at IS NULL AND q.props->>'answered' IS DISTINCT FROM a.id::text`); n != 0 {
+		t.Errorf("%d answers are not named by their question", n)
+	}
+	if n := w.count(`SELECT count(*) FROM messages r JOIN messages q ON q.id=r.root_id WHERE q.channel_id<>r.channel_id OR q.root_id IS NOT NULL`); n != 0 {
+		t.Errorf("%d replies hang from a message of another channel, or from a reply", n)
+	}
 	for _, f := range followers {
 		f.read(100)
 		// A new reply does not send its question again: whoever has the replies can count them.
@@ -520,7 +529,11 @@ func TestFollowersEndWithWhatTheChannelShows(t *testing.T) {
 			for _, x := range page.Messages {
 				n++
 				if mine := f.copy[x.ID]; mine == nil || shows(*mine) != shows(x) {
-					t.Fatalf("the channel shows\n%s\nthe reader has\n%+v", shows(x), mine)
+					has := "nothing"
+					if mine != nil {
+						has = shows(*mine)
+					}
+					t.Fatalf("the channel shows\n%s\nthe reader has\n%s", shows(x), has)
 				}
 			}
 			if !page.HasOlder {
@@ -854,6 +867,249 @@ func TestFirstLine(t *testing.T) {
 	} {
 		if got := firstLine(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}
+
+// The same rules written down plainly: every message remembers whether its text changed after I had read it. Random
+// steps must give the same list as the positions kept with my membership.
+func TestEditsAgreeWithAPlainModel(t *testing.T) {
+	w := newWorld(t)
+	type place struct {
+		following bool
+		seq       int64
+	}
+	for round := range 6 {
+		r := rand.New(rand.NewPCG(11, uint64(round)))
+		bob := w.User(fmt.Sprint("reader-", round)) // another person each time: the API limits how much one may do in a minute
+		w.addTeam(w.team, bob)
+		ch := w.Channel(w.team, "public", fmt.Sprint("model-", round), w.alice, bob)
+		var all, roots []core.Message
+		for i := range 4 {
+			roots = append(roots, w.send(w.alice, ch, fmt.Sprint("root ", i)))
+			all = append(all, roots[i])
+		}
+		for i := range 8 {
+			all = append(all, w.send(w.alice, ch, fmt.Sprint("reply ", i), m{"rootId": roots[r.IntN(4)].ID}))
+		}
+		w.age(5)
+		var channel int64
+		threads := map[core.ID]*place{}
+		unseen := map[core.ID]int64{} // message id → position of its newest change
+		at := func(x core.Message) int64 {
+			if p := threads[x.RootID]; p != nil && p.following {
+				return p.seq
+			} else if p != nil {
+				return max(p.seq, channel)
+			}
+			return channel
+		}
+		moved := func(change func()) { // what was unread until now is read as it is
+			for _, x := range all {
+				if x.Seq > at(x) {
+					delete(unseen, x.ID)
+				}
+			}
+			change()
+		}
+		log := []string{}
+		for step := range 120 {
+			x := all[r.IntN(len(all))]
+			root := x.RootID
+			if root.IsZero() {
+				root = x.ID
+			}
+			last := roots[0].Seq
+			for _, y := range all {
+				if y.RootID == root {
+					last = max(last, y.Seq)
+				}
+			}
+			what := ""
+			switch k := r.IntN(100); {
+			case k < 40:
+				what = "edit"
+				w.Exec(`UPDATE messages SET body=$2 WHERE id=$1`, x.ID, fmt.Sprintf("%s, step %d", x.Body, step)) // the API allows 60 a minute
+				delete(unseen, x.ID)
+				if at(x) >= x.Seq {
+					unseen[x.ID] = w.changes(bob, ch, "").Next
+				}
+			case k < 65:
+				what = "read"
+				moved(func() { channel = x.Seq })
+				w.readTo(bob, x)
+			case k < 80:
+				what = "thread read"
+				moved(func() {
+					if p := threads[root]; p == nil {
+						threads[root] = &place{false, x.Seq}
+					} else {
+						p.seq = max(p.seq, x.Seq)
+					}
+				})
+				w.must(204, bob, "POST", root, "/thread/read", m{"seq": x.Seq})
+			case k < 90:
+				what = "follow"
+				on := r.IntN(2) == 0
+				if threads[root] == nil && last == roots[0].Seq {
+					continue // no replies: its place is its own seq, which this model does not know
+				}
+				moved(func() {
+					if p := threads[root]; p == nil {
+						threads[root] = &place{on, last}
+					} else {
+						p.following = on
+					}
+				})
+				w.must(204, bob, "PUT", root, "/follow", m{"following": on})
+			default:
+				what = "seen"
+				p := w.editsOf(bob, ch).Position
+				if r.IntN(2) == 0 {
+					p -= int64(r.IntN(6))
+				}
+				for id, at := range unseen {
+					if at <= p {
+						delete(unseen, id)
+					}
+				}
+				w.Must(204, bob, "POST", "/channels/"+ch.String()+"/edits/seen", m{"position": max(p, 0)}, nil)
+			}
+			log = append(log, fmt.Sprintf("%s %s", what, x.Body))
+			var want, got []string
+			for _, y := range all {
+				if unseen[y.ID] > 0 && y.Seq <= at(y) {
+					want = append(want, y.ID.String())
+				}
+			}
+			for _, i := range w.editsOf(bob, ch).Items {
+				got = append(got, i.Message.ID.String())
+			}
+			if !slices.Equal(sorted(got), sorted(want)) {
+				t.Fatalf("round %d, step %d: listed %q, want %q, after\n%s", round, step, got, want, strings.Join(log, "\n"))
+			}
+		}
+	}
+}
+
+// During a rolling update servers that know nothing of the list write beside this one. These are their statements.
+func TestAnOlderServerFillsTheListToo(t *testing.T) {
+	w := newWorld(t)
+	old := w.send(w.alice, w.town, "old")
+	w.readTo(w.bob, old)
+	w.age(5)
+	f := w.follow(w.bob, w.town)
+	older := func(run func(exec func(sql string, args ...any))) {
+		t.Helper()
+		ctx := context.Background()
+		tx, err := w.App.DB.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		exec := func(sql string, args ...any) {
+			t.Helper()
+			if _, err := tx.Exec(ctx, sql, args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		exec(`SELECT pg_advisory_xact_lock(727275)`)
+		run(exec)
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id, reply := core.NewID(), core.NewID()
+	older(func(exec func(string, ...any)) {
+		exec(`INSERT INTO messages(id,seq,channel_id,user_id,root_id,kind,body,props,created_at) VALUES($1,nextval('message_seq'),$2,$3,NULL,'user','posted','{}',now())`, id, w.town, w.alice.ID)
+		exec(`UPDATE channels SET last_seq=(SELECT seq FROM messages WHERE id=$2) WHERE id=$1`, w.town, id)
+		exec(`UPDATE channel_members SET last_read_seq=(SELECT seq FROM messages WHERE id=$3),mention_count=0,hidden=false WHERE channel_id=$1 AND user_id=$2`, w.town, w.alice.ID, id)
+	})
+	older(func(exec func(string, ...any)) {
+		exec(`INSERT INTO messages(id,seq,channel_id,user_id,root_id,body) VALUES($1,nextval('message_seq'),$2,$3,$4,'replied')`, reply, w.town, w.carol.ID, id)
+		exec(`UPDATE messages SET reply_count=reply_count+1,last_reply_at=now(),last_reply_seq=(SELECT seq FROM messages WHERE id=$2) WHERE id=$1`, id, reply)
+		exec(`INSERT INTO threads_followed(root_id,user_id,last_read_seq) SELECT $1,$2,seq FROM messages WHERE id=$3 ON CONFLICT DO NOTHING`, id, w.carol.ID, reply)
+	})
+	f.want("posted: new", "replied: new")
+	older(func(exec func(string, ...any)) {
+		exec(`UPDATE messages SET body='old, edited',props=(props - ARRAY['jiraKeys','mentionsSuppressed','previews']) || '{}',edited_at=now() WHERE id=$1`, old.ID)
+	})
+	older(func(exec func(string, ...any)) {
+		exec(`INSERT INTO reactions(message_id,user_id,emoji) VALUES($1,$2,'ok') ON CONFLICT DO NOTHING`, id, w.carol.ID)
+	})
+	f.want("old, edited: edited", "posted: reactions")
+	// Bob reads on through the older server: the edit he has not seen stays on his list.
+	older(func(exec func(string, ...any)) {
+		exec(`UPDATE channel_members m SET last_read_seq=GREATEST(LEAST($3, c.last_seq), 0) FROM channels c WHERE c.id=m.channel_id AND m.channel_id=$1 AND m.user_id=$2`, w.town, w.bob.ID, int64(1)<<40)
+	})
+	w.wantEdits(w.bob, w.town, "old, edited")
+	w.wantEdits(w.carol, w.town)
+	older(func(exec func(string, ...any)) {
+		exec(`UPDATE messages SET deleted_at=now(),deleted_by=$2,body='',props='{}',pinned_at=NULL,pinned_by=NULL WHERE id=$1`, old.ID, w.alice.ID)
+	})
+	older(func(exec func(string, ...any)) {
+		exec(`UPDATE messages SET channel_id=$2,props=props||'{"moved":{}}' WHERE id=ANY($1)`, []core.ID{id, reply}, w.secret)
+	})
+	if got := f.read(100); len(got) != 3 || got[0] != ": deleted" || !strings.HasSuffix(got[1], ": left") || !strings.HasSuffix(got[2], ": left") {
+		t.Fatalf("%q", got)
+	}
+	w.wantEdits(w.bob, w.town)
+	// Its retention erases rows without the lock held first.
+	if _, err := w.App.DB.Exec(context.Background(), `DELETE FROM messages WHERE id=$1`, reply); err != nil {
+		t.Fatal(err)
+	}
+	s := w.changes(w.bob, w.secret, "?after=0&limit=200")
+	if l := s.Changes[len(s.Changes)-1]; l.ID != reply || !slices.Equal(l.What, []string{"left"}) || l.RootID != id {
+		t.Fatalf("%+v", l)
+	}
+	// A member it adds starts with nothing changed.
+	dave := w.User("dave")
+	w.addTeam(w.team, dave)
+	w.Exec(`INSERT INTO channel_members(channel_id,user_id,role,source,last_read_seq) SELECT id,$2,'member','manual',last_seq FROM channels WHERE id=$1`, w.town, dave.ID)
+	w.wantEdits(dave, w.town)
+}
+
+// Every statement that runs under the publication lock or when the app opens has an index to go by.
+func TestCatchingUpGoesByIndexes(t *testing.T) {
+	w := newWorld(t)
+	x := w.send(w.alice, w.town, "x")
+	w.readTo(w.bob, x)
+	ctx := context.Background()
+	for name, q := range map[string]struct {
+		sql  string
+		args []any
+		by   []string
+	}{
+		"newest position": {positionSQL, nil, []string{"messages_seq_key", "message_changes_position"}},
+		"window":          {windowSQL, []any{w.town, 0, 100, 50}, []string{"messages_channel_all", "message_changes_channel"}},
+		"edited":          {`SELECT ` + editedSQL + ` FROM channel_members cm WHERE cm.user_id=$1`, []any{w.bob.ID}, []string{"message_edits_channel", "channel_members_user"}},
+		"new replies":     {newRepliesSQL, []any{[]core.ID{x.ID}, w.town, w.bob.ID}, []string{"messages_thread", "channel_members_pkey"}},
+	} {
+		var plan strings.Builder
+		if err := w.App.Tx(ctx, func(tx *core.Tx) error {
+			if _, err := tx.Exec(ctx, `SET LOCAL enable_seqscan=off`); err != nil {
+				return err
+			}
+			rows, err := tx.Query(ctx, `EXPLAIN `+q.sql, q.args...)
+			if err != nil {
+				return err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var l string
+				if err := rows.Scan(&l); err != nil {
+					return err
+				}
+				plan.WriteString(l + "\n")
+			}
+			return rows.Err()
+		}); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		for _, i := range q.by {
+			if !strings.Contains(plan.String(), i) {
+				t.Errorf("%s does not use %s:\n%s", name, i, plan.String())
+			}
 		}
 	}
 }
