@@ -124,8 +124,8 @@ CREATE CONSTRAINT TRIGGER message_reacted AFTER INSERT OR DELETE ON reactions DE
 
 -- The changed texts a member of a channel had read before and has not seen since, by their place in the channel.
 CREATE FUNCTION unseen_edits(ch uuid, who uuid, place bigint, checked bigint, noted bigint[]) RETURNS SETOF message_edits LANGUAGE sql STABLE ROWS 1 AS $$
-  SELECT e.* FROM message_edits e LEFT JOIN threads_followed f ON f.root_id = e.root_id AND f.user_id = who
-    WHERE e.channel_id = ch AND e.position = ANY(noted) AND e.seq <= read_place(f.following, f.last_read_seq, place)
+  SELECT e.* FROM unnest(noted) n JOIN message_edits e ON e.channel_id = ch AND e.position = n LEFT JOIN threads_followed f ON f.root_id = e.root_id AND f.user_id = who
+    WHERE e.seq <= read_place(f.following, f.last_read_seq, place)
   UNION ALL
   SELECT e.* FROM message_edits e LEFT JOIN threads_followed f ON f.root_id = e.root_id AND f.user_id = who
     WHERE e.channel_id = ch AND e.position > checked AND e.position > COALESCE(f.edits_checked, 0) AND e.position <> ALL(noted)

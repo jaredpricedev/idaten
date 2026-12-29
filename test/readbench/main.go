@@ -87,9 +87,11 @@ func main() {
 	if len(boot.Channels) == 0 || len(threads.Items) == 0 {
 		check(fmt.Errorf("this person needs channels and followed threads"))
 	}
-	now := int64(0) // the newest position is at least this
-	for _, c := range boot.Channels {
-		now = max(now, c.LastSeq)
+	var now struct {
+		Next int64 `json:"next"`
+	}
+	if *chg {
+		call("GET", "/channels/"+boot.Channels[0].ID+"/changes", nil, &now)
 	}
 	ch := func(i int) string { return boot.Channels[i%len(boot.Channels)].ID }
 	words := []string{"certificate", "etcd compaction", `"pull secret"`, "quota in:chan-7", "snapshot from:user12", "upgrade"}
@@ -107,7 +109,7 @@ func main() {
 		}},
 		{"catch up", func(int) string { return "/catch-up" }},
 		{"what changed", func(i int) string {
-			return fmt.Sprintf("/channels/%s/changes?after=%d", ch(i), now-2000)
+			return fmt.Sprintf("/channels/%s/changes?after=%d", ch(i), now.Next-2000)
 		}},
 		{"list of threads", func(int) string { return "/threads?filter=all&limit=30" }},
 		{"search", func(i int) string {
