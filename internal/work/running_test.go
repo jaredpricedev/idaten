@@ -476,3 +476,37 @@ func TestRunningNewsNotForGuests(t *testing.T) {
 		t.Fatal(audience, data)
 	}
 }
+
+func TestRunningRemove(t *testing.T) {
+	p := upSetup(t)
+	p.report(200, p.bot, gitlab("state", "healthy"), item{"environment": "dev2", "app": "GitLab", "version": "18.2.0"})
+	p.Must(200, p.alice, "PATCH", p.path(""), item{"environment": "dev1", "app": "GitLab", "ownerId": p.bob.ID}, nil)
+	at := p.path("?environment=dev1&app=GitLab")
+	outsider := p.User("mallory")
+	p.Team("other", outsider)
+	p.Must(403, p.bob, "DELETE", at, nil, nil)
+	p.Must(403, p.gus, "DELETE", at, nil, nil)
+	p.Must(404, outsider, "DELETE", at, nil, nil)
+	before := p.events()
+	p.Must(204, p.alice, "DELETE", at, nil, nil) // a team admin
+	p.Must(404, p.alice, "DELETE", at, nil, nil)
+	if p.events() != before+1 {
+		t.Fatalf("one event for one removal: %d", p.events()-before)
+	}
+	if l := p.list(p.alice, ""); len(l.Items) != 1 || l.Items[0].Environment != "dev2" {
+		t.Fatalf("only that entry goes: %+v", l.Items)
+	}
+	if n := p.count(`SELECT count(*) FROM running_events WHERE environment='dev1'`); n != 0 {
+		t.Fatalf("history rows left: %d", n)
+	}
+	if n := p.count(`SELECT count(*) FROM audit_log WHERE action='running.remove'`); n != 1 {
+		t.Fatalf("audit rows: %d", n)
+	}
+	// Reported again, it is new: no owner, one history row.
+	p.report(200, p.bot, gitlab())
+	r := p.one("dev1", "GitLab")
+	if h, _ := p.history("dev1", "GitLab", ""); !r.OwnerID.IsZero() || r.State != "unknown" || len(h) != 1 {
+		t.Fatalf("%+v %+v", r, h)
+	}
+	p.Must(204, p.bot, "DELETE", at, nil, nil)
+}

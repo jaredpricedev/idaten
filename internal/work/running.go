@@ -38,6 +38,7 @@ func registerRunning(s *upgradeSvc) {
 	s.app.Handle("PUT /api/v1/teams/{id}/running", s.report, core.NoGuests(), core.Rate(120))
 	s.app.Handle("GET /api/v1/teams/{id}/running", s.listRunning, core.NoGuests())
 	s.app.Handle("PATCH /api/v1/teams/{id}/running", s.editRunning, core.NoGuests(), core.Rate(60))
+	s.app.Handle("DELETE /api/v1/teams/{id}/running", s.removeRunning, core.NoGuests(), core.Rate(60))
 	s.app.Handle("GET /api/v1/teams/{id}/running/history", s.runningHistory, core.NoGuests())
 	s.app.Job("running-history", time.Hour, func(ctx context.Context) error {
 		_, err := s.app.DB.Exec(ctx, `DELETE FROM running_events WHERE at<now()-make_interval(days=>$1)`, runningKeepDays)
@@ -633,4 +634,49 @@ func (s *upgradeSvc) editRunning(c *core.Ctx) error {
 		return err
 	}
 	return c.OK(one[0])
+}
+
+// ───────── taking a retired app off the list
+
+// removeRunning drops one entry and its history, for those who may also report. A later report starts it afresh.
+func (s *upgradeSvc) removeRunning(c *core.Ctx) error {
+	team, err := c.ParamID("id")
+	if err != nil {
+		return err
+	}
+	ctx := c.Context()
+	role, err := s.app.TeamRole(ctx, c.User, team)
+	if err != nil {
+		return err
+	}
+	if c.User.Kind != "bot" && role != "admin" {
+		return core.Forbidden("Only a bot or a team admin can remove an entry.")
+	}
+	env, app := c.Query("environment"), c.Query("app")
+	err = s.app.Tx(ctx, func(tx *core.Tx) error {
+		if _, err := lockRunning(ctx, tx, team); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `DELETE FROM running_versions WHERE team_id=$1 AND environment=$2 AND app=$3`, team, env, app)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return core.NotFound("That entry")
+		}
+		return tx.Emit(ctx, core.ToTeam(team), "running.changed", runningEvent(team, env, app))
+	})
+	if err != nil {
+		return err
+	}
+	s.app.Audit(c, "running.remove", "team", team.String(), map[string]any{"environment": env, "app": app}, "")
+	// Open upgrades of the app read these reports: their screens look again.
+	ids, err := s.open(ctx, team, app)
+	if err != nil {
+		return err
+	}
+	if err := s.resettle(ctx, ids...); err != nil {
+		return err
+	}
+	return c.NoContent()
 }

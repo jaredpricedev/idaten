@@ -98,6 +98,8 @@ PUT /api/v1/teams/<team id>/running
 
 The owner and the decision are set by people, on the screen or with `PATCH /api/v1/teams/<team id>/running`. `GET` on the same path takes `owner` (a person's id, `me` or `none`), `state` and `q`. History keeps at most 200 changes for each environment and app, for 400 days. Versions have their own share of that, so a state that flaps does not push them out.
 
+An app that has been retired stays on the list, shown as old. A team admin removes it from its panel, or a team admin or bot sends `DELETE /api/v1/teams/<team id>/running?environment=dev1&app=GitLab`. Its history goes with it. If something reports it again, it comes back as new.
+
 ### Report from a cluster
 
 This script reads Deployments, StatefulSets, DaemonSets and their pods, and sends one item for each app. It needs `sh`, `kubectl`, `jq` and `curl`. It changes nothing in the cluster.

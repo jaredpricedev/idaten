@@ -10,7 +10,7 @@ import { displayName, useShared, useStore } from '@/state/store'
 import { full } from '@/lib/time'
 import { Avatar, Button, Empty, Input, Select, Skeleton, cx } from '@/ui'
 import { ErrorBox, copy, useLoad, useNow, useReloadOn } from './common'
-import { STATE, STATES, environments, key, readFilters, reportCommand, rows, shortDigest, versionText, writeFilters, type Filters, type Row } from './running'
+import { APP_COLUMN, STATE, STATES, column, environments, key, readFilters, reportCommand, rows, shortDigest, versionText, writeFilters, type Filters, type Row } from './running'
 import { useRunning } from './runningData'
 import { elapsed, isOld, reportAge } from './upgrades'
 import './running.css'
@@ -122,8 +122,11 @@ const differs = (r: Row) => [r.spread.versions > 1 && `${r.spread.versions} vers
 /** A grid for the keyboard: one tab stop, arrows move between the cells that are there. */
 function Matrix({ envs, rows, open, now, name, onPick }: ViewProps) {
   const [at, setAt] = useState<[number, number]>([0, 0]); const body = useRef<HTMLTableSectionElement>(null)
+  const view = useRef<HTMLDivElement>(null); const [room, setRoom] = useState(0)
+  useLayoutEffect(() => { const el = view.current!; const see = () => setRoom(el.clientWidth); see(); const o = new ResizeObserver(see); o.observe(el); return () => o.disconnect() }, [])
+  const col = room ? column(room, envs.length) : 0
   // The panel takes room from the grid; the chosen cell stays in sight.
-  useEffect(() => { if (!open) return; const t = setTimeout(() => body.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), 80); return () => clearTimeout(t) }, [open])
+  useEffect(() => { if (open) body.current?.querySelector('[aria-pressed="true"]')?.closest('td')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [open, col])
   const there = (y: number, x: number) => !!rows[y]?.cells.has(envs[x]?.name)
   const first = (): [number, number] => [0, Math.max(0, envs.findIndex((e) => rows[0].cells.has(e.name)))]
   const stop = there(...at) ? at : first()
@@ -141,7 +144,7 @@ function Matrix({ envs, rows, open, now, name, onPick }: ViewProps) {
     setAt([y, x]); body.current?.querySelector<HTMLElement>(`[data-at="${y}.${x}"]`)?.focus()
   }
   // Scrolled sideways, the column of names gets an edge, so that what passes under it does not look cut off.
-  return <div className="rn-scroll" onScroll={(e) => e.currentTarget.toggleAttribute('data-scrolled', e.currentTarget.scrollLeft > 0)}><table className="rn-table" style={{ minWidth: 180 + envs.length * 176, maxWidth: 220 + envs.length * 300 }}>
+  return <div className="rn-scroll" ref={view} onScroll={(e) => e.currentTarget.toggleAttribute('data-scrolled', e.currentTarget.scrollLeft > 0)}><table className="rn-table" style={col ? { width: APP_COLUMN + envs.length * col } : { maxWidth: 220 + envs.length * 300 }}>
     <caption className="sr">What runs where. Use the arrow keys to move between cells.</caption>
     <thead><tr><th scope="col" className="rn-app">App</th>{envs.map((e) => <th key={e.name} scope="col">{e.name}{e.stage && e.stage !== e.name && <small>{e.stage}</small>}</th>)}</tr></thead>
     <tbody ref={body} onKeyDown={move}>{rows.map((row, y) => <tr key={row.app}>

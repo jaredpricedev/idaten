@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RunningEvent, RunningVersion } from '@/api/types'
-import { environments, historyText, matches, messageId, newer, readFilters, rows, spread, writeFilters } from './running'
+import { column, environments, historyText, matches, messageId, newer, readFilters, rows, spread, writeFilters } from './running'
 import { isOld } from './upgrades'
 
 const r = (environment: string, app: string, more: Partial<RunningVersion> = {}): RunningVersion => ({ environment, app, versions: ['1.0.0'], digests: [], state: 'unknown', stateSince: null, healthySince: null, changedAt: '2026-01-01T00:00:00Z', ownerId: null, decisionId: null, reportedAt: '2026-01-01T00:00:00Z', reporterId: null, ...more })
@@ -59,6 +59,10 @@ describe('what runs where', () => {
     const id = '01a2c04d-63e7-7310-9cd1-0c3250dc002f'
     for (const t of [id, `https://muster.test/m/${id}`, `https://muster.test/c/${id.replace('01', '02')}?m=${id}`, ` /m/${id.toUpperCase()} `]) expect(messageId(t)).toBe(id)
     for (const t of ['', 'hello', `https://muster.test/c/${id}`, id.slice(1)]) expect(messageId(t)).toBeNull()
+  })
+  it('fits a whole number of columns beside the names when not all fit', () => {
+    expect(column(1100, 5)).toBe(0)
+    for (const room of [500, 649, 860]) { const c = column(room, 5); expect(c).toBeGreaterThanOrEqual(158); expect((room - 164) % c).toBeLessThan(5) }
   })
   it('calls a report old after a day', () => {
     const at = Date.parse('2026-01-01T00:00:00Z')
