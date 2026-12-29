@@ -33,7 +33,7 @@ export function buildLayout(s: Src, team: ID | null, ui: LayoutUI): LayoutSectio
   out.push(make('direct', 'Direct messages', false, rest.filter(isDirect), ui.sort.direct ?? 'recent', !!ui.folded.direct))
   return out
 }
-const same = (a: LayoutSection[], b: LayoutSection[]) => a.length === b.length && a.every((x, i) => { const y = b[i]; return x.key === y.key && x.name === y.name && x.sort === y.sort && x.folded === y.folded && x.total === y.total && x.ids.length === y.ids.length && x.ids.every((id, k) => id === y.ids[k]) })
+const same = (a: LayoutSection[], b: LayoutSection[]) => a.length === b.length && a.every((x, i) => { const y = b[i]; return x.key === y.key && x.name === y.name && x.sort === y.sort && x.folded === y.folded && x.total === y.total && x.all.length === y.all.length && x.all.every((id, k) => id === y.all[k]) && x.ids.length === y.ids.length && x.ids.every((id, k) => id === y.ids[k]) })
 /** The same array comes back while nothing visible about the order changed, so the list does not re-render on every message. */
 export function layoutSelector(team: ID | null, ui: LayoutUI) {
   let last: LayoutSection[] | null = null, src: Src | null = null

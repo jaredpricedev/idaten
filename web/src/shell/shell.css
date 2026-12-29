@@ -117,3 +117,4 @@
 .sh-mute-row { display: flex; align-items: center; gap: var(--s2); min-height: 36px; padding: 0 10px; border-radius: var(--r2); cursor: pointer; } .sh-mute-row:hover { background: var(--hover); } .sh-mute-row:focus-within { background: var(--selected); } .sh-mute-row input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--accent); }
 .sh-mute-none { padding: 8px 10px; } .sh-mute-n { align-self: center; }
 @media (max-width: 760px) { .sh-mute-row { min-height: 44px; } }
+.dialog-body:has(.sh-mute) { scrollbar-gutter: auto; }

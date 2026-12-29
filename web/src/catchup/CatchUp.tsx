@@ -22,7 +22,7 @@ export function CatchUpView() {
   const data = useStore((s) => s.catchUp), channels = useShared((s) => (s.catchUp?.channels ?? []).map((c) => s.channels[c.channelId])); const at = useQueue((s) => s.at), gone = useQueue((s) => s.gone)
   const load = useLoad(() => refreshCatchUp(), []); const wide = useMedia(WIDE); const [open, setOpen] = useOpen(wide); void channels
   const rows = rowsOf(data, gone, get().channels); const items = rows.filter((r) => r.kind === 'item'), chans = rows.filter((r) => r.kind === 'channel'); const cur = rows.find((r) => r.key === at) ?? rows[0]
-  useEffect(() => { if (cur && cur.key !== at) select(cur.key); if (!rows.length && open) setOpen(false) }, [cur?.key, at, rows.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (cur && cur.key !== at) select(cur.key); if (data && !rows.length && open) setOpen(false) }, [cur?.key, at, rows.length]) // eslint-disable-line react-hooks/exhaustive-deps
   const list = useRef<HTMLDivElement>(null); const first = useFirstRun(), hasUndo = useQueueHasUndo()
   useEffect(() => { list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }) }, [cur?.key])
   // Opening it, or doing anything in it, ends the sidebar's pointer to it. Landing here at sign-in does not.
@@ -70,7 +70,9 @@ function useArrival({ ready, rows, list, wide, setOpen }: { ready: boolean; rows
     const first = done.current === ''; done.current = stamp; settled.current = null; setMissing(null); if (!want) return
     const fresh = !history.state?.seen; if (fresh) history.replaceState({ ...history.state, seen: true }, '')
     const apply = (again: boolean) => {
-      const r = arrive(currentRows(), want, first ? kept.current : useQueue.getState().at, fresh)
+      // Coming back to the view keeps the entry they were on; stepping between two such addresses follows the address.
+      const now = currentRows().find((x) => x.key === useQueue.getState().at), was = first ? kept.current : now && channelOf(now) === want ? now.key : null
+      const r = arrive(currentRows(), want, was, fresh)
       // The list on screen may be a moment behind the count that was pressed.
       if ('nothing' in r && again) return void refreshCatchUp().then(() => apply(false), () => {})
       if (done.current !== stamp) return
@@ -93,7 +95,7 @@ function useArrival({ ready, rows, list, wide, setOpen }: { ready: boolean; rows
 /** On a narrow screen the detail is its own step, so Back returns to the list. */
 function useOpen(wide: boolean): [boolean, (v: boolean) => void] {
   const open = useStoreOpen((s) => s.open)
-  useEffect(() => { const f = () => useStoreOpen.setState({ open: !!history.state?.cu }); addEventListener('popstate', f); if (!history.state?.cu) useStoreOpen.setState({ open: false }); return () => removeEventListener('popstate', f) }, [])
+  useEffect(() => { const f = () => useStoreOpen.setState({ open: !!history.state?.cu }); addEventListener('popstate', f); useStoreOpen.setState({ open: !!history.state?.cu }); return () => removeEventListener('popstate', f) }, [])
   return [open, (v) => { if (wide || v === useStoreOpen.getState().open) return; if (v) { if (!history.state?.cu) history.pushState({ cu: true, seen: true }, '') } else if (history.state?.cu) return history.back(); useStoreOpen.setState({ open: v }) }]
 }
 const useStoreOpen = create<{ open: boolean }>(() => ({ open: false }))
