@@ -19,6 +19,9 @@ describe('sidebar layout', () => {
     const l = buildLayout(src([ch('a'), ch('b'), ch('x', { teamId: 'other' }), ch('d', { kind: 'dm', teamId: null })], [sec('s1', ['b', 'gone']), sec('s2', ['b'], { position: 1 })]), 't', ui)
     expect(l.map((s) => [s.key, s.ids])).toEqual([['s1', ['b']], ['s2', []], ['channels', ['a']], ['direct', ['d']]])
   })
+  it('lists a shared channel in every team that has it', () => {
+    const s = src([ch('a', { sharedTeamIds: ['u'] }), ch('b')]); expect(buildLayout(s, 't', ui)[1].ids).toEqual([]); expect(buildLayout(s, 'u', ui)[0].ids).toEqual(['a'])
+  })
   it('keeps mentions visible in a folded section and in a hidden or muted conversation', () => {
     const l = buildLayout(src([ch('a', { mentionCount: 1 }), ch('b'), ch('m', { muted: true, unread: 5 }), ch('d', { kind: 'dm', teamId: null, hidden: true, mentionCount: 1 }), ch('e', { kind: 'dm', teamId: null, hidden: true })], [sec('s1', ['a', 'b', 'm'], { collapsed: true })]), 't', ui)
     expect(l[0].ids).toEqual(['a']); expect(l.at(-1)!.ids).toEqual(['d'])

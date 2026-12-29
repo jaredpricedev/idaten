@@ -71,6 +71,7 @@ function Site(p: Props) {
       <option value="any">At any time</option><option value="limit">For a limited time</option><option value="never">Never</option></Select>}</Field>
     {windowMode === 'limit' && <Field label="Minutes a message can be edited">{(a) => <Input {...a} type="number" min={1} value={Math.round(v.editWindowSeconds / 60)} onChange={(e) => f.change({ editWindowSeconds: Math.max(1, Number(e.target.value)) * 60 })} />}</Field>}
     <Check label="Allow messages that disappear after reading" checked={v.allowBurnOnRead} onChange={(x) => f.change({ allowBurnOnRead: x })} />
+    <Check label="Allow channels to show who has read messages" checked={v.allowReceipts} onChange={(x) => f.change({ allowReceipts: x })} />
     {who('Who can create teams', 'teamCreation')}{who('Who can create public channels', 'publicChannelCreation')}{who('Who can create private channels', 'privateChannelCreation')}
     <Field label="Largest channel where @channel works" hint="In bigger channels @channel is refused, so one person cannot interrupt everyone.">{(a) => <Input {...a} type="number" min={1} value={v.channelMentionLimit} onChange={(e) => f.change({ channelMentionLimit: Number(e.target.value) })} />}</Field>
   </Form>

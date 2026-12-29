@@ -5,7 +5,7 @@ import { useEffect, useId, useImperativeHandle, useRef, useState, type Clipboard
 import { api } from '@/api/client'
 import type { ID, SlashCommand, User } from '@/api/types'
 import { Emoji, searchEmoji, usedEmoji } from '@/lib/emoji'
-import { addUsers, displayName, get, useMe } from '@/state/store'
+import { addUsers, displayName, get, inTeam, myTeamIn, useMe } from '@/state/store'
 import { on } from '@/state/socket'
 import { Avatar, Button, cx } from '@/ui'
 import { asTable, format, inFence, newline, pastedTable, replace, type Mark } from './insert'
@@ -29,14 +29,14 @@ const userHit = (u: User, outside: boolean): Hit => ({ key: u.id, insert: `@${u.
 async function answer(a: Ask, channelId: ID, signal: AbortSignal, show: (h: Hit[]) => void) {
   const s = get(), c = s.channels[channelId], direct = c?.kind === 'dm' || c?.kind === 'group'
   if (a.kind === ':') return show(searchEmoji(a.q).map((e) => ({ key: e.name, insert: `:${e.name}: `, icon: <Emoji name={e.name} size={18} />, label: `:${e.name}:` })))
-  if (a.kind === '~') return show(Object.values(s.channels).filter((x) => x.teamId && x.teamId === c?.teamId && starts(a.q, x.slug, x.name)).sort((x, y) => x.name.localeCompare(y.name)).slice(0, 8).map((x) => ({ key: x.id, insert: `~${x.slug} `, icon: x.kind === 'private' ? <Lock size={16} /> : <Hash size={16} />, label: x.name, detail: x.purpose })))
-  if (a.kind === '/') { if (!c?.teamId) return show([]); const l = await teamCommands(c.teamId).catch(() => []); return show(l.filter((x) => x.trigger.startsWith(a.q)).slice(0, 30).map((x) => ({ key: x.trigger, insert: `/${x.trigger} `, icon: <SquareSlash size={16} />, label: `/${x.trigger}${x.hint ? ' ' + x.hint : ''}`, detail: x.description }))) }
+  if (a.kind === '~') return show(Object.values(s.channels).filter((x) => inTeam(x, myTeamIn(c)) && starts(a.q, x.slug, x.name)).sort((x, y) => x.name.localeCompare(y.name)).slice(0, 8).map((x) => ({ key: x.id, insert: `~${x.slug} `, icon: x.kind === 'private' ? <Lock size={16} /> : <Hash size={16} />, label: x.name, detail: x.purpose })))
+  if (a.kind === '/') { if (!c?.teamId) return show([]); const l = await teamCommands(myTeamIn(c)!).catch(() => []); return show(l.filter((x) => x.trigger.startsWith(a.q)).slice(0, 30).map((x) => ({ key: x.trigger, insert: `/${x.trigger} `, icon: <SquareSlash size={16} />, label: `/${x.trigger}${x.hint ? ' ' + x.hint : ''}`, detail: x.description }))) }
   const groups: Hit[] = Object.values(s.groups).filter((g) => g.mentionable && starts(a.q, g.name, g.displayName)).slice(0, 4).map((g) => ({ key: g.id, insert: `@${g.name} `, icon: <Users size={16} />, label: g.displayName || g.name, detail: `@${g.name}, ${g.memberCount} people` }))
   const wide: Hit[] = direct ? [] : ([['channel', 'Everyone in this channel'], ['here', 'Everyone here who is online now']] as const).filter(([n]) => n.startsWith(a.q)).map(([n, d]) => ({ key: n, insert: `@${n} `, icon: <AtSign size={16} />, label: '@' + n, detail: d }))
   const merge = (inside: User[], known: boolean, others: User[] = []) => { const ids = new Set(inside.map((u) => u.id)); show([...inside.slice(0, 7).map((u) => userHit(u, false)), ...groups, ...wide, ...others.filter((u) => !ids.has(u.id)).slice(0, 4).map((u) => userHit(u, known))]) }
   const local = people(a.q, channelId); const mine = direct ? local.filter((u) => c.memberIds.includes(u.id)) : local; merge(mine, false); if (direct) return
   await new Promise((r) => setTimeout(r, 110)); if (signal.aborted) return
-  const [inside, all] = await Promise.all([api.get<{ items: User[] }>('/users', { q: a.q, channelId, limit: 8 }, signal), a.q ? api.get<{ items: User[] }>('/users', { q: a.q, teamId: c?.teamId, limit: 8 }, signal) : { items: [] }])
+  const [inside, all] = await Promise.all([api.get<{ items: User[] }>('/users', { q: a.q, channelId, limit: 8 }, signal), a.q ? api.get<{ items: User[] }>('/users', { q: a.q, teamId: myTeamIn(c) ?? undefined, limit: 8 }, signal) : { items: [] }])
   addUsers([...inside.items, ...all.items]); const rank = new Map(local.map((u, i) => [u.id, i])); inside.items.sort((x, y) => (rank.get(x.id) ?? 99) - (rank.get(y.id) ?? 99)); merge(inside.items, true, all.items)
 }
 

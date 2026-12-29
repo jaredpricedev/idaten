@@ -4,7 +4,7 @@ import { Bell, Bookmark, ChevronDown, ChevronRight, Ellipsis, Hash, KanbanSquare
 import { useLocation } from 'wouter'
 import type { ID } from '@/api/types'
 import { ask, Avatar, keepDialogFocus, Button, cx, Dialog, Field, Flag, Input, Menu, toast, Tip, edge } from '@/ui'
-import { can, channelTitle, displayName, get, useMe, useShared, useStore } from '@/state/store'
+import { can, channelTitle, displayName, get, inTeam, useMe, useShared, useStore } from '@/state/store'
 import { openDialog } from '@/state/panel'
 import { useLink } from '@/state/socket'
 import { closeDrawer, currentTeam, foldDefault, go, goChannel, mod, saveSections, sortDefault, switchTeam, useNav, useTeamId } from './nav'
@@ -33,9 +33,9 @@ function Top() {
   const team = useTeamId(); const teams = useStore((s) => s.teams); const guest = useStore((s) => !!s.me?.isGuest)
   const mine = useMemo(() => Object.values(teams).filter((t) => t.role && !t.archivedAt).sort((a, b) => a.name.localeCompare(b.name)), [teams])
   // "id:mentions:unread" per team; a string keeps this from re-rendering on every message
-  const state = useShared((s) => { const m = new Map<ID, [number, boolean]>(); for (const c of Object.values(s.channels)) if (c.teamId && !c.archivedAt) { const v = m.get(c.teamId) ?? [0, false]; m.set(c.teamId, [v[0] + c.mentionCount, v[1] || isUnread(c)]) } return [...m].map(([k, [n, u]]) => `${k}:${n}:${u ? 1 : 0}`) })
+  const state = useShared((s) => { const m = new Map<ID, [number, boolean]>(); for (const c of Object.values(s.channels)) if (c.teamId && !c.archivedAt) for (const t of [c.teamId, ...(c.sharedTeamIds ?? [])]) { const v = m.get(t) ?? [0, false]; m.set(t, [v[0] + c.mentionCount, v[1] || isUnread(c)]) } return [...m].map(([k, [n, u]]) => `${k}:${n}:${u ? 1 : 0}`) })
   const by = useMemo(() => new Map(state.map((x) => { const [k, n, u] = x.split(':'); return [k, { n: +n, u: u === '1' }] })), [state])
-  const others = mine.filter((t) => t.id !== team); const n = others.reduce((a, t) => a + (by.get(t.id)?.n ?? 0), 0); const unread = others.some((t) => by.get(t.id)?.u)
+  const others = mine.filter((t) => t.id !== team); const n = useStore((s) => Object.values(s.channels).reduce((a, c) => a + (c.teamId && !c.archivedAt && !inTeam(c, team) ? c.mentionCount : 0), 0)); const unread = others.some((t) => by.get(t.id)?.u)
   return <>
     <div className="side-top">
       <M.Root modal={false}><M.Trigger asChild><button className="side-team" aria-label={`Team: ${teams[team ?? '']?.name ?? 'none'}.${n ? ` ${n} mentions in other teams.` : unread ? ' Unread messages in other teams.' : ''} Switch team`}>

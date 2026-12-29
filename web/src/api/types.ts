@@ -28,6 +28,7 @@ export interface Channel {
   id: ID; teamId: ID | null; kind: 'public' | 'private' | 'dm' | 'group'; slug: string; name: string; purpose: string; header: string
   posting: 'everyone' | 'admins'; classification: string; accessPolicy: { all: AccessRule[] } | null; retentionDays: number | null
   creatorId: ID | null; archivedAt: Time | null; createdAt: Time; lastSeq: number; lastMessageAt: Time | null
+  sharedTeamIds: ID[] /* teams it is shared with, beside teamId */; receiptsSince: number | null /* read receipts cover messages after this seq; null: off */
 }
 /** A channel in my sidebar: Channel plus my own state. */
 export interface MyChannel extends Channel {
@@ -64,10 +65,15 @@ export interface MessageProps {
   endedAt?: Time; durationSeconds?: number        // call messages, once the call has ended
   broadcast?: boolean                              // reply also shown in channel
   dataRemoved?: boolean                            // spillage removal; body is gone
+  mark?: { kind: 'decision' | 'answer'; by: ID; at: Time; ended?: Time } // ended: a decision that no longer stands
+  answered?: ID                                    // on a question: the reply marked as its answer
+  moved?: { by: ID; at: Time; channelId?: ID; rootId?: ID } // where it was before; no channelId when that channel is private
 }
 export interface Attachment { fallback?: string; color?: string; pretext?: string; author_name?: string; author_link?: string; title?: string; title_link?: string; text?: string; fields?: { title: string; value: string; short?: boolean }[]; image_url?: string; footer?: string }
 export interface MessagePage { messages: Message[]; users: User[]; hasOlder: boolean; hasNewer: boolean } // oldest first
 export interface ThreadSummary { root: Message; lastReply: Message | null; unread: number; mentionCount: number; following: boolean; lastReadSeq: number; channel: { id: ID; name: string; kind: Channel['kind'] } }
+export interface Marked { message: Message; root: Message | null }
+export interface ChannelTeam { id: ID; name: string; home: boolean; members: number; teamSize: number; canEnd: boolean }
 export interface Draft { channelId: ID; rootId: ID | null; body: string; props: Record<string, unknown>; updatedAt: Time }
 export interface Scheduled { id: ID; channelId: ID; rootId: ID | null; body: string; fileIds: ID[]; priority: string; sendAt: Time; error: string }
 export interface Saved { message: Message; channel: { id: ID; name: string; kind: Channel['kind'] }; remindAt: Time | null }
@@ -142,10 +148,10 @@ export interface PublicSettings {
   banner: { enabled: boolean; text: string; tone: 'info' | 'warning' | 'critical'; dismissible: boolean }
   classification: { enabled: boolean; system: string /* marking key */; markings: { key: string; label: string; background: string; color: string }[] }
   linkPreviews: boolean; callsEnabled: boolean; aiEnabled: boolean; jiraEnabled: boolean; pushPublicKey: string; maxUploadBytes: number
-  editWindowSeconds: number /* -1 = no limit */; allowBurnOnRead: boolean; teamCreation: 'admins' | 'members'; oidc: { enabled: boolean; name: string; autoRedirect: boolean }; localLogin: boolean; version: string
+  editWindowSeconds: number /* -1 = no limit */; allowBurnOnRead: boolean; allowReceipts: boolean; teamCreation: 'admins' | 'members'; oidc: { enabled: boolean; name: string; autoRedirect: boolean }; localLogin: boolean; version: string
 }
 export interface AdminSettings { // PUT merges whichever sections are sent
-  site: { name: string; editWindowSeconds: number; allowBurnOnRead: boolean; teamCreation: 'admins' | 'members'; publicChannelCreation: 'admins' | 'members'; privateChannelCreation: 'admins' | 'members'; channelMentionLimit: number }
+  site: { name: string; editWindowSeconds: number; allowBurnOnRead: boolean; allowReceipts: boolean; teamCreation: 'admins' | 'members'; publicChannelCreation: 'admins' | 'members'; privateChannelCreation: 'admins' | 'members'; channelMentionLimit: number }
   banner: PublicSettings['banner']; classification: PublicSettings['classification']
   retention: { messageDays: number | null; fileDays: number | null; auditDays: number | null; purgeDeletedDays: number }
 }

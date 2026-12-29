@@ -9,6 +9,7 @@ import { on } from '@/state/socket'
 import { displayName, emptyTimeline, get, loadMore, loadTimeline, markRead, putMessages, set, useStore } from '@/state/store'
 import { Button, Empty, IconButton, Skeleton, Spinner } from '@/ui'
 import { Intro } from './Intro'
+import { useLastMine } from './Receipts'
 import { MessageItem } from './Row'
 import { settle, useScroller } from './scroller'
 
@@ -21,7 +22,7 @@ const idle = (ch: ID) => new Promise<void>((ok) => { if (!get().timelines[ch]?.l
 async function load(ch: ID, around?: number) { await idle(ch); await loadTimeline(ch, around); await idle(ch) }
 
 /** Rows render in groups, so adding a page or one message does not touch the thousands already there. */
-const Group = memo(function Group({ ids, prev, firstNew, editing }: { ids: ID[]; prev?: ID; firstNew: ID | null; editing: ID | null }) { return ids.map((id, i) => <MessageItem key={keyOf(id)} id={id} prev={ids[i - 1] ?? prev} isNew={id === firstNew} editing={editing === id} />) })
+const Group = memo(function Group({ ids, prev, firstNew, editing, reads }: { ids: ID[]; prev?: ID; firstNew: ID | null; editing: ID | null; reads: ID | null }) { return ids.map((id, i) => <MessageItem key={keyOf(id)} id={id} prev={ids[i - 1] ?? prev} isNew={id === firstNew} editing={editing === id} reads={reads === id} />) })
 const SIZE = 50
 /** Splits ids into groups, reusing every earlier group that is still whole. */
 export function regroup(ids: ID[], old: ID[][]): ID[][] {
@@ -37,6 +38,7 @@ export function Timeline({ ref, channel, focus, focused, editing }: { ref?: Ref<
   if (t.loaded) last.current = t.ids // while a reload runs, the old rows stay up
   const ids = useMemo(() => (joins ? last.current : last.current.filter((i) => { const m = get().messages[i]; return !(m?.kind === 'system' && JOIN.has(m.props.system?.type ?? '')) })), [last.current, joins]) // eslint-disable-line react-hooks/exhaustive-deps
   const firstNew = useMemo(() => { if (newSeq < 0) return null; const { messages, me } = get(); const i = ids.findIndex((x) => { const m = messages[x]; return m && m.seq > newSeq && m.userId !== me!.id }); return i > 0 || (i === 0 && !t.hasOlder) ? ids[i] : null }, [ids, newSeq, t.hasOlder])
+  const lastMine = useLastMine(channel, ids)
   const cut = useRef<ID[][]>([]), groups = useMemo(() => (cut.current = regroup(ids, cut.current)), [ids])
   const state = useRef({ t, ids, firstNew, ready }); state.current = { t, ids, firstNew, ready }
 
@@ -105,7 +107,7 @@ export function Timeline({ ref, channel, focus, focused, editing }: { ref?: Ref<
       {t.hasOlder && <div className="tl-edge">{t.error ? <span role="alert">Older messages did not load. <Button small onClick={() => void retry(ch, 'older')}>Try again</Button></span> : older && <Spinner />}</div>}
       <div className="tl-body" ref={s.body} data-ready={ready ? '' : undefined}>
         {ready && !t.hasOlder && <Intro channel={channel} empty={!ids.length} />}
-        {groups.map((g, i) => <Group key={keyOf(g[0])} ids={g} prev={groups[i - 1]?.at(-1)} firstNew={firstNew && g.includes(firstNew) ? firstNew : null} editing={editing && g.includes(editing) ? editing : null} />)}
+        {groups.map((g, i) => <Group key={keyOf(g[0])} ids={g} prev={groups[i - 1]?.at(-1)} firstNew={firstNew && g.includes(firstNew) ? firstNew : null} editing={editing && g.includes(editing) ? editing : null} reads={lastMine && g.includes(lastMine) ? lastMine : null} />)}
       </div>
       {t.hasNewer && <div className="tl-edge">{older && <Spinner />}</div>}
     </div>

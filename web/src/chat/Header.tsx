@@ -1,4 +1,4 @@
-import { Archive, Bell, BellOff, Bookmark, CheckCheck, EllipsisVertical, FileText, Files, Hash, Link2, ListChecks, Lock, LogOut, Phone, Pin, Search, Settings2, Sparkles, SquareKanban, UserPlus, Users } from 'lucide-react'
+import { Archive, Bell, BellOff, Bookmark, CheckCheck, EllipsisVertical, FileText, Files, Hash, Link2, ListChecks, Lock, LogOut, Phone, Pin, Search, Settings2, Sparkles, SquareKanban, Stamp, UserPlus, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { navigate } from 'wouter/use-browser-location'
 import { api } from '@/api/client'
@@ -20,12 +20,12 @@ export function Marking({ value, settings }: { value: string; settings: PublicSe
 export function Header({ channel: c, onBookmark }: { channel: MyChannel; onBookmark: () => void }) {
   const title = useStore((s) => channelTitle(c, s)), dm = c.kind === 'dm', direct = dm || c.kind === 'group', n = useMemberCount(c.id), settings = useStore((s) => s.settings), panel = usePanel((s) => (s.panel?.kind === 'channel' && s.panel.channelId === c.id ? (s.panel.tab ?? 'about') : null))
   const peer = useStore((s) => (dm ? s.users[c.memberIds.find((i) => i !== s.me!.id) ?? s.me!.id] : undefined))
-  const show = (tab: 'about' | 'members' | 'pins' | 'files' | 'notifications' | 'integrations' | 'jira') => openPanel(panel === tab ? null : { kind: 'channel', channelId: c.id, tab })
+  const show = (tab: 'about' | 'members' | 'pins' | 'decisions' | 'files' | 'notifications' | 'integrations' | 'jira') => openPanel(panel === tab ? null : { kind: 'channel', channelId: c.id, tab })
   const search = () => navigate('/search?q=' + encodeURIComponent(direct ? (peer ? `in:@${peer.username} ` : '') : `in:${c.slug} `)), pages = () => navigate(`/c/${c.id}/pages`)
   const member = !!c.role, live = !!c.liveCallId, inIt = useStore((s) => s.myCall === c.id), calls = settings?.callsEnabled && member && !c.archivedAt
   const archive = async () => { if (!(await ask({ title: `Archive ${c.name}?`, body: 'Nobody can post until it is unarchived. Messages stay searchable.', action: 'Archive channel', danger: true }))) return; try { await api.post(`/channels/${c.id}/archive`) } catch (e) { fail(e) } }
   const items: (MenuEntry | 'sep')[] = [
-    { label: 'Channel details', icon: <Settings2 size={16} />, onSelect: () => show('about') }, { label: 'Members', icon: <Users size={16} />, onSelect: () => show('members') }, { label: 'Pinned messages', icon: <Pin size={16} />, onSelect: () => show('pins') }, { label: 'Files', icon: <Files size={16} />, onSelect: () => show('files') },
+    { label: 'Channel details', icon: <Settings2 size={16} />, onSelect: () => show('about') }, { label: 'Members', icon: <Users size={16} />, onSelect: () => show('members') }, { label: 'Pinned messages', icon: <Pin size={16} />, onSelect: () => show('pins') }, { label: 'Decisions', icon: <Stamp size={16} />, onSelect: () => show('decisions') }, { label: 'Files', icon: <Files size={16} />, onSelect: () => show('files') },
     { label: 'Pages', icon: <FileText size={16} />, onSelect: pages }, { label: 'Search in this channel', icon: <Search size={16} />, onSelect: search }, 'sep',
     { label: 'Mark as read', icon: <CheckCheck size={16} />, hidden: !member, onSelect: () => { heldUnread.delete(c.id); void markChannelRead(c.id) } }, { label: 'Summarize unread messages', icon: <Sparkles size={16} />, hidden: !settings?.aiEnabled, onSelect: () => setTimeout(() => openDialog({ kind: 'summary', channelId: c.id })) },
     { label: c.muted ? 'Unmute' : 'Mute', icon: c.muted ? <Bell size={16} /> : <BellOff size={16} />, hidden: !member, onSelect: () => void setMine(c.id, { muted: !c.muted }) }, { label: 'Notifications', icon: <Bell size={16} />, hidden: !member, onSelect: () => show('notifications') },
@@ -36,7 +36,7 @@ export function Header({ channel: c, onBookmark }: { channel: MyChannel; onBookm
   ]
   return <header className="view-head ch-head">
     <div className="ch-title"><button type="button" className="ch-name" onClick={() => (peer ? openPanel({ kind: 'user', userId: peer.id }) : show('about'))} aria-label={`${title}, details`}>{peer ? <Avatar user={peer} size={26} presence={peer.presence} /> : c.kind === 'group' ? <Users size={18} aria-hidden /> : c.kind === 'private' ? <Lock size={17} aria-label="Private" /> : <Hash size={18} aria-hidden />}<h1 className="truncate">{title}</h1></button>
-      {c.archivedAt ? <span className="pill">Archived</span> : null}
+      {c.archivedAt ? <span className="pill">Archived</span> : null}{(c.sharedTeamIds ?? []).length > 0 && <button type="button" className="ch-shared" title="More than one team has this channel" onClick={() => show('about')}>Shared</button>}
       {peer?.statusText || peer?.statusEmoji ? <span className="ch-topic muted truncate">{peer.statusEmoji && <Emoji name={peer.statusEmoji} size={14} />} {peer.statusText}</span> : (c.header || c.purpose) && <div className="ch-topic"><Markdown compact text={(c.header || c.purpose).split('\n')[0]} /></div>}</div>
     {calls && !(live && inIt) && (live ? <Button small kind="primary" onClick={() => void startCall(c.id)}><Phone size={15} aria-hidden />Join call</Button> : <IconButton label="Start a call" side="bottom" onClick={() => void startCall(c.id)}><Phone size={18} /></IconButton>)}
     <span className="ch-more"><IconButton label="Pages" side="bottom" onClick={pages}><FileText size={18} /></IconButton><IconButton label="Pinned messages" side="bottom" aria-pressed={panel === 'pins'} onClick={() => show('pins')}><Pin size={18} /></IconButton><IconButton label="Search in this channel" side="bottom" onClick={search}><Search size={18} /></IconButton></span>

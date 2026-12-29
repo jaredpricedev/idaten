@@ -272,6 +272,7 @@ type publicSettings struct {
 	MaxUploadBytes    int64          `json:"maxUploadBytes"`
 	EditWindowSeconds int            `json:"editWindowSeconds"`
 	AllowBurnOnRead   bool           `json:"allowBurnOnRead"`
+	AllowReceipts     bool           `json:"allowReceipts"`
 	TeamCreation      string         `json:"teamCreation"`
 	OIDC              struct {
 		Enabled      bool   `json:"enabled"`
@@ -293,7 +294,7 @@ func (s *service) public(c *core.Ctx) error {
 		SiteName: v.Site.Name, Banner: v.Banner, Classification: v.Classification,
 		LinkPreviews: cfg.LinkPreviews, CallsEnabled: cfg.Calls.Enabled, AIEnabled: cfg.AI.BaseURL != "", JiraEnabled: cfg.Jira.URL != "",
 		PushPublicKey: cfg.Push.VAPIDPublic, MaxUploadBytes: cfg.MaxUploadBytes,
-		EditWindowSeconds: v.Site.EditWindowSeconds, AllowBurnOnRead: v.Site.AllowBurnOnRead, TeamCreation: v.Site.TeamCreation,
+		EditWindowSeconds: v.Site.EditWindowSeconds, AllowBurnOnRead: v.Site.AllowBurnOnRead, AllowReceipts: v.Site.AllowReceipts, TeamCreation: v.Site.TeamCreation,
 		LocalLogin: cfg.LocalLogin, Version: core.Version,
 	}
 	p.OIDC.Enabled, p.OIDC.Name, p.OIDC.AutoRedirect = cfg.OIDC.Issuer != "", cfg.OIDC.Name, cfg.OIDC.AutoRedirect

@@ -1,10 +1,10 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
-import { Archive, Download, Ellipsis, FileText, Link2, LogOut, Pencil, PinOff, UserPlus, X } from 'lucide-react'
+import { Archive, CircleCheck, Download, Ellipsis, FileText, Link2, LogOut, Pencil, PinOff, Stamp, UserPlus, X } from 'lucide-react'
 import { api, type List } from '@/api/client'
-import type { ChannelMember, FileInfo, ID, Message, MyChannel, User } from '@/api/types'
+import type { ChannelMember, ChannelTeam, FileInfo, ID, Marked, Message, MyChannel, User } from '@/api/types'
 import { ask, Avatar, Button, Empty, Field, IconButton, Input, Menu, Select, Switch, TextArea, toast } from '@/ui'
 import { bytes } from '@/lib/bytes'
-import { channelTitle, displayName, need, addUsers, putMessages, get, set, useStore, useUser } from '@/state/store'
+import { channelTitle, displayName, need, addUsers, putChannel, putMessages, get, set, useStore, useUser } from '@/state/store'
 import { openDialog, openPanel, type Panel } from '@/state/panel'
 import { on } from '@/state/socket'
 import { dayTime, stamp } from '@/lib/time'
@@ -15,6 +15,7 @@ import { go } from './nav'
 import { isDirect } from './sections'
 
 const Integrations = lazy(() => import('@/work').then((m) => ({ default: m.ChannelIntegrations }))), Subscriptions = lazy(() => import('@/work').then((m) => ({ default: m.JiraSubscriptions })))
+const channelTeams = (id: ID, s?: AbortSignal) => api.get<List<ChannelTeam>>(`/channels/${id}/teams`, undefined, s)
 const Markdown = lazy(() => import('@/lib/markdown').then((m) => ({ default: m.Markdown })))
 type Tab = NonNullable<Extract<Panel, { kind: 'channel' }>['tab']>
 
@@ -22,11 +23,11 @@ export function ChannelPanel({ channelId, tab }: { channelId: ID; tab?: Tab }) {
   const mine = useStore((s) => s.channels[channelId]); const jira = useStore((s) => !!s.settings?.jiraEnabled); const l = useLoad((s) => (get().channels[channelId] ? Promise.resolve(null) : api.get<MyChannel>('/channels/' + channelId, undefined, s)), [channelId]); const c = mine ?? l.data ?? undefined
   const [t, setT] = useState<Tab>(tab ?? 'about'); useEffect(() => { if (tab) setT(tab) }, [tab])
   if (!c) return <><Head title="Channel" /><Load from={l}>{() => <Wait />}</Load></>
-  const direct = isDirect(c); const tabs: [Tab, string][] = [['about', 'About'], ['members', 'Members'], ['pins', 'Pins'], ['files', 'Files'], ...(mine ? [['notifications', 'Notifications'] as [Tab, string]] : []), ...(!direct ? [['integrations', 'Integrations'] as [Tab, string]] : []), ...(!direct && jira ? [['jira', 'Jira'] as [Tab, string]] : [])]
+  const direct = isDirect(c), home = !!get().teams[c.teamId ?? '']?.role; const tabs: [Tab, string][] = [['about', 'About'], ['members', 'Members'], ['pins', 'Pins'], ['decisions', 'Decisions'], ['files', 'Files'], ...(mine ? [['notifications', 'Notifications'] as [Tab, string]] : []), ...(!direct && home ? [['integrations', 'Integrations'] as [Tab, string]] : []), ...(!direct && jira ? [['jira', 'Jira'] as [Tab, string]] : [])]
   return <><Head title={channelTitle(c)} />
     <div className="tabs panel-tabs" role="tablist" aria-label="Channel details" onKeyDown={(e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; const i = tabs.findIndex(([k]) => k === t), n = tabs[(i + d + tabs.length) % tabs.length][0]; setT(n); (e.currentTarget.children[(i + d + tabs.length) % tabs.length] as HTMLElement).focus() }}>{tabs.map(([k, n]) => <button key={k} role="tab" className="tab" aria-selected={t === k} tabIndex={t === k ? 0 : -1} onClick={() => setT(k)}>{n}</button>)}</div>
     <div className="panel-body scroll" role="tabpanel">
-      {t === 'about' && <About c={c} joined={!!mine} />}{t === 'members' && <Members c={c} />}{t === 'pins' && <Pins c={c} />}{t === 'files' && <FilesTab c={c} />}{t === 'notifications' && mine && <Notify c={mine} />}
+      {t === 'about' && <About c={c} joined={!!mine} />}{t === 'members' && <Members c={c} />}{t === 'pins' && <Pins c={c} />}{t === 'decisions' && <Decisions c={c} />}{t === 'files' && <FilesTab c={c} />}{t === 'notifications' && mine && <Notify c={mine} />}
       {t === 'integrations' && c.teamId && <div className="panel-pad"><Suspense fallback={<Wait />}><Integrations channelId={c.id} teamId={c.teamId} /></Suspense></div>}{t === 'jira' && <div className="panel-pad"><Suspense fallback={<Wait />}><Subscriptions channelId={c.id} /></Suspense></div>}
     </div></>
 }
@@ -34,16 +35,17 @@ function Head({ title }: { title: string }) { return <header className="view-hea
 const Fact = ({ name, children }: { name: string; children: ReactNode }) => <div className="sh-fact"><dt>{name}</dt><dd>{children}</dd></div>
 
 function About({ c, joined }: { c: MyChannel; joined: boolean }) {
-  const [edit, setEdit] = useState(false); const by = useUser(c.creatorId); const marks = useStore((s) => s.settings?.classification); const mark = marks?.enabled ? marks.markings.find((m) => m.key === c.classification) : undefined; const direct = isDirect(c); useEffect(() => need([c.creatorId]), [c.creatorId])
+  const [edit, setEdit] = useState(false); const by = useUser(c.creatorId); const marks = useStore((s) => s.settings?.classification); const mark = marks?.enabled ? marks.markings.find((m) => m.key === c.classification) : undefined; const direct = isDirect(c), many = useStore((s) => Object.values(s.teams).filter((t) => t.role && !t.archivedAt).length > 1); useEffect(() => need([c.creatorId]), [c.creatorId])
   if (edit) return <EditChannel c={c} done={() => setEdit(false)} />
   const archive = async () => { if (!c.archivedAt && !(await ask({ title: `Archive ${c.name}?`, body: 'Nobody can post in it any more. Its messages stay searchable, and an admin can bring it back.', action: 'Archive channel', danger: true }))) return; try { await api.post(`/channels/${c.id}/${c.archivedAt ? 'unarchive' : 'archive'}`); toast(c.archivedAt ? 'The channel is open again.' : 'Channel archived.') } catch (e) { fail(e) } }
   return <div className="panel-pad">
     {c.archivedAt && <p className="sh-note">This channel was archived on {dayTime(c.archivedAt)}.</p>}
     {!direct && <dl className="sh-facts"><Fact name="Purpose">{c.purpose || <span className="muted">Not set</span>}</Fact>{c.header && <Fact name="Header"><Suspense fallback={c.header}><Markdown text={c.header} /></Suspense></Fact>}
-      <Fact name="Access">{c.kind === 'public' ? 'Public. Anyone in the team can read and join.' : 'Private. Only members can see it.'}</Fact>{c.posting === 'admins' && <Fact name="Posting">Only channel admins can post.</Fact>}
+      <Fact name="Access">{c.kind === 'public' ? `Public. Anyone in ${(c.sharedTeamIds ?? []).length ? 'its teams' : 'the team'} can read and join.` : 'Private. Only members can see it.'}</Fact>{((c.sharedTeamIds ?? []).length > 0 || (c.canManage && c.slug !== 'general' && !c.archivedAt && many)) && <Fact name="Teams"><Teams c={c} /></Fact>}{c.posting === 'admins' && <Fact name="Posting">Only channel admins can post.</Fact>}
       {mark && <Fact name="Marking"><span className="sh-mark-chip" style={{ background: mark.background, color: mark.color }}>{mark.label}</span></Fact>}
       {!!c.accessPolicy?.all.length && <Fact name="Access rules"><ul className="sh-rule-list">{c.accessPolicy.all.map((r, i) => <li key={i}><span className="mono">{r.attr}</span> {r.op === 'in' ? 'is one of' : r.op === 'not_in' ? 'is none of' : 'includes all of'} <span className="mono">{r.values.join(', ')}</span></li>)}</ul></Fact>}
       {c.retentionDays !== null && <Fact name="Kept for">{c.retentionDays} days</Fact>}<Fact name="Created">{dayTime(c.createdAt)}{by && ` by ${displayName(by)}`}</Fact></dl>}
+    <ReceiptSwitch c={c} joined={joined} />
     <div className="panel-acts">{c.canManage && !direct && <Button onClick={() => setEdit(true)}><Pencil size={15} />Edit channel</Button>}<Button onClick={() => void copyLink('/c/' + c.id)}><Link2 size={15} />Copy link</Button>
       {c.canManage && !direct && <a className="btn" href={`/api/v1/channels/${c.id}/export?format=csv`} download><Download size={15} />Export messages</a>}
       {joined && !direct && <Button onClick={() => void leaveChannel(c.id).then((ok) => { if (ok) { openPanel(null); if (location.pathname.startsWith('/c/' + c.id)) go('/catch-up') } })}><LogOut size={15} />Leave</Button>}{c.canManage && !direct && c.slug !== 'general' && <Button kind="danger" onClick={() => void archive()}><Archive size={15} />{c.archivedAt ? 'Unarchive' : 'Archive'}</Button>}</div></div>
@@ -84,7 +86,34 @@ function Pins({ c }: { c: MyChannel }) {
   const unpin = async (m: Message) => { l.setData((d) => d && { ...d, items: d.items.filter((x) => x.id !== m.id) }); try { await api.del(`/messages/${m.id}/pin`) } catch (e) { l.reload(); fail(e) } }
   return <Load from={l}>{(d) => d.items.length ? <ul className="sh-list">{d.items.map((m) => <li key={m.id} className="sh-list-row"><Pinned m={m} />{c.canPost && <IconButton small label="Unpin" onClick={() => void unpin(m)}><PinOff size={16} /></IconButton>}</li>)}</ul> : <Empty title="No pinned messages">Pin a message from its menu to keep it easy to find for everyone here.</Empty>}</Load>
 }
-function Pinned({ m }: { m: Message }) { const u = useUser(m.userId); return <div className="sh-list-main"><button className="cu-line sh-plain" onClick={() => go('/m/' + m.id)}><b className="cu-who truncate">{m.props?.overrideName || displayName(u)}</b><time className="cu-at num">{stamp(m.createdAt)}</time></button><Suspense fallback={m.body}><Markdown text={m.body} compact /></Suspense>{m.files.map((f) => <a key={f.id} className="small" href={'/api/v1/files/' + f.id} download={f.name}>{f.name}</a>)}</div> }
+// Which teams have this channel. Everyone in it may know who can read what they write.
+function Teams({ c }: { c: MyChannel }) {
+  const l = useLoad((s) => channelTeams(c.id, s), [c.id, (c.sharedTeamIds ?? []).length]), shared = l.data?.items.filter((t) => !t.home) ?? []
+  const end = async (t: ChannelTeam) => { if (!(await ask({ title: `End sharing with ${t.name}?`, body: t.members ? 'People who are here only through that team lose the channel and its history at once.' : 'That team no longer sees this channel.', action: 'End sharing', danger: true }))) return; try { await api.del(`/channels/${c.id}/teams/${t.id}`); toast(`No longer shared with ${t.name}.`) } catch (e) { fail(e) } }
+  return <>{l.data && !shared.length && <span>Only {l.data.items[0]?.name}. </span>}{shared.length > 0 && <ul className="sh-teams">{l.data!.items.map((t) => <li key={t.id}><span className="grow"><b>{t.name}</b><span className="small muted sh-block">{t.home ? 'Runs this channel' : t.members === 1 ? '1 person is here' : `${t.members} people are here`}</span></span>{t.canEnd && <Button small onClick={() => void end(t)}>End sharing</Button>}</li>)}</ul>}
+    {l.error && <p className="error small">{l.error}</p>}{c.canManage && c.slug !== 'general' && !c.archivedAt && <button className="sh-linkish" onClick={() => openDialog({ kind: 'share', channelId: c.id })}>{shared.length ? 'Share with another team' : 'Share with a team'}</button>}</>
+}
+function ReceiptSwitch({ c, joined }: { c: MyChannel; joined: boolean }) {
+  const allowed = useStore((s) => !!s.settings?.allowReceipts), on = c.receiptsSince != null, direct = isDirect(c), may = joined && !c.archivedAt && (direct || c.canManage); const [busy, setBusy] = useState(false)
+  if (!allowed || !joined || (!may && !on) || (direct && c.memberIds.length === 1)) return null
+  const flip = async (v: boolean) => { setBusy(true); try { const r = await api.patch<MyChannel>('/channels/' + c.id, { receipts: v }); putChannel(r) } catch (e) { fail(e) } finally { setBusy(false) } }
+  const text = on ? 'Everyone here can see who has read a message, for messages sent since this was turned on.' : 'When this is on, everyone here can see who has read each new message.'
+  return <div className="set-row"><span className="grow"><b>Read receipts</b><span className="small muted sh-block">{text}</span></span>{may && <Switch label="Read receipts" checked={on} disabled={busy} onChange={(v) => void flip(v)} />}</div>
+}
+
+const byRecency = (a: Marked, b: Marked) => b.message.seq - a.message.seq
+function Decisions({ c }: { c: MyChannel }) {
+  const page = async (cursor?: string, s?: AbortSignal) => { const r = await api.get<List<Marked> & { users: User[] }>(`/channels/${c.id}/marks`, { cursor }, s); addUsers(r.users); return r }; const l = useLoad((s) => page(undefined, s), [c.id])
+  useEffect(() => on('message.updated', (d: { message: Message }) => { if (d.message.channelId === c.id && (d.message.props.mark || l.data?.items.some((x) => x.message.id === d.message.id))) l.reload() }), [c.id, l.data, l.reload])
+  return <Load from={l}>{(d) => d.items.length ? <ul className="sh-list">{[...d.items].sort(byRecency).map((x) => <li key={x.message.id} className="sh-list-row"><Settled x={x} /></li>)}{d.nextCursor && <li className="sh-list-more"><Button onClick={() => page(d.nextCursor).then((r) => l.setData((y) => y && { ...r, items: [...y.items, ...r.items] })).catch(fail)}>Show more</Button></li>}</ul>
+    : <Empty title="Nothing decided here yet">Open a message’s menu and choose Mark as a decision, or mark a reply as the answer. It is then listed here with who said it and when.</Empty>}</Load>
+}
+function Settled({ x: { message: m, root } }: { x: Marked }) {
+  const u = useUser(m.userId), k = m.props.mark!, asked = root && !root.deletedAt && !root.burnSeconds ? root.body : ''
+  return <div className={'sh-list-main sh-settled' + (k.ended ? ' past' : '')}><button className="sh-line" onClick={() => go('/m/' + m.id)}>{k.kind === 'answer' ? <CircleCheck size={15} aria-hidden /> : <Stamp size={15} aria-hidden />}<b className="truncate">{k.kind === 'answer' ? 'Answer' : k.ended ? 'Earlier decision' : 'Decision'} from {m.props.overrideName || displayName(u)}</b><time className="num">{stamp(m.createdAt)}</time></button>
+    {asked && <p className="sh-asked truncate">{k.kind === 'answer' ? 'To' : 'In'} “<Suspense>{asked.split('\n')[0]}</Suspense>”</p>}<Suspense fallback={m.body}><Markdown text={m.body} compact /></Suspense>{k.ended && <p className="small muted">No longer stands since {stamp(k.ended)}.</p>}</div>
+}
+function Pinned({ m }: { m: Message }) { const u = useUser(m.userId); return <div className="sh-list-main"><button className="sh-line" onClick={() => go('/m/' + m.id)}><b className="truncate">{m.props?.overrideName || displayName(u)}</b><time className="num">{stamp(m.createdAt)}</time></button><Suspense fallback={m.body}><Markdown text={m.body} compact /></Suspense>{m.files.map((f) => <a key={f.id} className="small" href={'/api/v1/files/' + f.id} download={f.name}>{f.name}</a>)}</div> }
 
 interface ChannelFile { file: FileInfo; messageId: ID; userId: ID; createdAt: string }
 function FilesTab({ c }: { c: MyChannel }) {

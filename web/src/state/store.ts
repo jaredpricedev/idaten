@@ -21,9 +21,10 @@ export interface State {
   threadInfo: Record<ID, ThreadInfo> // root id → my place in that thread
   myCall: ID | null // channel whose call I am in, from this tab
   viewing: ID | null // channel on screen
+  receipts: Record<ID, Record<ID, number>> // channel or thread root → person → read up to this seq; only where receipts are on
   newFrom: Record<ID, number> // channelId → seq the "New" line sits after, fixed while the channel stays open
 }
-export const useStore = create<State>(() => ({ phase: 'loading', error: '', settings: null, me: null, teams: {}, channels: {}, sections: {}, users: {}, groups: {}, emoji: {}, drafts: {}, messages: {}, timelines: {}, threads: {}, threadUnread: 0, catchUpCount: 0, catchUp: null, typing: {}, threadInfo: {}, myCall: null, viewing: null, newFrom: {} }))
+export const useStore = create<State>(() => ({ phase: 'loading', error: '', settings: null, me: null, teams: {}, channels: {}, sections: {}, users: {}, groups: {}, emoji: {}, drafts: {}, messages: {}, timelines: {}, threads: {}, threadUnread: 0, catchUpCount: 0, catchUp: null, typing: {}, threadInfo: {}, myCall: null, viewing: null, receipts: {}, newFrom: {} }))
 export const useShared = <T,>(f: (s: State) => T) => useStore(useShallow(f))
 export const get = useStore.getState
 export const set = useStore.setState
@@ -38,6 +39,10 @@ export function channelTitle(c: Pick<MyChannel, 'kind' | 'name'> & { memberIds?:
   if (c.kind !== 'dm' && c.kind !== 'group') return c.name
   const o = (c.memberIds ?? []).filter((i) => i !== s.me?.id); return o.length ? o.map((i) => displayName(s.users[i])).join(', ') : displayName(s.me) + ' (you)'
 }
+/** Does this channel show up in a team: its own, or one it is shared with. */
+export const inTeam = (c: Pick<Channel, 'teamId' | 'sharedTeamIds'>, team: ID | null | undefined) => !!team && (c.teamId === team || !!c.sharedTeamIds?.includes(team))
+/** The team I work in when I am in this channel: its own when I am in it, else the one it reaches me through. */
+export const myTeamIn = (c: Pick<Channel, 'teamId' | 'sharedTeamIds'> | undefined, s = get()): ID | null => (!c?.teamId ? null : [c.teamId, ...(c.sharedTeamIds ?? [])].find((t) => s.teams[t]?.role) ?? c.teamId)
 
 // ───── start
 interface Bootstrap { me: Me; teams: Team[]; channels: MyChannel[]; sections: Record<ID, SidebarSection[]>; users: User[]; drafts: Draft[]; groups: Group[]; emoji: { name: string; fileId: ID }[]; eventId: number; threadUnread: number; catchUpCount: number }
@@ -86,7 +91,7 @@ const since = (l: Message[], fits: (m: Message) => boolean) => { const after = l
 const inChannel = (ch: ID) => (m: Message) => m.channelId === ch && (!m.rootId || !!m.props?.broadcast)
 /** Broadcast copies of a burn-on-read message never carry its text; keep what this reader has already been shown. */
 const revealed = (n: Message, o?: LocalMessage): Message => (o && n.burnSeconds && n.burned && !o.burned && (o.body || o.files.length) ? { ...n, body: o.body, files: o.files, props: o.props, burned: false, expiresAt: o.expiresAt } : n)
-export function putMessages(l: Message[]) { if (!l.length) return; set((s) => { const m = { ...s.messages }; for (const x of l) { const o = m[x.id]; m[x.id] = o ? { ...x, saved: x.saved || o.saved } : x }; return { messages: m } }); need(l.flatMap((m) => [m.userId, ...(m.repliers ?? [])])) }
+export function putMessages(l: Message[]) { if (!l.length) return; set((s) => { const m = { ...s.messages }; for (const x of l) { const o = m[x.id]; m[x.id] = o ? { ...x, saved: x.saved || o.saved } : x }; return { messages: m } }); need(l.flatMap((m) => [m.userId, ...(m.repliers ?? []), m.props?.mark?.by, m.props?.moved?.by])) }
 const setLine = (k: Key, id: ID, p: Partial<Timeline>) => set((s) => ({ [k]: { ...s[k], [id]: { ...(s[k][id] ?? EMPTY), ...p } } }) as Partial<State>)
 
 /** Load the newest page, or the page around a seq for permalinks. */
@@ -97,6 +102,16 @@ export async function loadTimeline(ch: ID, around?: number) {
     const pend = (get().timelines[ch]?.ids ?? []).filter((i) => { const m = get().messages[i]; return m?.pending || m?.failed })
     setLine('timelines', ch, { ids: sorted([...p.messages.map((m) => m.id), ...pend, ...(p.hasNewer ? [] : since(p.messages, inChannel(ch)))]), loaded: true, loading: false, hasOlder: p.hasOlder, hasNewer: p.hasNewer })
   } catch (e) { setLine('timelines', ch, { loading: false, error: (e as Error).message }) }
+}
+/** Reads the part of a channel that is on screen again, keeping the rows that are still there. */
+async function rereadTimeline(ch: ID) {
+  const t = get().timelines[ch]; if (!t?.loaded) return
+  const seqs = t.ids.map((i) => get().messages[i]?.seq ?? 0).filter(Boolean)
+  setLine('timelines', ch, { ids: t.ids.filter((i) => get().messages[i]) })
+  try { const p = await api.get<MessagePage>(`/channels/${ch}/messages`, { limit: Math.min(200, Math.max(50, t.ids.length)), ...(t.hasNewer && seqs.length ? { around: seqs[seqs.length >> 1] } : {}) }); addUsers(p.users); putMessages(p.messages)
+    const pend = (get().timelines[ch]?.ids ?? []).filter((i) => { const m = get().messages[i]; return m?.pending || m?.failed })
+    setLine('timelines', ch, { ids: sorted([...p.messages.map((m) => m.id), ...pend, ...(p.hasNewer ? [] : since(p.messages, inChannel(ch)))]), hasOlder: p.hasOlder, hasNewer: p.hasNewer })
+  } catch { setLine('timelines', ch, { loaded: false }); void loadTimeline(ch) }
 }
 export async function loadMore(ch: ID, dir: 'older' | 'newer') {
   const t = get().timelines[ch]; if (!t?.loaded || t.loading || !(dir === 'older' ? t.hasOlder : t.hasNewer)) return
@@ -167,6 +182,10 @@ export function markRead(ch: ID, seq: number) {
   set((s) => ({ channels: patch(s.channels, ch, { lastReadSeq: seq, unread: 0, mentionCount: 0 }) })); clearTimeout(readTimers.get(ch)); readTimers.set(ch, window.setTimeout(() => api.post(`/channels/${ch}/read`, { seq }).catch(() => {}), 250))
 }
 export async function markUnread(ch: ID, seq: number) { set((s) => ({ newFrom: { ...s.newFrom, [ch]: seq - 1 } })); await api.post(`/channels/${ch}/read`, { seq: seq - 1 }) }
+// ───── read receipts
+export const loadReceipts = (ch: ID, root?: ID) => { const key = root ?? ch; return api.get<{ since: number | null; items: { userId: ID; seq: number }[] }>(`/channels/${ch}/receipts`, { root }).then((r) => { need(r.items.map((x) => x.userId)); set((s) => ({ receipts: { ...s.receipts, [key]: Object.fromEntries(r.items.map((x) => [x.userId, x.seq])) } })) }) }
+const readTo = (key: ID, l: { userId: ID; seq: number }[]) => set((s) => (s.receipts[key] ? { receipts: { ...s.receipts, [key]: { ...s.receipts[key], ...Object.fromEntries(l.map((x) => [x.userId, x.seq])) } } } : {}))
+
 export async function refreshCatchUp() { const c = await api.get<CatchUp>('/catch-up'); addUsers(c.users); set({ catchUp: c, catchUpCount: c.items.length }); return c }
 
 // ───── drafts: kept locally at once, synced to other devices shortly after
@@ -201,7 +220,8 @@ export async function reloadTeam() { const e = await load(); return e }
 const sound = () => {}
 on('signed-out', () => { disconnect(); set({ phase: 'signed-out', me: null }) })
 on('message.new', (d: { message: Message; user: User; mentions: ID[] }) => {
-  if (d.user) addUsers([d.user]); arrive(d.message); const s = get(); const m = d.message; const c = s.channels[m.channelId]; if (!c) return
+  if (d.user) addUsers([d.user]); arrive(d.message); const s = get(); const m = d.message; readTo(m.rootId ?? m.channelId, [{ userId: m.userId, seq: m.seq }]) // whoever writes has read what is above
+  const c = s.channels[m.channelId]; if (!c) return
   const typing = { ...s.typing[draftKey(m.channelId, m.rootId)] }; delete typing[m.userId]; set({ typing: { ...s.typing, [draftKey(m.channelId, m.rootId)]: typing } })
   if (m.rootId && !m.props?.broadcast) return
   const mine = m.userId === s.me?.id
@@ -211,6 +231,23 @@ on('message.updated', (d: { message: Message }) => { const old = get().messages[
 on('message.deleted', (d: { id: ID }) => { const m = get().messages[d.id]; if (!m) return; if (m.replyCount) set((s) => ({ messages: patch(s.messages, d.id, { deletedAt: new Date().toISOString(), body: '', files: [], reactions: [], props: {} }) })); else drop(m) })
 on('reaction.changed', (d) => set((s) => ({ messages: patch(s.messages, d.messageId, { reactions: d.reactions }) })))
 on('message.acked', (d) => set((s) => ({ messages: patch(s.messages, d.messageId, { acks: d.acks }) })))
+on('receipts', (d: { channelId: ID; rootId: ID | null; reads: { userId: ID; seq: number }[] }) => readTo(d.rootId ?? d.channelId, d.reads))
+/** Messages went to another place. Their copies here are out of date: drop them, and read again what is on screen. */
+on('messages.moved', (d: { channelId: ID | null; toChannelId: ID | null; messageIds: ID[]; rootId: ID | null; oldRootIds: ID[] }) => {
+  const gone = new Set(d.messageIds), old = get(), chans = [d.channelId, d.toChannelId].filter((x): x is ID => !!x), roots = new Set([...d.oldRootIds, ...(d.rootId ? [d.rootId] : []), ...d.messageIds])
+  set((s) => ({
+    messages: Object.fromEntries(Object.entries(s.messages).filter(([i]) => !gone.has(i))),
+    timelines: Object.fromEntries(Object.entries(s.timelines).filter(([i]) => !chans.includes(i) || i === s.viewing)),
+    threads: Object.fromEntries(Object.entries(s.threads).filter(([i]) => !roots.has(i))),
+  }))
+  if (old.viewing && chans.includes(old.viewing)) void rereadTimeline(old.viewing)
+  emitMoved(roots)
+  for (const c of chans) if (get().channels[c]?.unread || get().channels[c]?.mentionCount) setTimeout(() => fetchChannel(c).catch(() => {}), Math.random() * 2000)
+})
+const movedSubs = new Set<(roots: Set<ID>) => void>()
+/** For an open thread: tells it that some of these conversations changed place. */
+export const onMoved = (f: (roots: Set<ID>) => void) => { movedSubs.add(f); return () => { movedSubs.delete(f) } }
+const emitMoved = (roots: Set<ID>) => movedSubs.forEach((f) => f(roots))
 on('thread.read', (d: { rootId: ID; seq: number }) => set((s) => ({ threadInfo: patch(s.threadInfo, d.rootId, { lastReadSeq: d.seq }) })))
 on('thread.updated', (d) => { set((s) => ({ messages: patch(s.messages, d.rootId, { replyCount: d.replyCount, lastReplyAt: d.lastReplyAt, repliers: d.repliers }) })); need(d.repliers) })
 on('channel.read', (d) => set((s) => ({ channels: patch(s.channels, d.channelId, { lastReadSeq: d.seq, unread: d.unread, mentionCount: d.mentionCount }) })))

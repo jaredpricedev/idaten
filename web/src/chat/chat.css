@@ -44,7 +44,7 @@
 .edited { padding: 0; border: 0; background: none; color: var(--ink-3); font-size: var(--t-xs); } button.edited:hover { text-decoration: underline; } .msg-body > .edited { margin-left: 6px; } .msg-body:has(> .edited) :is([data-src]:not(.folded), [data-src]:not(.folded) > .md, [data-src]:not(.folded) > .md > p:last-child) { display: inline; }
 .msg-context { display: flex; align-items: center; gap: 5px; max-width: 100%; padding: 0; border: 0; background: none; color: var(--ink-2); font-size: var(--t-sm); } .msg-context:hover { color: var(--ink); text-decoration: underline; } .msg-context svg { flex: none; }
 .msg-note, .tomb, .burn-note { color: var(--ink-2); font-size: var(--t-sm); } .tomb { display: flex; align-items: center; gap: 6px; font-style: italic; }
-.sys { min-height: 24px; } .sys-body { display: flex; align-items: baseline; gap: var(--s2); color: var(--ink-2); font-size: var(--t-sm); } .sys-body .md-at:not(.me) { background: none; padding: 0; color: inherit; } .sys-body .md-at.me { background: none; box-shadow: none; padding: 0; color: inherit; }
+.sys { min-height: 24px; } .sys-body > .msg-time { flex: none; } .sys-body { display: flex; align-items: baseline; gap: var(--s2); color: var(--ink-2); font-size: var(--t-sm); } .sys-body .md-at:not(.me) { background: none; padding: 0; color: inherit; } .sys-body .md-at.me { background: none; box-shadow: none; padding: 0; color: inherit; }
 .msg-call { display: flex; align-items: center; gap: var(--s3); max-width: 380px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r2); } .msg-call > svg { color: var(--ink-2); }
 .bar-hot { position: absolute; z-index: 3; top: -14px; right: var(--s4); display: flex; gap: 1px; padding: 2px; border: 1px solid var(--line-strong); border-radius: var(--r2); background: var(--raised); box-shadow: 0 1px 4px #0002; user-select: none; } .item:first-child .bar-hot { top: 2px; }
 
@@ -98,3 +98,11 @@
 @media (max-width: 760px) { .thread-wide { display: none; } .item[data-hot] .bar-hot .bar-em { display: none; } }
 @media (hover: none) { .cmp-bar .icon-btn, .cmp-marks .icon-btn { width: 34px; height: 34px; } .cmp-send { width: 40px; height: 34px; } .react { height: 30px; } }
 @media (hover: none) { .menu-item kbd { display: none; } }
+
+/* marks, moves and receipts */
+.msg-mark.firm { color: var(--accent); font-weight: 650; } .msg-mark.good { color: var(--ok); font-weight: 650; } button.msg-mark { padding: 0; border: 0; background: none; } button.msg-mark:hover { color: var(--ink); text-decoration: underline; }
+.msg-under { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); } .msg-under:empty { display: none; }
+.answered { display: inline-flex; align-items: center; gap: 6px; max-width: min(100%, 620px); min-height: 30px; padding: 3px 0; border: 0; background: none; color: var(--ink-2); font-size: var(--t-sm); text-align: left; } .answered strong { color: var(--ok); font-weight: 650; } .answered svg { flex: none; color: var(--ok); } .answered:hover { color: var(--ink); } .answered:hover strong { text-decoration: underline; }
+.readby { padding: 0; border: 0; background: none; color: var(--ink-3); font-size: var(--t-xs); line-height: 18px; } button.readby:hover { color: var(--ink); text-decoration: underline; } .msg-main > .readby { display: block; margin-top: 2px; }
+.roster-in section + section { margin-top: var(--s2); }
+.ch-shared { flex: none; padding: 0; border: 0; background: none; color: var(--ink-3); font-size: var(--t-xs); } .ch-shared:hover { color: var(--ink); text-decoration: underline; }

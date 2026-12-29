@@ -4,7 +4,7 @@ import { Bell, CircleUser, KanbanSquare, List, MessagesSquare } from 'lucide-rea
 import { AskHost, Button, Empty, Flag, Skeleton, TipProvider, Toasts } from '@/ui'
 import { api } from '@/api/client'
 import type { Me } from '@/api/types'
-import { applyPrefs, get, start, useStore } from '@/state/store'
+import { applyPrefs, get, inTeam, myTeamIn, start, useStore } from '@/state/store'
 import { openDialog, openPanel, usePanel } from '@/state/panel'
 import { useLink } from '@/state/socket'
 import { SectionName, Sidebar } from './Sidebar'
@@ -12,7 +12,7 @@ import { Banners, Marked } from './Banners'
 import { Dialogs } from './Dialogs'
 import { SignIn, Terms } from './SignIn'
 import { PHONE, useMedia, Wait } from './hooks'
-import { closeDrawer, go, openDrawer, step, switchTeam, useNav, visited } from './nav'
+import { closeDrawer, currentTeam, go, openDrawer, step, switchTeam, useNav, visited } from './nav'
 import { startNotifications } from './notify'
 import { recover } from './recover'
 import './shell.css'
@@ -79,8 +79,8 @@ function useZone() {
 
 /** Keeps the team and the recent list in step with the address. */
 function Track() {
-  const [loc] = useLocation(); const id = loc.startsWith('/c/') ? loc.split('/')[2] : null; const team = useStore((s) => (id ? s.channels[id]?.teamId : null)), known = useStore((s) => !!id && !!s.channels[id])
-  useEffect(() => { if (id && known) { visited(id); if (team) switchTeam(team) } }, [id, team, known])
+  const [loc] = useLocation(); const id = loc.startsWith('/c/') ? loc.split('/')[2] : null; const team = useStore((s) => (id ? myTeamIn(s.channels[id], s) : null)), known = useStore((s) => !!id && !!s.channels[id])
+  useEffect(() => { if (id && known) { visited(id); if (team && !inTeam(get().channels[id], currentTeam())) switchTeam(team) } }, [id, team, known])
   return null
 }
 

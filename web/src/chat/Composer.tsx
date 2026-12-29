@@ -8,7 +8,7 @@ import { EmojiPicker } from '@/lib/emoji'
 import { Markdown, mentionsIn } from '@/lib/markdown'
 import { openDialog, openPanel, type AppDialog } from '@/state/panel'
 import { send as socketSend, useLink } from '@/state/socket'
-import { channelTitle, displayName, draftKey, saveDrafts, sendMessage, setDraft, useShared, useStore } from '@/state/store'
+import { channelTitle, displayName, draftKey, myTeamIn, saveDrafts, sendMessage, setDraft, useShared, useStore } from '@/state/store'
 import { Button, IconButton, Menu, Popover, Spinner, cx, toast, type MenuEntry } from '@/ui'
 import { FileIcon } from './Files'
 import { Editor, teamCommands, type EditorHandle } from './Editor'
@@ -57,7 +57,7 @@ export function Composer({ ref, channel, rootId = null, onSent, onUp, autoFocus 
     const t = text.trim(), cmd = /^\/([\w-]+)(\s|$)/.exec(t)
     if (cmd && !ready.length) {
       setBusy(true); setNote(null)
-      try { const known = !channel.teamId || (await teamCommands(channel.teamId)).some((c) => c.trigger === cmd[1].toLowerCase()); if (!known) { setNote({ text: `There is no command /${cmd[1]}. Type / to see the commands.`, error: true, plain: true }); return }
+      try { const known = !channel.teamId || (await teamCommands(myTeamIn(channel)!)).some((c) => c.trigger === cmd[1].toLowerCase()); if (!known) { setNote({ text: `There is no command /${cmd[1]}. Type / to see the commands.`, error: true, plain: true }); return }
         const r = await api.post<{ ephemeral?: string; message?: Message; open?: string }>(`/channels/${channel.id}/commands`, { text: t, rootId }); reset(); if (r.ephemeral) setNote({ text: r.ephemeral }); if (r.open) follow(r.open, channel.id); if (r.message) onSent()
       } catch (e) { setNote({ text: (e as Error).message, error: true }) } finally { setBusy(false); ed.current?.focus() }
       return

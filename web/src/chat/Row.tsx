@@ -9,7 +9,8 @@ import { openDialog, openPanel } from '@/state/panel'
 import { discardFailed, displayName, retrySend, useStore, type LocalMessage } from '@/state/store'
 import { Avatar, Button, IconButton, cx } from '@/ui'
 import { Files } from './Files'
-import { Ack, Attachments, Burning, CallNote, Cards, Previews, Reactions, Replies, Sealed, useOwed } from './Parts'
+import { Ack, Answered, Attachments, Burning, CallNote, Cards, MarkTag, MovedTag, Previews, Reactions, Replies, Sealed, useOwed } from './Parts'
+import { ReadBy } from './Receipts'
 import { EditBox } from './EditBox'
 import { isWaiting, openThread, toggleReaction, toggleSaved } from './actions'
 
@@ -36,7 +37,7 @@ function Time({ m, short }: { m: LocalMessage; short?: boolean }) {
 const dayAndMonth = new Intl.DateTimeFormat([], { month: 'long', day: 'numeric' })
 export function DayLine({ at }: { at: string }) { const n = daysAgo(at); return <div className="day" role="separator" aria-label={dayName(at)}><span>{dayName(at)}{n < 2 && n >= 0 && <span className="day-date"> {dayAndMonth.format(new Date(at))}</span>}</span></div> }
 
-export const MessageItem = memo(function MessageItem({ id, prev, isNew, editing }: { id: ID; prev?: ID; isNew?: boolean; editing?: boolean }) {
+export const MessageItem = memo(function MessageItem({ id, prev, isNew, editing, reads }: { id: ID; prev?: ID; isNew?: boolean; editing?: boolean; reads?: boolean }) {
   const m = useStore((s) => s.messages[id]), host = useContext(HostCtx)
   const code = useStore((s) => codeOf(prev ? s.messages[prev] : undefined, s.messages[id]))
   const [hot, setHot] = useState(false)
@@ -47,23 +48,23 @@ export const MessageItem = memo(function MessageItem({ id, prev, isNew, editing 
   return <div className="item" data-mid={id} data-hot={hot ? '' : undefined} onPointerEnter={over} onPointerMove={hot ? undefined : over} onPointerLeave={(e) => { if (!e.currentTarget.querySelector(':focus-visible')) setHot(false) }} onFocus={() => { if (!hot && document.activeElement?.matches(':focus-visible')) setHot(true) }} onBlur={blur}>
     {day && <DayLine at={m.createdAt} />}
     {isNew && <div className="newline" role="separator" aria-label="New messages"><span>New</span></div>}
-    {quiet(m) ? <SystemRow m={m} /> : <Row m={m} same={same} editing={!!editing} hot={hot && !editing && !isWaiting(m) && !m.deletedAt} />}
+    {quiet(m) ? <SystemRow m={m} /> : <Row m={m} same={same} reads={!!reads} editing={!!editing} hot={hot && !editing && !isWaiting(m) && !m.deletedAt} />}
   </div>
 })
 
 function SystemRow({ m }: { m: Message }) { return <div className="msg sys" role="article" tabIndex={-1} data-row aria-label={plainText(m.body)}><span className="msg-gutter" /><div className="sys-body"><Markdown text={m.body} /><Time m={m} /></div></div> }
 
-function Row({ m, same, editing, hot }: { m: LocalMessage; same: boolean; editing: boolean; hot: boolean }) {
+function Row({ m, same, reads, editing, hot }: { m: LocalMessage; same: boolean; reads: boolean; editing: boolean; hot: boolean }) {
   const host = useContext(HostCtx), user = useStore((s) => s.users[m.userId]), owed = useOwed(m)
   const name = m.props.overrideName || displayName(user), gone = !!m.deletedAt || !!m.props.dataRemoved
   const person = () => openPanel({ kind: 'user', userId: m.userId })
   return <article className={cx('msg', same && 'same', m.pending && 'pending', m.failed && 'failed', m.pinnedAt && 'pinned', owed && 'owed')} tabIndex={-1} data-row aria-label={`${name}, ${clock(m.createdAt)}`}>
     <div className="msg-gutter">{same ? <Time m={m} short /> : <button type="button" className="msg-face" onClick={person} tabIndex={-1} aria-hidden><Avatar user={m.props.overrideName ? { id: m.props.overrideName, username: m.props.overrideName, displayName: m.props.overrideName, avatarFileId: null } : user} src={m.props.overrideIcon?.startsWith('/') ? m.props.overrideIcon : undefined} size={36} /></button>}</div>
     <div className="msg-main">
-      {(!same || !!m.pinnedAt || m.saved) && <div className="msg-head">
+      {(!same || !!m.pinnedAt || m.saved || !!m.props.mark || !!m.props.moved) && <div className="msg-head">
         {!same && <><button type="button" className="msg-name" onClick={person}>{name}</button>{(user?.kind === 'bot' || m.props.overrideName) && <span className="msg-tag">Bot</span>}{user?.isGuest && <span className="msg-tag">Guest</span>}{user?.statusEmoji && <span title={user.statusText}><Emoji name={user.statusEmoji} size={14} /></span>}<Time m={m} /></>}
         {m.priority && <span className={cx('msg-prio', m.priority)}>{m.priority === 'urgent' ? <Siren size={14} aria-hidden /> : <TriangleAlert size={14} aria-hidden />}{m.priority === 'urgent' ? 'Urgent' : 'Important'}</span>}
-        {m.pinnedAt && <span className="msg-mark"><Pin size={13} aria-hidden />Pinned</span>}{m.saved && <span className="msg-mark"><Bookmark size={13} aria-hidden fill="currentColor" />Saved</span>}
+        <MarkTag m={m} /><MovedTag m={m} />{m.pinnedAt && <span className="msg-mark"><Pin size={13} aria-hidden />Pinned</span>}{m.saved && <span className="msg-mark"><Bookmark size={13} aria-hidden fill="currentColor" />Saved</span>}
       </div>}
       {m.props.broadcast && m.rootId && host.place === 'channel' && <Context m={m} />}
       {gone ? <p className="tomb">{m.props.dataRemoved ? 'This message was removed by an administrator.' : 'This message was deleted.'}</p>
@@ -79,7 +80,8 @@ function Row({ m, same, editing, hot }: { m: LocalMessage; same: boolean; editin
           {m.ackRequested && !isWaiting(m) && <Ack m={m} />}
           <Reactions m={m} pick={(el) => host.pick(m.id, el)} />
         </>}
-      {host.place === 'channel' && !m.rootId && <Replies m={m} open={() => openThread(m)} />}
+      {!m.rootId && (host.place === 'channel' ? <div className="msg-under"><Replies m={m} open={() => openThread(m)} /><Answered m={m} /></div> : <Answered m={m} />)}
+      {reads && !m.pending && !m.failed && <ReadBy m={m} thread={host.place === 'thread'} />}
       {m.failed && <div className="msg-failed" role="alert"><span>Not sent. {m.failed}</span><Button small onClick={() => retrySend(m.id)}>Try again</Button><Button small kind="quiet" onClick={() => discardFailed(m.id)}>Discard</Button></div>}
     </div>
     {hot && <Toolbar m={m} />}
