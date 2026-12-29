@@ -9,6 +9,7 @@ services:
       POSTGRES_USER: muster
       POSTGRES_DB: muster
       POSTGRES_PASSWORD: ${DB_PASSWORD}
+    networks: {default: {aliases: [muster-db]}}  # "db" is Mattermost's, on the network they share
     volumes: [db:/var/lib/postgresql/data]
     healthcheck:
       test: [CMD, pg_isready, -U, muster]
@@ -35,7 +36,7 @@ services:
       MUSTER_PUBLIC_URL: ${PUBLIC_URL}
       MUSTER_LISTEN: ":8090"
       MUSTER_OPS_LISTEN: ":9090"
-      MUSTER_DATABASE_URL: postgres://muster:${DB_PASSWORD}@db:5432/muster?sslmode=disable
+      MUSTER_DATABASE_URL: postgres://muster:${DB_PASSWORD}@muster-db:5432/muster?sslmode=disable
       MUSTER_ENCRYPTION_KEY: ${ENCRYPTION_KEY}
       MUSTER_LOCAL_LOGIN: "true"
       MUSTER_STORAGE_DRIVER: disk
