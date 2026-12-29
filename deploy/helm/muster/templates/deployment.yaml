@@ -1,3 +1,4 @@
+{{- include "muster.prepare" . -}}
 {{- $name := include "muster.name" . -}}
 {{- $keys := dict "encryption-key" "MUSTER_ENCRYPTION_KEY" "oidc-client-secret" "MUSTER_OIDC_CLIENT_SECRET" "s3-access-key" "MUSTER_S3_ACCESS_KEY" "s3-secret-key" "MUSTER_S3_SECRET_KEY" "smtp-username" "MUSTER_SMTP_USERNAME" "smtp-password" "MUSTER_SMTP_PASSWORD" "jira-service-token" "MUSTER_JIRA_SERVICE_TOKEN" "jira-webhook-secret" "MUSTER_JIRA_WEBHOOK_SECRET" "ai-api-key" "MUSTER_AI_API_KEY" "vapid-private-key" "MUSTER_VAPID_PRIVATE_KEY" "turn-secret" "MUSTER_CALLS_TURN_SECRET" -}}
 {{- define "muster.secretEnv" -}}
@@ -16,9 +17,13 @@ spec:
   replicas: {{ .Values.replicas }}
   {{- end }}
   revisionHistoryLimit: 5
+  {{- if and (eq .Values.storage.driver "disk") (not .Values.storage.disk.existingClaim) (not (has "ReadWriteMany" .Values.storage.disk.accessModes)) }}
+  strategy: {type: Recreate}   # one pod at a time can hold the volume
+  {{- else }}
   strategy:
     type: RollingUpdate
     rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  {{- end }}
   selector:
     matchLabels: {{- include "muster.selector" . | nindent 6 }}
   template:
@@ -45,13 +50,20 @@ spec:
         fsGroup: 10001
         fsGroupChangePolicy: OnRootMismatch
         seccompProfile: {type: RuntimeDefault}
+      {{- $same := include "muster.selector" . | fromYaml | toJson }}
+      {{- if eq .Values.topologySpread.node "ScheduleAnyway" }}
+      # Different nodes where possible. A soft spread constraint would do nothing here: the scheduler ignores all of them
+      # on nodes without a zone label, and three pods can end up on one node.
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm: {topologyKey: kubernetes.io/hostname, matchLabelKeys: [pod-template-hash], labelSelector: {matchLabels: {{ $same }}}}
+      {{- end }}
       topologySpreadConstraints:
-        {{- range $k, $w := dict "topology.kubernetes.io/zone" .Values.topologySpread.zone "kubernetes.io/hostname" .Values.topologySpread.node }}
-        - maxSkew: 1
-          topologyKey: {{ $k }}
-          whenUnsatisfiable: {{ $w }}
-          matchLabelKeys: [pod-template-hash]
-          labelSelector: {matchLabels: {{ include "muster.selector" $ | fromYaml | toJson }}}
+        - {maxSkew: 1, topologyKey: topology.kubernetes.io/zone, whenUnsatisfiable: {{ .Values.topologySpread.zone }}, matchLabelKeys: [pod-template-hash], labelSelector: {matchLabels: {{ $same }}}}
+        {{- if eq .Values.topologySpread.node "DoNotSchedule" }}
+        - {maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: DoNotSchedule, matchLabelKeys: [pod-template-hash], labelSelector: {matchLabels: {{ $same }}}}
         {{- end }}
       initContainers:
         # Migrations take a lock, run once, and are additive, so old and new pods can overlap during a rollout.
@@ -69,6 +81,21 @@ spec:
             capabilities: {drop: [ALL]}
           resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 256Mi}}
           volumeMounts: {{- include "muster.mounts" . | nindent 12 }}
+        {{- if (.Values.trial).enabled }}
+        # Makes the first account of a trial. Once there is an admin it changes nothing.
+        - name: first-admin
+          image: {{ include "muster.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [admin, -first, {{ .Values.trial.username | quote }}, {{ .Values.trial.email | quote }}]
+          envFrom: [{configMapRef: {name: {{ $name }}}}]
+          env:
+            {{- include "muster.env" . | nindent 12 }}
+            {{- include "muster.secretEnv" (dict "secret" .Values.secret.existingSecret "keys" $keys) | nindent 12 }}
+            - {name: MUSTER_ADMIN_PASSWORD, valueFrom: {secretKeyRef: {name: {{ .Values.secret.existingSecret }}, key: admin-password}}}
+          securityContext: *locked
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 256Mi}}
+          volumeMounts: {{- include "muster.mounts" . | nindent 12 }}
+        {{- end }}
       containers:
         - name: muster
           image: {{ include "muster.image" . }}

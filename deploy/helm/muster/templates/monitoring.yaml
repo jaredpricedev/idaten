@@ -1,3 +1,4 @@
+{{- include "muster.prepare" . -}}
 {{- $name := include "muster.name" . -}}
 {{- $m := .Values.monitoring -}}
 {{- if $m.serviceMonitor.enabled }}

@@ -6,12 +6,29 @@ One Deployment. Every pod is the same: it serves the interface, the API and the 
 
 Pods stay in step through an ordered event log in PostgreSQL. Each pod listens for new entries and passes them to its own clients. A client remembers the last entry it saw, so when a pod restarts it reconnects to another one and receives exactly what it missed.
 
+## Try it on a cluster
+
+Any cluster with a default storage class will do. Nothing else has to exist beforehand: this brings its own small PostgreSQL, a volume for files, made-up secrets and an admin account.
+
+```bash
+docker build -t registry.example.mil/platform/muster:0.1.0 .
+docker push registry.example.mil/platform/muster:0.1.0        # or load it onto the nodes: kind load docker-image, k3s ctr images import
+helm install muster deploy/helm/muster -n muster --create-namespace \
+  --set trial.enabled=true,image.repository=registry.example.mil/platform/muster
+```
+
+Helm then prints the next steps: a port-forward, the address, and the command that shows the password. With the images on the nodes it takes about ten seconds from `helm install` until you can sign in.
+
+To let others in, add `publicUrl=http://chat.example.mil,ingress.enabled=true`. In an air gap, mirror `docker.io/library/postgres:16` too and set `trial.database.image`.
+
+A trial is one pod and one database without backups, and `helm uninstall` deletes its messages and files. It makes its secrets in the cluster at the first install, so use Helm or Flux for it, not a tool that only renders the chart, such as Argo CD.
+
 ## Before you install
 
 1. A PostgreSQL 16+ database, or CloudNativePG in the cluster (`cnpg.enabled=true` creates one).
-2. An S3 bucket. Ceph RGW and MinIO both work through the standard API.
+2. An S3 bucket. Ceph RGW and others work through the standard API.
 3. A Keycloak client. Import `deploy/keycloak/realm-muster.json` or copy its client into your realm. See `deploy/keycloak/`.
-4. A Secret, or a Vault path the Vault Secrets Operator can read:
+4. A Secret named `muster`, or a Vault path the Vault Secrets Operator can read:
 
 | Key | Needed | How to make it |
 |---|---|---|
@@ -25,13 +42,29 @@ Pods stay in step through an ordered event log in PostgreSQL. Each pod listens f
 
 ## Install
 
-```bash
-helm upgrade --install muster oci://registry.example.mil/platform/charts/muster \
-  --namespace muster --create-namespace -f values.yaml
-kubectl -n muster rollout status deploy/muster
+```yaml
+# values.yaml: all that is needed for three pods, a database with a standby, S3 and Keycloak
+publicUrl: https://chat.example.mil
+image: {repository: registry.example.mil/platform/muster}
+oidc: {issuer: https://keycloak.example.mil/realms/platform}
+cnpg: {enabled: true, instances: 3}
+storage: {s3: {endpoint: https://s3.example.mil, bucket: muster}}
+ingress: {enabled: true, tlsSecret: chat-tls}        # or httpRoute, for a Gateway
+trustedProxies: [10.42.0.0/16]                       # where the ingress or gateway pods are
 ```
 
-With Flux, start from `deploy/flux/release.yaml`.
+```bash
+kubectl create namespace muster
+kubectl -n muster create secret generic muster --from-literal=encryption-key="$(openssl rand -base64 32)" \
+  --from-literal=oidc-client-secret=… --from-literal=s3-access-key=… --from-literal=s3-secret-key=…
+helm upgrade --install muster oci://registry.example.mil/platform/charts/muster -n muster -f values.yaml
+kubectl -n muster rollout status deploy/muster
+helm -n muster test muster
+```
+
+If a setting is missing, misspelled or does not fit the cluster, Helm lists every problem at once and installs nothing. If a secret is missing, the notes after the install say which key, with the command to add it; the pods wait for it and then start. With Flux, start from `deploy/flux/release.yaml`.
+
+**A smaller image.** `--build-arg RUNTIME_IMAGE=scratch` leaves out the operating system: half the size, and nothing in it for a scanner to report but Muster itself. It needs the `/tmp` that the chart provides, and has no shell for `kubectl exec`; `kubectl exec … -- muster` still works.
 
 ## Behavior worth knowing
 
@@ -39,7 +72,9 @@ With Flux, start from `deploy/flux/release.yaml`.
 
 **Database pooling.** `LISTEN` does not work through a transaction pooler. If `database.uriKey` points at a PgBouncer or CNPG Pooler, set `database.listenUriKey` to a direct connection. Each pod uses one extra connection for it. Size `max_connections` for `(replicas + 1) × (database.maxConns + 1)`.
 
-**Database failover.** During a CNPG switchover pods report not ready for a few seconds and recover without a restart. Messages typed meanwhile stay in the browser and are sent once the database answers; an idempotency key stops duplicates.
+**Database failover.** During a CNPG switchover pods report not ready for a few seconds and recover without a restart. Messages typed meanwhile stay in the browser and are sent once the database answers; an idempotency key stops duplicates. When the database's node loses its power, CloudNativePG needs about a minute to notice and promote the standby, and then posting works again at once and live messages within about 5 seconds. It gives up on a connection attempt after 5 seconds (`connect_timeout` in the database URL changes that) and on a connection that has gone silent after 15.
+
+**Where the pods run.** On different nodes when there is room, and in different zones when the nodes carry a zone label. `topologySpread.node: DoNotSchedule` makes it a rule: a pod then waits rather than share a node.
 
 **Keycloak outage.** People who are signed in stay signed in until their session ends. New sign-ins wait for Keycloak.
 
@@ -85,6 +120,13 @@ Reliability, with 1,000 clients and 60 messages/s on two servers. No message was
 | Every database connection cut, twice | 0.55 s |
 | The previous version serving on the new database, then replaced | 0.98 s |
 | Earlier: 400 clients, three pods in Kubernetes, a rolling update with every database connection cut | 1.3 s |
+
+The database's node switched off without warning, with three pods and a CloudNativePG standby on three nodes. Time after the standby had taken over:
+
+| | Before | Now |
+|---|---|---|
+| Posting works again | 64 s on one pod, not within 3 minutes on the other | at once |
+| Live messages arrive again | not within 3 minutes | 1 to 5 s |
 
 Attachments: 10,000 messages, each with a file (screenshots, photos, logs, documents, some of 12 MB; 9.8 GB in all), sent 64 at a time as fast as the server would take them, with 500 people connected. A four-processor lab machine that also ran the database, the load tool and another Muster:
 

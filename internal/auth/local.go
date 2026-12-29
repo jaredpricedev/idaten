@@ -125,8 +125,19 @@ var usernameRule = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
 // CreateAdmin makes a local system admin, or resets one: muster admin <username> <email>, password on stdin.
 func CreateAdmin(ctx context.Context, app *core.App, args []string, in io.Reader) error {
+	if len(args) > 0 && args[0] == "-first" { // an install runs this at every start: once somebody is admin, it changes nothing
+		args = args[1:]
+		var have bool
+		if err := app.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE 'system_admin'=ANY(roles) AND deactivated_at IS NULL)`).Scan(&have); err != nil {
+			return err
+		}
+		if have {
+			app.Log.Info("there is an admin already; nothing to do")
+			return nil
+		}
+	}
 	if len(args) != 2 {
-		return errors.New("usage: muster admin <username> <email>, with the password on stdin")
+		return errors.New("usage: muster admin [-first] <username> <email>, with the password on stdin or in MUSTER_ADMIN_PASSWORD")
 	}
 	name, email := strings.ToLower(args[0]), strings.ToLower(args[1])
 	if !usernameRule.MatchString(name) || name == "all" || name == "here" || name == "channel" {

@@ -41,6 +41,17 @@ bin/muster serve
 
 For a Jira to play with: `go run ./test/fakejira -listen :8190 -webhook 'http://127.0.0.1:8080/hooks/jira?secret=dev'`, then link your account with the token `alice-pat`. For a real Keycloak: `test/keycloak/README.md`.
 
+## Try it on Kubernetes
+
+Build and push the image as below, then:
+
+```bash
+helm install muster deploy/helm/muster -n muster --create-namespace \
+  --set trial.enabled=true,image.repository=registry.example.mil/platform/muster
+```
+
+That brings its own database and an admin account, and prints how to sign in. [docs/OPERATIONS.md](docs/OPERATIONS.md) has the values for a real installation.
+
 ## Build the image
 
 ```bash

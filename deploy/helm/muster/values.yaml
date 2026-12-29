@@ -1,8 +1,18 @@
-# The only required values: publicUrl, secret.existingSecret (or vault), and a database.
+# To try it, one setting is enough:  --set trial.enabled=true
+# To run it for real, set publicUrl, oidc.issuer, a database, storage.s3 and a secret. docs/OPERATIONS.md has a complete example.
+# Whatever is missing is listed in one message before anything is installed.
+
 publicUrl: ""                      # https://chat.example.mil
 
+trial:                             # one pod with its own small PostgreSQL, a file volume, made-up secrets and an admin account
+  enabled: false                   # not for production: one database without backups, and `helm uninstall` deletes everything
+  username: admin                  # the first account; its password is in the secret <release>-trial
+  email: admin@muster.local
+  database: {image: docker.io/library/postgres:16, size: 5Gi, storageClass: ""}
+  filesSize: 10Gi
+
 image:
-  repository: registry.example.mil/platform/muster
+  repository: ""                   # where you pushed the image, e.g. registry.example.mil/platform/muster; a released chart has this filled in
   tag: ""                          # defaults to the chart's appVersion
   digest: ""                       # sha256:…; wins over tag. Promote by digest.
   pullPolicy: IfNotPresent
@@ -56,7 +66,7 @@ cnpg:                              # or create a CloudNativePG cluster with this
 storage:
   driver: s3                       # s3, or disk with a ReadWriteMany volume
   s3: {endpoint: "", region: us-east-1, bucket: "", prefix: "", pathStyle: true}
-  disk: {existingClaim: "", size: 50Gi, storageClass: "", accessModes: [ReadWriteMany]}
+  disk: {existingClaim: "", size: 50Gi, storageClass: "", accessModes: []}   # empty: ReadWriteOnce for one pod, ReadWriteMany for more
 
 jira: {url: "", flavor: datacenter}
 smtp: {host: "", port: 587, from: "", tls: starttls}

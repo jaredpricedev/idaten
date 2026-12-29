@@ -1,7 +1,4 @@
-{{- $h := include "muster.host" . -}}
-{{- if and (not .Values.oidc.issuer) (not .Values.localLogin) }}{{ fail "set oidc.issuer (or localLogin=true for a trial)" }}{{ end }}
-{{- if and (eq .Values.storage.driver "s3") (not .Values.storage.s3.bucket) }}{{ fail "storage.s3.bucket and storage.s3.endpoint are required when storage.driver=s3" }}{{ end }}
-{{- if and (eq .Values.storage.driver "disk") (gt (int .Values.replicas) 1) (not (has "ReadWriteMany" .Values.storage.disk.accessModes)) }}{{ fail "storage.driver=disk with more than one replica needs a ReadWriteMany volume; use s3, or set replicas=1" }}{{ end }}
+{{- include "muster.prepare" . -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:
