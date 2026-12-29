@@ -194,7 +194,7 @@ func (s *messages) forgetChanges(ctx context.Context) error {
 
 // ───────── changed after I had read it
 
-// unseenEdits is the texts others changed after the member of row cm had read them. How that is known is in 0019_edits.sql.
+// unseenEdits is the texts others changed after the member of row cm had read them. How that is known is in 0018_changes.sql.
 const unseenEdits = `unseen_edits(cm.channel_id,cm.user_id,cm.last_read_seq,cm.edits_checked,cm.edits_unseen) e`
 
 const editedSQL = `(SELECT count(*) FROM (SELECT 1 FROM ` + unseenEdits + ` LIMIT 20) q)`

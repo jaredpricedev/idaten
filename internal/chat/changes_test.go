@@ -723,6 +723,9 @@ func TestCatchUpListsChannelsWithOnlyEdits(t *testing.T) {
 	if got := catchUp(); got != "town 0 1 false" {
 		t.Fatal(got)
 	}
+	// Somebody joining is not something to read.
+	w.Exec(`INSERT INTO messages(id,seq,channel_id,user_id,kind,body) VALUES($1,nextval('message_seq'),$2,$3,'system','@alice joined')`, core.NewID(), w.announced, w.alice.ID)
+	w.Exec(`UPDATE channels SET last_seq=(SELECT max(seq) FROM messages) WHERE id=$1`, w.announced)
 	w.send(w.alice, w.secret, "hello")
 	if got := catchUp(); got != "secret 1 0 true, town 0 1 false" {
 		t.Fatal(got)
