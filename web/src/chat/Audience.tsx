@@ -40,7 +40,8 @@ async function load(id: ID) {
 }
 /** Something changed. Bursts become one request, and many people hearing of it do not all ask in the same instant. */
 function changed(id: ID, spread = 800) { if (watched.has(id)) later(id, Math.max(200 + Math.random() * spread, 2000 - (Date.now() - (asked.get(id) ?? 0)))) }
-const allChanged = () => { for (const id of watched.keys()) changed(id, 3000) }
+/** The same for what every open window hears. Counting a team of thousands takes the server some milliseconds, so a few thousand windows spread out. */
+const allChanged = () => { for (const id of watched.keys()) later(id, Math.max(500 + Math.random() * 10000, 10000 - (Date.now() - (asked.get(id) ?? 0)))) }
 /** Looked at, or about to matter: ask again if the answer has some age. Not every change reaches every reader. */
 const freshen = (id: ID) => { if (watched.has(id) && Date.now() - (asked.get(id) ?? 0) > 20000) later(id, 0) }
 
@@ -48,7 +49,9 @@ on('channel.member_added', (d) => changed(d.channelId))
 on('channel.member_removed', (d) => changed(d.channelId))
 on('channel.updated', (d) => changed(d.channel.id)) // shared, unshared, made private, or a new access rule
 on('membership.changed', (d) => (d.channelId ? changed(d.channelId) : allChanged()))
-for (const t of ['team.member_added', 'team.member_removed', 'team.updated', 'user.updated']) on(t, allChanged) // a person deactivated, made a guest, or given a role
+for (const t of ['team.member_added', 'team.member_removed', 'team.updated']) on(t, allChanged)
+// People change their status all day. Only an account that was closed, or became or stopped being a guest, can change a count.
+on('user.updated', (d) => { for (const id of watched.keys()) { const a = useAudiences.getState().by[id]; if (a && (d.user.deactivatedAt || d.user.isGuest !== a.guests.includes(d.user.id))) changed(id, 10000) } })
 let connected = false
 on('hello', () => { if (connected) allChanged(); connected = true })
 on('signed-out', () => { useAudiences.setState({ by: {}, failed: {} }); asked.clear(); connected = false })

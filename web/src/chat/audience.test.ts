@@ -7,9 +7,9 @@ const a = (over: Partial<Audience>): Audience => ({ people: 12, members: 12, tea
 
 describe('who can read, in words', () => {
   it('says members only where nobody can walk in', () => {
-    expect(lineText(a({}))).toBe('Only the 12 members can read this')
+    expect(lineText(a({}))).toBe('The 12 members can read this')
     expect(lineText(a({ people: 1, members: 1 }))).toBe('Only you can read this')
-    expect(lineText(a({ guestCount: 1 }))).toBe('Only the 12 members can read this, 1 of them a guest')
+    expect(lineText(a({ guestCount: 1 }))).toBe('The 12 members can read this, 1 of them a guest')
   })
   it('names the one team of a public channel, and counts guests', () => {
     expect(lineText(a({ people: 48, teams: [team('Platform', 46)], guestCount: 2 }))).toBe('48 people in Platform can read this, 2 of them guests')

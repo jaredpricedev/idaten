@@ -7,7 +7,7 @@ const people = (n: number) => (n === 1 ? '1 person' : `${n.toLocaleString('en')}
 export function audienceLine(a: Audience): { lead: string; name: string; tail: string } {
   const guests = a.guestCount === 0 || a.people < 2 ? '' : a.guestCount === 1 ? ', 1 of them a guest' : `, ${a.guestCount.toLocaleString('en')} of them guests`
   // Only a public channel has teams whose people can walk in; without them, membership is the only way.
-  if (!a.teams.length) return { lead: a.people === 1 ? 'Only you can read this' : `Only the ${a.people.toLocaleString('en')} members can read this`, name: '', tail: guests }
+  if (!a.teams.length) return { lead: a.people === 1 ? 'Only you can read this' : `The ${a.people.toLocaleString('en')} members can read this`, name: '', tail: guests }
   if (a.teams.length > 1) return { lead: `${people(a.people)} in ${a.teams.length} teams can read this`, name: '', tail: guests }
   return { lead: `${people(a.people)} in `, name: a.teams[0].name, tail: ' can read this' + guests }
 }
