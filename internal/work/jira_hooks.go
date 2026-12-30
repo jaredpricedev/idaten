@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -131,7 +131,7 @@ func (s *jiraSvc) ingest(ctx context.Context, raw *jiraRaw, changes []jiraChange
 
 // bot is the account that subscription and comment posts come from.
 func (s *jiraSvc) bot(ctx context.Context) (*core.User, error) {
-	for _, name := range []string{"jira", "jira-bot", "muster-jira"} {
+	for _, name := range []string{"jira", "jira-bot", "idaten-jira"} {
 		_, err := s.app.DB.Exec(ctx, `INSERT INTO users(id,username,email,display_name,kind,auth_source) VALUES($1,$2,$2||'@bots.invalid','Jira','bot','bot') ON CONFLICT DO NOTHING`, core.NewID(), name)
 		if err != nil {
 			return nil, err
@@ -288,7 +288,7 @@ func (s *jiraSvc) post(ctx context.Context, sub, channel core.ID, i JiraIssue, l
 // toThreads copies a new Jira comment into the threads linked to the issue.
 func (s *jiraSvc) toThreads(ctx context.Context, i JiraIssue, ch jiraChange) error {
 	if _, ok := s.copiedFrom(ch.comment.Body); ok {
-		return nil // it came from Muster
+		return nil // it came from Idaten
 	}
 	rows, err := s.app.DB.Query(ctx, `SELECT l.message_id,l.channel_id,m.user_id,l.created_at FROM jira_links l JOIN messages m ON m.id=l.message_id AND m.deleted_at IS NULL
 		JOIN channels c ON c.id=l.channel_id AND c.archived_at IS NULL WHERE l.issue_key=$1 AND l.sync_comments`, i.Key)
@@ -446,7 +446,7 @@ func (s *jiraSvc) webhook(c *core.Ctx) error {
 	return c.NoContent()
 }
 
-// poll asks what changed, for installs where Jira cannot reach Muster. It needs the service token.
+// poll asks what changed, for installs where Jira cannot reach Idaten. It needs the service token.
 func (s *jiraSvc) poll(ctx context.Context) error {
 	a := s.service()
 	if a == nil {
@@ -590,7 +590,7 @@ func (s *jiraSvc) copyReply(ctx context.Context, key string, id core.ID, attempt
 		return "gave up after three days", false, nil
 	}
 	if files > 0 {
-		body += "\n(" + itoa(files) + " file(s) attached in Muster)"
+		body += "\n(" + itoa(files) + " file(s) attached in Idaten)"
 	}
 	marker := s.marker() + id.String()
 	// notice tells the thread once, per person, why replies are not reaching Jira.

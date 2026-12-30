@@ -10,8 +10,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"muster/internal/core"
-	"muster/internal/ws"
+	"idaten/internal/core"
+	"idaten/internal/ws"
 
 	"github.com/jackc/pgx/v5"
 )

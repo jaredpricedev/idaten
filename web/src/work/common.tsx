@@ -100,9 +100,9 @@ function PickerList({ label, options, search, onPick, loading, note }: { label: 
 export function useTeam(): [Team | undefined, (id: ID) => void, Team[]] {
   const teams = useShared((s) => Object.values(s.teams).filter((t) => t.role && !t.archivedAt).sort((a, b) => a.name.localeCompare(b.name)))
   const last = useStore((s) => s.me?.prefs.lastTeamId)
-  const [pick, setPick] = useState(() => localStorage.getItem('muster.work.team') ?? '')
+  const [pick, setPick] = useState(() => localStorage.getItem('idaten.work.team') ?? '')
   const team = teams.find((t) => t.id === pick) ?? teams.find((t) => t.id === last) ?? teams[0]
-  return [team, (id) => { localStorage.setItem('muster.work.team', id); setPick(id) }, teams]
+  return [team, (id) => { localStorage.setItem('idaten.work.team', id); setPick(id) }, teams]
 }
 export async function teamMembers(teamId: ID, q = '') {
   const r = await api.get<List<{ user: User }>>(`/teams/${teamId}/members`, { q })

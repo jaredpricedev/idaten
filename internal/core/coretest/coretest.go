@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"muster/internal/config"
-	"muster/internal/core"
-	"muster/internal/db"
+	"idaten/internal/config"
+	"idaten/internal/core"
+	"idaten/internal/db"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -34,13 +34,16 @@ type Env struct {
 func New(t testing.TB, register ...func(*core.App)) *Env {
 	t.Helper()
 	ctx := context.Background()
-	base := os.Getenv("MUSTER_TEST_DATABASE_URL")
+	base := os.Getenv("IDATEN_TEST_DATABASE_URL")
+	needed := base != "" || os.Getenv("CI") != "" // a pipeline that skips everything would look like one that passed
 	if base == "" {
-		base = "postgres://muster@127.0.0.1:5433/postgres?sslmode=disable"
+		base = "postgres://idaten@127.0.0.1:5433/postgres?sslmode=disable"
 	}
 	name := "mt_" + core.NewID().String()[24:]
 	adm, err := pgx.Connect(ctx, base)
-	if err != nil {
+	if err != nil && needed {
+		t.Fatalf("no Postgres: %v", err)
+	} else if err != nil {
 		t.Skipf("no Postgres: %v", err)
 	}
 	if _, err := adm.Exec(ctx, `CREATE DATABASE `+name); err != nil {
@@ -55,7 +58,7 @@ func New(t testing.TB, register ...func(*core.App)) *Env {
 	if _, err := db.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	pub, _ := url.Parse("http://muster.test")
+	pub, _ := url.Parse("http://idaten.test")
 	cfg := &config.Config{PublicURL: pub, DatabaseURL: u.String(), ListenDSN: u.String(), EncryptionKey: bytes.Repeat([]byte{7}, 32), PodName: "test-" + name, MaxUploadBytes: 32 << 20, DrainTimeout: time.Second, SessionTTL: time.Hour}
 	cfg.Calls.Enabled, cfg.Calls.MaxParticipants = true, 8
 	app, err := core.New(cfg, pool, slog.New(slog.NewTextHandler(io.Discard, nil)))

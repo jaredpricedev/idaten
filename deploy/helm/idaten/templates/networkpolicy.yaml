@@ -1,14 +1,14 @@
-{{- include "muster.prepare" . -}}
+{{- include "idaten.prepare" . -}}
 {{- if .Values.networkPolicy.enabled }}
 {{- $np := .Values.networkPolicy -}}
 {{- if eq $np.flavor "cilium" }}
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: {{ include "muster.name" . }}
-  labels: {{- include "muster.labels" . | nindent 4 }}
+  name: {{ include "idaten.name" . }}
+  labels: {{- include "idaten.labels" . | nindent 4 }}
 spec:
-  endpointSelector: {matchLabels: {{ include "muster.selector" . | fromYaml | toJson }}}
+  endpointSelector: {matchLabels: {{ include "idaten.selector" . | fromYaml | toJson }}}
   ingress:
     - fromEntities: [ingress]          # Cilium's Gateway API and Ingress proxy
       toPorts: [{ports: [{port: "8080", protocol: TCP}]}]
@@ -25,7 +25,7 @@ spec:
   egress:
     - toEndpoints: [{matchLabels: {k8s:io.kubernetes.pod.namespace: kube-system, k8s-app: kube-dns}}]
       toPorts: [{ports: [{port: "53", protocol: ANY}], rules: {dns: [{matchPattern: "*"}]}}]
-    - toEndpoints: [{matchLabels: {{ ternary (dict "cnpg.io/cluster" (printf "%s-db" (include "muster.name" .))) $np.databaseSelector .Values.cnpg.enabled | toJson }}}]
+    - toEndpoints: [{matchLabels: {{ ternary (dict "cnpg.io/cluster" (printf "%s-db" (include "idaten.name" .))) $np.databaseSelector .Values.cnpg.enabled | toJson }}}]
       toPorts: [{ports: [{port: "5432", protocol: TCP}]}]
     {{- with $np.egressFQDNs }}
     - toFQDNs: {{- range . }}
@@ -40,10 +40,10 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ include "muster.name" . }}
-  labels: {{- include "muster.labels" . | nindent 4 }}
+  name: {{ include "idaten.name" . }}
+  labels: {{- include "idaten.labels" . | nindent 4 }}
 spec:
-  podSelector: {matchLabels: {{ include "muster.selector" . | fromYaml | toJson }}}
+  podSelector: {matchLabels: {{ include "idaten.selector" . | fromYaml | toJson }}}
   policyTypes: [Ingress, Egress]
   ingress:
     - ports: [{port: 8080, protocol: TCP}]

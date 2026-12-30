@@ -1,6 +1,6 @@
 // Page changes that have not reached the server yet, kept in IndexedDB so they survive a reload.
 // Every call is allowed to fail (private window, full disk): editing then carries on from memory only.
-const DB = 'muster-pages', STORE = 'updates'
+const DB = 'idaten-pages', STORE = 'updates'
 export interface Unsent { key?: number; owner: string; data: Uint8Array }
 
 let db: Promise<IDBDatabase> | null = null

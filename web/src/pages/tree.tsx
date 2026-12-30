@@ -80,14 +80,14 @@ export function PageTree({ pages, current, canEdit, actions }: { pages: Page[]; 
   }
 
   const dragOver = (e: DragEvent, p: Page) => {
-    if (!canEdit || !e.dataTransfer.types.includes('text/muster-page')) return
+    if (!canEdit || !e.dataTransfer.types.includes('text/idaten-page')) return
     e.preventDefault()
     const r = e.currentTarget.getBoundingClientRect(), y = (e.clientY - r.top) / r.height
     setDrop({ id: p.id, where: y < 0.3 ? 'before' : y > 0.7 ? 'after' : 'inside' })
   }
   const dropped = (e: DragEvent, target: Page) => {
     e.preventDefault()
-    const p = pages.find((x) => x.id === e.dataTransfer.getData('text/muster-page'))
+    const p = pages.find((x) => x.id === e.dataTransfer.getData('text/idaten-page'))
     const where = drop?.where ?? 'inside'
     setDrop(null)
     if (!p || p === target) return
@@ -101,7 +101,7 @@ export function PageTree({ pages, current, canEdit, actions }: { pages: Page[]; 
       const has = !!kids.get(p.id)?.length
       return <li key={p.id} id={'pg-row-' + p.id} role="treeitem" aria-level={depth + 1} aria-posinset={index + 1} aria-setsize={size} aria-selected={p.id === current} aria-expanded={has ? !closed.has(p.id) : undefined}
         tabIndex={p.id === tabStop ? 0 : -1} className={cx('pg-row', p.id === current && 'on', drop?.id === p.id && 'drop-' + drop.where)} style={{ paddingLeft: 6 + depth * 16 }}
-        draggable={canEdit && renaming !== p.id} onDragStart={(e) => { e.dataTransfer.setData('text/muster-page', p.id); e.dataTransfer.effectAllowed = 'move' }}
+        draggable={canEdit && renaming !== p.id} onDragStart={(e) => { e.dataTransfer.setData('text/idaten-page', p.id); e.dataTransfer.effectAllowed = 'move' }}
         onDragOver={(e) => dragOver(e, p)} onDragLeave={() => setDrop(null)} onDrop={(e) => dropped(e, p)} onKeyDown={(e) => key(e, p)} onFocus={() => setFocus(p.id)} onClick={() => actions.open(p)}>
         {has ? <button type="button" className="pg-twist" tabIndex={-1} aria-label={closed.has(p.id) ? 'Show subpages' : 'Hide subpages'} onClick={(e) => { e.stopPropagation(); toggle(p.id, !closed.has(p.id)) }}>{closed.has(p.id) ? <ChevronRight size={14} /> : <ChevronDown size={14} />}</button> : <span className="pg-twist" />}
         <span className="pg-emoji" aria-hidden>{p.emoji || <FileText size={15} />}</span>

@@ -14,7 +14,7 @@ import { keyRe, useJiraStatus } from './jira'
 
 interface Project { key: string; name: string }
 interface IssueType { id: string; name: string; icon: string; fields: JiraField[] }
-const remember = (k: string, v?: string) => (v === undefined ? localStorage.getItem('muster.work.' + k) ?? '' : (localStorage.setItem('muster.work.' + k, v), v))
+const remember = (k: string, v?: string) => (v === undefined ? localStorage.getItem('idaten.work.' + k) ?? '' : (localStorage.setItem('idaten.work.' + k, v), v))
 const OWN = new Set(['summary', 'description', 'project', 'issuetype', 'reporter'])
 
 /** First line of a message as a title, without Markdown marks. */

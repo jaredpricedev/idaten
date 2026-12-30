@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 type section struct {
@@ -382,7 +382,7 @@ func exportChannel(c *core.Ctx) error {
 	}
 	defer rows.Close()
 	// Written to a file first: a reader who takes the reply slowly must not hold a database connection meanwhile.
-	f, err := os.CreateTemp("", "muster-channel-*")
+	f, err := os.CreateTemp("", "idaten-channel-*")
 	if err != nil {
 		return err
 	}

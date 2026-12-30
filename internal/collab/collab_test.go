@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"muster/internal/collab"
-	"muster/internal/core"
-	"muster/internal/core/coretest"
-	"muster/internal/ws"
+	"idaten/internal/collab"
+	"idaten/internal/core"
+	"idaten/internal/core/coretest"
+	"idaten/internal/ws"
 
 	"github.com/coder/websocket"
 )
@@ -58,7 +58,7 @@ func setup(t *testing.T) *fx {
 	f := &fx{msg: &messages{props: map[core.ID]map[string]any{}}}
 	f.Env = coretest.New(t, func(app *core.App) {
 		app.Messages = f.msg
-		app.Cfg.PublicURL.Host = "muster.test"
+		app.Cfg.PublicURL.Host = "idaten.test"
 		f.hub = ws.Register(app)
 		collab.Register(app)
 	})

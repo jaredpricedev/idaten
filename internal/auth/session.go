@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -27,7 +27,7 @@ func (s *service) authenticate(r *http.Request) (*core.User, *core.Session, erro
 		u, err := s.tokenUser(r.Context(), strings.TrimSpace(h[7:]))
 		return u, nil, err
 	}
-	raw := s.cookie(r, "muster_session")
+	raw := s.cookie(r, "idaten_session")
 	if raw == "" {
 		return nil, nil, core.ErrUnauthenticated
 	}
@@ -100,7 +100,7 @@ func (s *service) tokenUser(ctx context.Context, token string) (*core.User, erro
 		return nil, err
 	}
 	if !vouched {
-		return nil, &core.Error{Status: 401, Code: "sign_in_required", Msg: fmt.Sprintf("This access token is paused because its owner has not signed in through %s recently. Sign in to Muster in a browser and it works again.", s.app.Cfg.OIDC.Name)}
+		return nil, &core.Error{Status: 401, Code: "sign_in_required", Msg: fmt.Sprintf("This access token is paused because its owner has not signed in through %s recently. Sign in to Idaten in a browser and it works again.", s.app.Cfg.OIDC.Name)}
 	}
 	if used == nil || time.Since(*used) > time.Minute {
 		if _, err := s.app.DB.Exec(ctx, `UPDATE access_tokens SET last_used_at=now() WHERE id=$1`, id); err != nil {
@@ -111,7 +111,7 @@ func (s *service) tokenUser(ctx context.Context, token string) (*core.User, erro
 	return u, nil
 }
 
-// The rules for access token t of user u. $1 is MUSTER_TOKEN_REQUIRES_LOGIN_WITHIN in seconds and $2 the required groups.
+// The rules for access token t of user u. $1 is IDATEN_TOKEN_REQUIRES_LOGIN_WITHIN in seconds and $2 the required groups.
 // A bot stops with its owner. A Keycloak person must have been in a required group, and been vouched for by the
 // provider recently; bots and local accounts have no provider to ask.
 const (
@@ -169,7 +169,7 @@ func (s *service) newSession(c *core.Ctx, uid core.ID, sid, idToken, refresh str
 		idtArg = idToken
 	}
 	err := s.app.Tx(ctx, func(tx *core.Tx) error {
-		if old := s.cookie(c.R, "muster_session"); old != "" {
+		if old := s.cookie(c.R, "idaten_session"); old != "" {
 			rows, err := tx.Query(ctx, `DELETE FROM sessions WHERE token_hash=$1 RETURNING id,user_id`, core.HashToken(old))
 			if err != nil {
 				return err
@@ -185,7 +185,7 @@ func (s *service) newSession(c *core.Ctx, uid core.ID, sid, idToken, refresh str
 	if err != nil {
 		return err
 	}
-	s.setCookie(c, "muster_session", secret, s.app.Cfg.SessionTTL)
+	s.setCookie(c, "idaten_session", secret, s.app.Cfg.SessionTTL)
 	if c.User, err = s.app.UserByID(ctx, uid); err != nil {
 		return err
 	}
@@ -195,7 +195,7 @@ func (s *service) newSession(c *core.Ctx, uid core.ID, sid, idToken, refresh str
 		method = "oidc"
 	}
 	s.app.Audit(c, "login", "user", uid.String(), map[string]any{"method": method}, "success")
-	s.app.Metrics.Inc("muster_auth_logins_total", "method", method, "outcome", "success")
+	s.app.Metrics.Inc("idaten_auth_logins_total", "method", method, "outcome", "success")
 	return nil
 }
 

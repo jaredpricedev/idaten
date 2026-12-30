@@ -22,11 +22,11 @@ func (s *Server) seed() {
 		{name: "alice", display: "Alice Nguyen", account: "test-account-alice", email: "alice@example.test"},
 		{name: "bob", display: "Bob Okafor", account: "test-account-bob", email: "bob@example.test"},
 		{name: "carol", display: "Carol Reyes", account: "test-account-carol", email: "carol@example.test"},
-		{name: "svc-muster", display: "Muster service account", account: "test-account-svc", email: "svc@example.test"},
+		{name: "svc-idaten", display: "Idaten service account", account: "test-account-svc", email: "svc@example.test"},
 	}
-	s.tokens = map[string]string{"alice-pat": "alice", "bob-pat": "bob", "service-pat": "svc-muster"}
+	s.tokens = map[string]string{"alice-pat": "alice", "bob-pat": "bob", "service-pat": "svc-idaten"}
 	s.projects = []*project{
-		{key: "PLAT", name: "Platform engineering", members: map[string]bool{"alice": true, "bob": true, "carol": true, "svc-muster": true}},
+		{key: "PLAT", name: "Platform engineering", members: map[string]bool{"alice": true, "bob": true, "carol": true, "svc-idaten": true}},
 		{key: "SEC", name: "Security findings", members: map[string]bool{"alice": true, "carol": true}},
 	}
 	now := time.Now().UTC().Truncate(time.Millisecond)
@@ -54,7 +54,7 @@ func (s *Server) seed() {
 	add("PLAT", "Bug", "Hubble relay restarts after Cilium 1.17 upgrade", "To Do", "Medium", "", harden.key, 27, "Restarts every few hours with a TLS handshake error.", "cilium")
 	e := add("PLAT", "Task", "Rotate the Vault root CA before it expires", "To Do", "Highest", "alice", harden.key, 12, "The intermediate expires in 60 days. Plan the overlap window.", "vault", "pki")
 	add("PLAT", "Bug", "Vault agent injector fails after pod restart", "In Progress", "High", "bob", harden.key, 6, "Injector webhook times out when the leader changes.", "vault")
-	f := add("PLAT", "Task", "Move Muster and GitLab databases to CloudNativePG", "In Progress", "Medium", "carol", "", 20, "CNPG with barman backups to the on-prem object store.", "cnpg", "database")
+	f := add("PLAT", "Task", "Move Idaten and GitLab databases to CloudNativePG", "In Progress", "Medium", "carol", "", 20, "CNPG with barman backups to the on-prem object store.", "cnpg", "database")
 	g := add("PLAT", "Bug", "CNPG replica lag alert fires during nightly backup", "To Do", "Low", "", "", 70, "Lag peaks at 90 s while the base backup runs.", "cnpg", "alerting")
 	add("PLAT", "Task", "Write the Flux bootstrap runbook for air-gapped sites", "Done", "Low", "bob", "", 140, "Include how to seed the OCI registry.", "docs", "airgap")
 	h := add("PLAT", "Story", "Keycloak group sync for cluster RBAC", "To Do", "Medium", "alice", "", 60, "Map Keycloak groups to ClusterRoleBindings through the OIDC groups claim.", "keycloak")

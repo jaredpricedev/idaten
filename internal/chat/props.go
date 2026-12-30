@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 // maxProps bounds what one message carries beside its text. Properties are indexed and sent to every member.

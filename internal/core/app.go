@@ -19,7 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"muster/internal/config"
+	"idaten/internal/config"
 )
 
 type App struct {
@@ -160,7 +160,7 @@ type Execer interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
-const emitSQL = `WITH e AS (INSERT INTO events(type,audience,target,except_user,data) VALUES($1,$2,$3,$4,$5) RETURNING id) SELECT pg_notify('muster_ev', '') FROM e`
+const emitSQL = `WITH e AS (INSERT INTO events(type,audience,target,except_user,data) VALUES($1,$2,$3,$4,$5) RETURNING id) SELECT pg_notify('idaten_ev', '') FROM e`
 
 type Audience struct {
 	Kind   string
@@ -261,9 +261,9 @@ func (a *App) runJob(ctx context.Context, j job) {
 		msg = err.Error()
 		a.Log.Error("job failed", "job", j.name, "err", err)
 	}
-	a.Metrics.Observe("muster_job_duration_seconds", time.Since(start).Seconds(), "job", j.name)
+	a.Metrics.Observe("idaten_job_duration_seconds", time.Since(start).Seconds(), "job", j.name)
 	if msg != "" {
-		a.Metrics.Inc("muster_job_failures_total", "job", j.name)
+		a.Metrics.Inc("idaten_job_failures_total", "job", j.name)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE job_state SET last_run_at=now(), last_error=$2 WHERE name=$1`, j.name, msg); err == nil {
 		tx.Commit(ctx)

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 type JiraIssue struct {
@@ -381,7 +381,7 @@ func jiraFieldValues(meta []JiraField, in map[string]any, cloud bool) (map[strin
 		case "user":
 			out[f.ID] = user(s)
 		default:
-			bad[f.ID] = f.Name + " is a kind of field Muster cannot fill in. Do this step in Jira."
+			bad[f.ID] = f.Name + " is a kind of field Idaten cannot fill in. Do this step in Jira."
 		}
 	}
 	if len(bad) > 0 {

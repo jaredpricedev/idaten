@@ -65,18 +65,18 @@ function Setup({ url, channelId }: { url: string; channelId: ID }) {
     <Tabs label="Snippet for" value={tool} onChange={setTool} items={[{ id: 'alertmanager', label: 'Alertmanager' }, { id: 'gitlab', label: 'GitLab' }, { id: 'grafana', label: 'Grafana' }, { id: 'flux', label: 'Flux' }, { id: 'gatus', label: 'Gatus' }, { id: 'curl', label: 'curl' }]} />
     {tool === 'curl' && <Code label="curl command" text={`curl -sS -H 'Content-Type: application/json' \\\n  -d '{"text":"Test from the command line"}' \\\n  '${url}'`} />}
     {tool === 'alertmanager' && <Code label="Alertmanager receiver" text={`receivers:
-  - name: muster
+  - name: idaten
     webhook_configs:
       - url: '${url}'
         send_resolved: true
 route:
-  receiver: muster`} />}
+  receiver: idaten`} />}
     {tool === 'gitlab' && <><ol className="wk-steps"><li>In the project or group, open Settings, then Integrations.</li><li>Choose Mattermost notifications and turn it on.</li><li>Pick the events, paste the address below as the webhook, and save. Use Test settings to check it.</li></ol><Code label="GitLab webhook address" text={url} /></>}
     {tool === 'grafana' && <><ol className="wk-steps"><li>Open Alerting, then Contact points, then Add contact point.</li><li>Choose the Webhook integration.</li><li>Paste the address below as URL, press Test, and save.</li></ol><Code label="Grafana webhook URL" text={url} /></>}
     {tool === 'flux' && <Code label="Flux notification manifests" text={`apiVersion: v1
 kind: Secret
 metadata:
-  name: muster-webhook
+  name: idaten-webhook
   namespace: flux-system
 stringData:
   address: ${url}
@@ -84,22 +84,22 @@ stringData:
 apiVersion: notification.toolkit.fluxcd.io/v1beta3
 kind: Provider
 metadata:
-  name: muster
+  name: idaten
   namespace: flux-system
 spec:
   type: generic
   secretRef:
-    name: muster-webhook
+    name: idaten-webhook
   # With a private CA, add certSecretRef pointing at a Secret that holds ca.crt.
 ---
 apiVersion: notification.toolkit.fluxcd.io/v1beta3
 kind: Alert
 metadata:
-  name: muster
+  name: idaten
   namespace: flux-system
 spec:
   providerRef:
-    name: muster
+    name: idaten
   eventSeverity: info # recoveries are info events; errors alone would leave alerts firing
   eventSources:
     - kind: Kustomization
@@ -135,7 +135,7 @@ function Outgoing({ channelId, teamId }: { channelId: ID; teamId: ID }) {
     try { const r = await api.post<{ status?: number; error?: string; lastStatus?: number; lastError?: string } | undefined>(`/webhooks/outgoing/${h.id}/test`); const err = r?.error || r?.lastError; const code = r?.status ?? r?.lastStatus
       if (err) toast(`${h.name}: ${err}`, { error: true }); else toast(`${h.name} answered${code ? ' ' + code : ''}`); await q.reload() } catch (e) { failed(e) }
   }
-  return <Section title="Outgoing webhooks" about="Muster calls your address when a message in this channel starts with a trigger word."
+  return <Section title="Outgoing webhooks" about="Idaten calls your address when a message in this channel starts with a trigger word."
     add={(close) => <MiniForm label="Create outgoing webhook" close={close} ready={!!name.trim() && !!url.trim()} submit={async () => { const h = await api.post<OutgoingWebhook>(`/teams/${teamId}/webhooks/outgoing`, { name: name.trim(), channelId, triggerWords: words.split(/[,\s]+/).filter(Boolean), url: url.trim(), enabled: true }); if (h.secret) setSecret({ name: h.name, secret: h.secret }); setName(''); setWords(''); setUrl(''); await q.reload() }}>{(e) => <>
       <Field label="Name" error={e.name}>{(a) => <Input {...a} autoFocus value={name} onChange={(x) => setName(x.target.value)} />}</Field>
       <Field label="Trigger words" error={e.triggerWords} hint="Separate with spaces. Leave empty to send every message.">{(a) => <Input {...a} value={words} onChange={(x) => setWords(x.target.value)} />}</Field>

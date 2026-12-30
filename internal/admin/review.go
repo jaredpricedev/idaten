@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strconv"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 type messagePage struct {

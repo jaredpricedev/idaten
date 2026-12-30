@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"muster/internal/core"
-	"muster/internal/core/coretest"
+	"idaten/internal/core"
+	"idaten/internal/core/coretest"
 )
 
 // pbMessages stands in for chat: it stores what runs post.

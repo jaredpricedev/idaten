@@ -3,7 +3,7 @@
 // the first try, so there are three, further and further apart.
 import { hasUnsent } from '@/state/store'
 
-const KEY = 'muster.reloads', WAIT = [0, 2000, 6000]
+const KEY = 'idaten.reloads', WAIT = [0, 2000, 6000]
 let going = false
 /** True when the page is about to load again. */
 export function recover() {

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 type team struct {

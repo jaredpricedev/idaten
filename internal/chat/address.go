@@ -6,7 +6,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 // readMessage does the right thing from a message id alone, which is all a push notification carries: the channel is

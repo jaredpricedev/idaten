@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""End-to-end sign-in test: a real Muster server, a real Keycloak, and a scripted browser that submits the real
+"""End-to-end sign-in test: a real Idaten server, a real Keycloak, and a scripted browser that submits the real
 login form. Needs PostgreSQL (PGHOST, PGPORT, PGUSER, PGPASSWORD) and Java 21. See README.md."""
 import base64, html.parser, http.client, json, os, pathlib, re, subprocess, sys, tempfile, time, urllib.parse
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent.parent
-DB = os.environ.get("E2E_DB", "muster_auth")
-MUSTER = "http://localhost:8103"
+DB = os.environ.get("E2E_DB", "idaten_auth")
+IDATEN = "http://localhost:8103"
 OPS = "http://localhost:9103"
 KC = "http://localhost:8180"
-ISSUER = KC + "/realms/muster"
+ISSUER = KC + "/realms/idaten"
 ADMIN_PW = os.environ.get("KC_BOOTSTRAP_ADMIN_PASSWORD", "admin-dev-only")
 passed = 0
 
@@ -59,7 +59,7 @@ class Browser:
         if body is not None:
             body = json.dumps(body)
             headers["Content-Type"] = "application/json"
-        s, _, data = self.request(method, MUSTER + "/api/v1" + path, body, headers)
+        s, _, data = self.request(method, IDATEN + "/api/v1" + path, body, headers)
         return s, (json.loads(data) if data.startswith(("{", "[")) else data)
 
     def me(self):
@@ -77,7 +77,7 @@ class LoginForm(html.parser.HTMLParser):
 
 def begin(b, user, to="/t/platform"):
     """Runs the flow up to the callback URL Keycloak redirects to, without visiting it."""
-    s, authorize, body = b.request("GET", MUSTER + "/api/v1/auth/oidc/start?to=" + urllib.parse.quote(to, safe=""))
+    s, authorize, body = b.request("GET", IDATEN + "/api/v1/auth/oidc/start?to=" + urllib.parse.quote(to, safe=""))
     assert s == 302, f"start answered {s}: {body}"
     q = urllib.parse.parse_qs(urllib.parse.urlsplit(authorize).query)
     assert authorize.startswith(ISSUER) and q["code_challenge_method"] == ["S256"] and q["nonce"] and q["state"], authorize
@@ -86,8 +86,8 @@ def begin(b, user, to="/t/platform"):
         form = LoginForm()
         form.feed(page)
         assert form.action, "Keycloak did not show its login form:\n" + page[:2000]
-        s, loc, page = b.request("POST", form.action, form={"username": user, "password": "muster-dev", "credentialId": ""})
-    assert s == 302 and loc and loc.startswith(MUSTER + "/api/v1/auth/oidc/callback"), f"login: {s} {loc} {page[:1500]}"
+        s, loc, page = b.request("POST", form.action, form={"username": user, "password": "idaten-dev", "credentialId": ""})
+    assert s == 302 and loc and loc.startswith(IDATEN + "/api/v1/auth/oidc/callback"), f"login: {s} {loc} {page[:1500]}"
     return loc
 
 
@@ -108,7 +108,7 @@ class Admin:
                                form={"grant_type": "password", "client_id": "admin-cli", "username": "admin", "password": ADMIN_PW})
         assert s == 200, data
         headers = {"Authorization": "Bearer " + json.loads(data)["access_token"], "Content-Type": "application/json"}
-        s, _, data = b.request(method, KC + "/admin/realms/muster" + path, None if body is None else json.dumps(body), headers)
+        s, _, data = b.request(method, KC + "/admin/realms/idaten" + path, None if body is None else json.dumps(body), headers)
         assert s in ok, f"keycloak {method} {path}: {s} {data}"
         return json.loads(data) if data else None
 
@@ -116,7 +116,7 @@ class Admin:
         return self.call("GET", f"/users?exact=true&username={name}")[0]["id"]
 
     def client(self):
-        return self.call("GET", "/clients?clientId=muster")[0]["id"]
+        return self.call("GET", "/clients?clientId=idaten")[0]["id"]
 
     def role(self, user, name, grant):
         cid = self.client()
@@ -132,30 +132,30 @@ def sql(statement):
     return subprocess.run(["psql", "-d", DB, "-v", "ON_ERROR_STOP=1", "-qAt", "-c", statement], check=True, capture_output=True, text=True).stdout.strip()
 
 
-class Muster:
+class Idaten:
     def __init__(self, binary, workdir, **extra):
-        self.env = dict(os.environ, MUSTER_PUBLIC_URL=MUSTER, MUSTER_LISTEN=":8103", MUSTER_OPS_LISTEN=":9103",
-                        MUSTER_DATABASE_URL=f"postgres://{os.environ.get('PGUSER', 'muster')}:{os.environ.get('PGPASSWORD', 'muster')}@{os.environ.get('PGHOST', '127.0.0.1')}:{os.environ.get('PGPORT', '5432')}/{DB}?sslmode=disable",
-                        MUSTER_ENCRYPTION_KEY=base64.b64encode(b"e2e-only-key-not-for-production!").decode(),
-                        MUSTER_STORAGE_PATH=str(workdir / "files"), MUSTER_OIDC_ISSUER=ISSUER,
-                        MUSTER_OIDC_INTERNAL_URL="http://127.0.0.1:8180/realms/muster",  # as a pod would reach Keycloak
-                        MUSTER_OIDC_CLIENT_SECRET="muster-dev-secret", MUSTER_OIDC_ATTRIBUTE_CLAIMS="clearance",
-                        MUSTER_OIDC_REVALIDATE_EVERY="2s", MUSTER_LOCAL_LOGIN="true")
+        self.env = dict(os.environ, IDATEN_PUBLIC_URL=IDATEN, IDATEN_LISTEN=":8103", IDATEN_OPS_LISTEN=":9103",
+                        IDATEN_DATABASE_URL=f"postgres://{os.environ.get('PGUSER', 'idaten')}:{os.environ.get('PGPASSWORD', 'idaten')}@{os.environ.get('PGHOST', '127.0.0.1')}:{os.environ.get('PGPORT', '5432')}/{DB}?sslmode=disable",
+                        IDATEN_ENCRYPTION_KEY=base64.b64encode(b"e2e-only-key-not-for-production!").decode(),
+                        IDATEN_STORAGE_PATH=str(workdir / "files"), IDATEN_OIDC_ISSUER=ISSUER,
+                        IDATEN_OIDC_INTERNAL_URL="http://127.0.0.1:8180/realms/idaten",  # as a pod would reach Keycloak
+                        IDATEN_OIDC_CLIENT_SECRET="idaten-dev-secret", IDATEN_OIDC_ATTRIBUTE_CLAIMS="clearance",
+                        IDATEN_OIDC_REVALIDATE_EVERY="2s", IDATEN_LOCAL_LOGIN="true")
         self.env.update(extra)
-        self.binary, self.log = binary, workdir / "muster.log"
+        self.binary, self.log = binary, workdir / "idaten.log"
 
     def __enter__(self):
         with open(self.log, "a") as out:
             self.p = subprocess.Popen([self.binary, "serve"], env=self.env, stdout=out, stderr=out)
         for _ in range(100):
-            assert self.p.poll() is None, "muster exited:\n" + self.log.read_text()[-3000:]
+            assert self.p.poll() is None, "idaten exited:\n" + self.log.read_text()[-3000:]
             try:
                 if Browser().request("GET", OPS + "/readyz")[0] == 200:
                     return self
             except OSError:
                 pass
             time.sleep(0.1)
-        raise AssertionError("muster never became ready:\n" + self.log.read_text()[-3000:])
+        raise AssertionError("idaten never became ready:\n" + self.log.read_text()[-3000:])
 
     def __exit__(self, *_):
         self.p.terminate()
@@ -171,7 +171,7 @@ def run(binary, work):
     kc = Admin()
     subprocess.run(["dropdb", "--if-exists", "--force", DB], check=True)
     subprocess.run(["createdb", DB], check=True)
-    server = Muster(binary, work)
+    server = Idaten(binary, work)
     subprocess.run([binary, "migrate"], env=server.env, check=True, stdout=subprocess.DEVNULL)
     version = subprocess.run([binary, "version"], capture_output=True, text=True).stdout.strip()
     print(version)
@@ -179,11 +179,11 @@ def run(binary, work):
     with server:
         print("sign-in and claims")
         alice, landed = login("alice")
-        check(landed == MUSTER + "/t/platform", "lands on the requested path", landed)
-        cookie = next(c for c in alice.set_cookies if c.startswith("muster_session="))
+        check(landed == IDATEN + "/t/platform", "lands on the requested path", landed)
+        cookie = next(c for c in alice.set_cookies if c.startswith("idaten_session="))
         check("HttpOnly" in cookie and "SameSite=Lax" in cookie, "session cookie is HttpOnly and SameSite=Lax", cookie)
         s, me = alice.me()
-        check(s == 200 and me["username"] == "alice" and me["email"] == "alice@muster.test" and me["displayName"] == "Alice Dev" and me["authSource"] == "oidc", "profile comes from the ID token", me)
+        check(s == 200 and me["username"] == "alice" and me["email"] == "alice@idaten.test" and me["displayName"] == "Alice Dev" and me["authSource"] == "oidc", "profile comes from the ID token", me)
         check(me["roles"] == ["system_admin"] and me["permissions"] == ["*"], "client role admin gives system_admin", me["roles"])
         check(json.loads(sql("select attributes from users where username='alice'")) == {"clearance": ["secret"]}, "clearance attribute is stored")
         check(sql("select string_agg(external_id, ',' order by external_id) from groups") == "/platform,/platform/sre", "groups arrive with full paths")
@@ -194,7 +194,7 @@ def run(binary, work):
         carol, _ = login("carol")
         check(carol.me()[1]["isGuest"] is True, "client role guest makes a guest")
         dana, _ = login("dana")
-        check(dana.me()[1]["roles"] == ["compliance_officer"], "a client role with a Muster role's name grants it")
+        check(dana.me()[1]["roles"] == ["compliance_officer"], "a client role with an Idaten role's name grants it")
 
         print("callback protections")
         b = Browser()
@@ -208,9 +208,9 @@ def run(binary, work):
         check(s == 302, "the untouched callback still works")
         b.jar = saved
         s, _, body = b.request("GET", cb)
-        check(s == 400 and "muster_session" not in b.jar.get("localhost:8103", {}), "a replayed callback is refused", s)
+        check(s == 400 and "idaten_session" not in b.jar.get("localhost:8103", {}), "a replayed callback is refused", s)
         _, landed = login("bob", to="//evil.example/x")
-        check(landed == MUSTER + "/", "an off-site return address is ignored", landed)
+        check(landed == IDATEN + "/", "an off-site return address is ignored", landed)
 
         print("group links and revalidation")
         team, general = "01900000-0000-7000-8000-000000000001", "01900000-0000-7000-8000-000000000002"
@@ -265,23 +265,23 @@ def run(binary, work):
         check(s == 403, "cross-site logout request is blocked", s)
         s, out = alice.api("POST", "/auth/logout")
         check(s == 200 and out["redirect"].startswith(ISSUER) and "id_token_hint=" in out["redirect"], "logout returns Keycloak's end-session URL", out)
-        check(alice.me()[0] == 401, "the Muster session is gone")
+        check(alice.me()[0] == 401, "the Idaten session is gone")
         s, loc, body = alice.request("GET", out["redirect"])
-        check(s == 302 and loc == MUSTER + "/", "Keycloak ends its session and returns to Muster", f"{s} {loc} {body[:300]}")
-        s, authorize, _ = alice.request("GET", MUSTER + "/api/v1/auth/oidc/start")
+        check(s == 302 and loc == IDATEN + "/", "Keycloak ends its session and returns to Idaten", f"{s} {loc} {body[:300]}")
+        s, authorize, _ = alice.request("GET", IDATEN + "/api/v1/auth/oidc/start")
         s, loc, page = alice.request("GET", authorize)
         check(s == 200 and "kc-form-login" in page, "the next sign-in asks for a password again", s)
 
         print("local break-glass account")
-        r = subprocess.run([binary, "admin", "breakglass", "bg@muster.test"], input="a long break-glass passphrase\n", env=server.env, capture_output=True, text=True)
-        check(r.returncode == 0, "muster admin creates the account", r.stderr)
+        r = subprocess.run([binary, "admin", "breakglass", "bg@idaten.test"], input="a long break-glass passphrase\n", env=server.env, capture_output=True, text=True)
+        check(r.returncode == 0, "idaten admin creates the account", r.stderr)
         b = Browser()
         s, _ = b.api("POST", "/auth/local", {"username": "breakglass", "password": "a long break-glass passphrase"})
         check(s == 204 and b.me()[1]["permissions"] == ["*"], "it signs in as a system admin", s)
-        check(Browser().api("POST", "/auth/local", {"username": "alice", "password": "muster-dev"})[0] == 401, "a Keycloak account has no local password")
+        check(Browser().api("POST", "/auth/local", {"username": "alice", "password": "idaten-dev"})[0] == 401, "a Keycloak account has no local password")
 
     # A long revalidation interval, so that only the back-channel call can end the session.
-    with Muster(binary, work, MUSTER_OIDC_REVALIDATE_EVERY="1h"):
+    with Idaten(binary, work, IDATEN_OIDC_REVALIDATE_EVERY="1h"):
         print("back-channel logout")
         bob, _ = login("bob")
         laptop, _ = login("bob")
@@ -297,12 +297,12 @@ def run(binary, work):
             if bob.me()[0] == 401 and laptop.me()[0] == 401:
                 break
             time.sleep(0.1)
-        check(bob.me()[0] == 401 and laptop.me()[0] == 401, "an admin sign-out in Keycloak ends every Muster session", f"{bob.me()[0]} {laptop.me()[0]}")
+        check(bob.me()[0] == 401 and laptop.me()[0] == 401, "an admin sign-out in Keycloak ends every Idaten session", f"{bob.me()[0]} {laptop.me()[0]}")
         check(int(sql("select count(*) from audit_log where action='session.backchannel_logout' and outcome='success'")) >= 1, "through the back-channel endpoint")
         check(sql("select count(*) from events where type='session.revoked'") != "0", "session.revoked is published for every pod's sockets")
         check(dana.me()[0] == 200, "other people stay signed in")
 
-    with Muster(binary, work, MUSTER_OIDC_REQUIRED_GROUPS="/cyber"):
+    with Idaten(binary, work, IDATEN_OIDC_REQUIRED_GROUPS="/cyber"):
         print("required groups")
         b = Browser()
         cb = begin(b, "bob")
@@ -311,26 +311,26 @@ def run(binary, work):
         dana, _ = login("dana")
         check(dana.me()[0] == 200, "a member is let in")
 
-    with Muster(binary, work, MUSTER_OIDC_ISSUER="http://localhost:1/realms/muster", MUSTER_OIDC_INTERNAL_URL=""):
+    with Idaten(binary, work, IDATEN_OIDC_ISSUER="http://localhost:1/realms/idaten", IDATEN_OIDC_INTERNAL_URL=""):
         print("Keycloak down")
         check(Browser().request("GET", OPS + "/readyz")[0] == 200, "the server starts and is ready")
-        s, _, body = Browser().request("GET", MUSTER + "/api/v1/auth/oidc/start")
+        s, _, body = Browser().request("GET", IDATEN + "/api/v1/auth/oidc/start")
         check(s == 503 and "is not answering" in body, "sign-in shows a clear error page", s)
         check(dana.me()[0] == 200, "people already signed in carry on")
 
-    log = (work / "muster.log").read_text()
-    check(not any(s in log for s in ["muster-dev-secret", "a long break-glass passphrase", tok["token"]]), "no secret in the server log")
+    log = (work / "idaten.log").read_text()
+    check(not any(s in log for s in ["idaten-dev-secret", "a long break-glass passphrase", tok["token"]]), "no secret in the server log")
 
 
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         work = pathlib.Path(tmp)
-        binary = os.environ.get("MUSTER_BIN")
+        binary = os.environ.get("IDATEN_BIN")
         if not binary:
-            binary = str(work / "muster")
-            subprocess.run(["go", "build", "-p", "2", "-o", binary, "./cmd/muster"], cwd=REPO, check=True, env=dict(os.environ, GOFIPS140="v1.0.0"))
+            binary = str(work / "idaten")
+            subprocess.run(["go", "build", "-p", "2", "-o", binary, "./cmd/idaten"], cwd=REPO, check=True, env=dict(os.environ, GOFIPS140="v1.0.0"))
         # Always a fresh realm: the test changes it.
-        r = subprocess.run([str(HERE / "start.sh"), "-d"], capture_output=True, text=True, env=dict(os.environ, KC_WORK=str(work / "kc"), MUSTER_PUBLIC_URL=MUSTER))
+        r = subprocess.run([str(HERE / "start.sh"), "-d"], capture_output=True, text=True, env=dict(os.environ, KC_WORK=str(work / "kc"), IDATEN_PUBLIC_URL=IDATEN))
         if r.returncode:
             sys.exit(r.stderr)
         pid = int(r.stdout.strip().splitlines()[-1])
@@ -338,7 +338,7 @@ def main():
             run(binary, work)
             print(f"\n{passed} checks passed")
         except BaseException:
-            log = work / "muster.log"
+            log = work / "idaten.log"
             if log.exists():
                 print(log.read_text()[-4000:], file=sys.stderr)
             raise

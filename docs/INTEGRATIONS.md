@@ -2,18 +2,18 @@
 
 ## Incoming webhooks
 
-Create one under the team's integrations. You need to be a channel admin, a team admin or hold `integrations.manage`. The address is `https://<muster>/hooks/<id>`. The id is the only credential, so keep it in a Secret. Muster does not write it to logs or the audit trail. Make sure your ingress does not log it either.
+Create one under the team's integrations. You need to be a channel admin, a team admin or hold `integrations.manage`. The address is `https://<idaten>/hooks/<id>`. The id is the only credential, so keep it in a Secret. Idaten does not write it to logs or the audit trail. Make sure your ingress does not log it either.
 
 A sender that already posts to Mattermost or Slack needs only a new address.
 
 | Tool | Setting |
 |---|---|
-| Alertmanager | `webhook_configs: [{url_file: /etc/alertmanager/secrets/muster, send_resolved: true}]`, or keep `slack_configs` with `api_url` set to the hook |
+| Alertmanager | `webhook_configs: [{url_file: /etc/alertmanager/secrets/idaten, send_resolved: true}]`, or keep `slack_configs` with `api_url` set to the hook |
 | Grafana | Contact point of type Webhook (or Slack), URL set to the hook |
 | GitLab | Settings → Integrations → Mattermost notifications, webhook set to the hook |
 | Gatus | `alerting.mattermost.webhook-url` |
 | Flux | `Provider` with `type: generic` and the hook in the `address` key of its Secret; select events with an `Alert` |
-| Argo CD | `service.webhook.muster` in `argocd-notifications-cm`, with a template that posts `{"text": "..."}` or `{"attachments": [...]}` |
+| Argo CD | `service.webhook.idaten` in `argocd-notifications-cm`, with a template that posts `{"text": "..."}` or `{"attachments": [...]}` |
 
 Accepted: JSON, or a form with `payload=`. Fields: `text`, `channel`, `username`, `icon_url`, `attachments` (color, fields, links, image), simple Slack `blocks`, `priority`. The reply is the plain text `ok`.
 
@@ -65,7 +65,7 @@ Body (JSON): `team_id, team_domain, channel_id, channel_name, timestamp, user_id
 
 ### Verifying a signature
 
-Headers: `X-Muster-Timestamp` (Unix seconds) and `X-Muster-Signature`.
+Headers: `X-Idaten-Timestamp` (Unix seconds) and `X-Idaten-Signature`.
 
 ```
 expected = "v0=" + hex(HMAC_SHA256(secret, "v0:" + timestamp + ":" + raw_body))
@@ -75,11 +75,11 @@ Compare in constant time, and refuse timestamps more than five minutes old.
 
 ### Internal addresses
 
-Muster refuses URLs that resolve to private, loopback or link-local addresses. To reach a Service in the cluster, list its host or suffix in `MUSTER_ALLOWED_INTERNAL_HOSTS`, for example `.ci.svc.cluster.local`. If your site uses public address ranges internally, list them in `MUSTER_BLOCKED_NETWORKS`, for example `198.51.100.0/24,203.0.113.0/24`.
+Idaten refuses URLs that resolve to private, loopback or link-local addresses. To reach a Service in the cluster, list its host or suffix in `IDATEN_ALLOWED_INTERNAL_HOSTS`, for example `.ci.svc.cluster.local`. If your site uses public address ranges internally, list them in `IDATEN_BLOCKED_NETWORKS`, for example `198.51.100.0/24,203.0.113.0/24`.
 
 ## What runs where
 
-Work, then What runs where, keeps a record per environment and app: the version, the image digest, the state, since when it is healthy, who looks after it and the decision behind it. **Muster only keeps the record.** It deploys, approves and pauses nothing, and it has no access to your clusters. Something there has to tell it.
+Work, then What runs where, keeps a record per environment and app: the version, the image digest, the state, since when it is healthy, who looks after it and the decision behind it. **Idaten only keeps the record.** It deploys, approves and pauses nothing, and it has no access to your clusters. Something there has to tell it.
 
 A bot in the team (or a team admin) sends the report:
 
@@ -104,20 +104,20 @@ An app that has been retired stays on the list, shown as old. A team admin remov
 
 This script reads Deployments, StatefulSets, DaemonSets and their pods, and sends one item for each app. It needs `sh`, `kubectl`, `jq` and `curl`. It changes nothing in the cluster.
 
-1. Label each workload you want in the record: `muster-app: GitLab`. Put the label in Git, where the workload is defined. Workloads with the same label are one entry.
+1. Label each workload you want in the record: `idaten-app: GitLab`. Put the label in Git, where the workload is defined. Workloads with the same label are one entry.
 2. Create a [bot](#bots) and a token, and add the bot to the team.
 3. Give whatever runs the script `get` and `list` on deployments, statefulsets, daemonsets and pods.
-4. Set `MUSTER_URL`, `MUSTER_TEAM` (the team id), `MUSTER_TOKEN` and `ENVIRONMENT`, and run it every few minutes, for example from a CronJob.
+4. Set `IDATEN_URL`, `IDATEN_TEAM` (the team id), `IDATEN_TOKEN` and `ENVIRONMENT`, and run it every few minutes, for example from a CronJob.
 
 ```sh
 #!/bin/sh
-# Report what one cluster runs to Muster. Reads the cluster only.
+# Report what one cluster runs to Idaten. Reads the cluster only.
 set -eu
-: "${MUSTER_URL:?}" "${MUSTER_TEAM:?}" "${MUSTER_TOKEN:?}" "${ENVIRONMENT:?}"
+: "${IDATEN_URL:?}" "${IDATEN_TEAM:?}" "${IDATEN_TOKEN:?}" "${ENVIRONMENT:?}"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-kubectl get deployments,statefulsets,daemonsets --all-namespaces -l muster-app -o json >"$tmp/workloads.json"
+kubectl get deployments,statefulsets,daemonsets --all-namespaces -l idaten-app -o json >"$tmp/workloads.json"
 kubectl get pods --all-namespaces -o json >"$tmp/pods.json"
 
 cat >"$tmp/report.jq" <<'JQ'
@@ -155,7 +155,7 @@ cat >"$tmp/report.jq" <<'JQ'
     | $w.spec.template.spec.containers[0] as $main   # the first container is the app; the rest are helpers
     | ($w.metadata.labels["app.kubernetes.io/version"]) as $label
     | [pods_of($w)] as $running
-    | { app: $w.metadata.labels["muster-app"],
+    | { app: $w.metadata.labels["idaten-app"],
         versions: ([$running[] | .spec.containers[] | select(.name == $main.name) | .image | tag // $label // empty] | unique
                    | if length == 0 then [$main.image | tag // $label // empty] else . end),
         # The digest the node pulled, which says exactly what runs.
@@ -177,11 +177,11 @@ JQ
 jq -cs --arg env "$ENVIRONMENT" -f "$tmp/report.jq" "$tmp/workloads.json" "$tmp/pods.json" >"$tmp/report.json"
 
 if [ "$(jq '.items | length' "$tmp/report.json")" -eq 0 ]; then
-  echo "No workload has the muster-app label." >&2
+  echo "No workload has the idaten-app label." >&2
   exit 0
 fi
-curl -fsS -X PUT "$MUSTER_URL/api/v1/teams/$MUSTER_TEAM/running" \
-  -H "Authorization: Bearer $MUSTER_TOKEN" -H 'Content-Type: application/json' \
+curl -fsS -X PUT "$IDATEN_URL/api/v1/teams/$IDATEN_TEAM/running" \
+  -H "Authorization: Bearer $IDATEN_TOKEN" -H 'Content-Type: application/json' \
   --data-binary @"$tmp/report.json"
 ```
 
@@ -191,9 +191,9 @@ The version is the image tag. For an image named only by digest it is the `app.k
 
 `/help` lists them. Built in: `away online offline dnd status me shrug topic invite leave mute remind msg call page jira run poll`.
 
-- `/remind` understands `in 20 minutes`, `at 5pm`, `tomorrow at 9am`, `friday 14:00`, in your time zone. The reminder arrives as a direct message from Muster.
+- `/remind` understands `in 20 minutes`, `at 5pm`, `tomorrow at 9am`, `friday 14:00`, in your time zone. The reminder arrives as a direct message from Idaten.
 - `/page @name text` sends an urgent message that repeats until acknowledged.
-- `/poll "question" "a" "b"` posts the poll with one reaction per option. The Muster account's reaction is the starting button, so each count is one higher than the votes.
+- `/poll "question" "a" "b"` posts the poll with one reaction per option. The Idaten account's reaction is the starting button, so each count is one higher than the votes.
 
 Custom commands receive a signed form POST (`command, text, channel_id, channel_name, team_id, team_domain, user_id, user_name, root_id`) and have 5 seconds to answer. `response_type: in_channel` posts to the channel under the webhook account. Anything else is shown only to the caller.
 
@@ -209,7 +209,7 @@ An integration manager creates bots. The owner or an integration manager creates
 
 ## AI (optional)
 
-Off unless `MUSTER_AI_BASE_URL` is set to an OpenAI-compatible server (vLLM, Ollama). Also set `MUSTER_AI_MODEL`, and if needed `MUSTER_AI_API_KEY` and `MUSTER_AI_CA_FILE`.
+Off unless `IDATEN_AI_BASE_URL` is set to an OpenAI-compatible server (vLLM, Ollama). Also set `IDATEN_AI_MODEL`, and if needed `IDATEN_AI_API_KEY` and `IDATEN_AI_CA_FILE`.
 
 - Only messages the caller can read are sent. Messages that disappear after reading never are.
 - Channels with a classification marking are refused unless the setting `ai` has `{"allowClassified": true}`.
@@ -220,11 +220,11 @@ Off unless `MUSTER_AI_BASE_URL` is set to an OpenAI-compatible server (vLLM, Oll
 
 ### Mark read
 
-Push and desktop notifications carry a "Mark read" button where the browser supports buttons (`Notification.maxActions`); clicking the notification itself still opens the message. The service worker makes the request with your session, without opening Muster. If it fails (offline, signed out) the notification comes back and says so.
+Push and desktop notifications carry a "Mark read" button where the browser supports buttons (`Notification.maxActions`); clicking the notification itself still opens the message. The service worker makes the request with your session, without opening Idaten. If it fails (offline, signed out) the notification comes back and says so.
 
 A message that asks you for an acknowledgement has "Acknowledge" instead, never "Mark read", and only when the notification shows its words: not for a burn-on-read message, nor if this device could not fetch the text. It can repeat, or wait in Catch up; it is not cleared by reading.
 
-While Muster is open on a device, reading a channel or thread anywhere closes its notifications there.
+While Idaten is open on a device, reading a channel or thread anywhere closes its notifications there.
 
 Emails have no such link, on purpose: mail scanners and previewers open links, so a link that changes something would fire by itself.
 
@@ -234,7 +234,7 @@ Every decision is written to `GET /notifications/log`, so a person can see why t
 2. Already read, muted channel, or notifications off for the channel: nothing is sent. An alert handed to you or raised while you are on call ignores mute and the channel's setting, and a hand-over is sent even if you had read the message.
 3. Do not disturb: held until it ends (dropped after a day).
 4. Quiet hours, in your time zone: held until they end.
-5. Using Muster in the last 75 seconds: rechecked every minute, up to 5 times.
+5. Using Idaten in the last 75 seconds: rechecked every minute, up to 5 times.
 
 Persistent urgent messages skip 2, 4 and 5 and repeat every 5 minutes, 12 times at most, until acknowledged. Do not disturb still holds them.
 
@@ -242,17 +242,17 @@ Persistent urgent messages skip 2, 4 and 5 and repeat every 5 minutes, 12 times 
 
 ### Browser push
 
-Run `muster vapid` once and set `MUSTER_VAPID_PRIVATE_KEY`, `MUSTER_VAPID_PUBLIC_KEY` and `MUSTER_VAPID_SUBJECT` (a `mailto:` or `https:` address).
+Run `idaten vapid` once and set `IDATEN_VAPID_PRIVATE_KEY`, `IDATEN_VAPID_PUBLIC_KEY` and `IDATEN_VAPID_SUBJECT` (a `mailto:` or `https:` address).
 
-**Air-gapped networks:** browser push goes through the browser vendor's push service. Without a route to it, push does not work. Use email, or keep Muster open.
+**Air-gapped networks:** browser push goes through the browser vendor's push service. Without a route to it, push does not work. Use email, or keep Idaten open.
 
-With `MUSTER_PUSH_ID_ONLY=true` (the default), and always for marked channels, a push holds ids and "New message".
+With `IDATEN_PUSH_ID_ONLY=true` (the default), and always for marked channels, a push holds ids and "New message".
 
 Service worker payload: `{title, body, url, tag, messageId, channelId, rootId, seq, threadOnly}`, with `ask` when an acknowledgement is owed and `keep` for a reminder (ids, numbers and flags only). A test push has only `title, body, url, tag`. `url` is `<public url>/m/<messageId>`.
 
 ### Email
 
-Set `MUSTER_SMTP_HOST`, `_PORT`, `_FROM`, `_TLS` (`starttls`, `tls` or `none`), and if needed `_USERNAME`, `_PASSWORD`, `_CA_FILE`. `starttls` never falls back to clear text.
+Set `IDATEN_SMTP_HOST`, `_PORT`, `_FROM`, `_TLS` (`starttls`, `tls` or `none`), and if needed `_USERNAME`, `_PASSWORD`, `_CA_FILE`. `starttls` never falls back to clear text.
 
 Email is off until a person chooses immediate or hourly. Hourly sends at most one digest an hour of what is still unread, after a 15 minute wait. Message text is left out when push is ID-only or the message disappears after reading. Marked channels also lose the sender and channel name.
 

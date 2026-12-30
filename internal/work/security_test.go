@@ -3,7 +3,7 @@ package work
 import (
 	"testing"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 // Runs invite people. That must not be a way around "only admins add people to a private channel, or guests to any".

@@ -25,13 +25,13 @@ import (
 	"time"
 	"unicode"
 
-	"muster/internal/core"
-	"muster/internal/files"
+	"idaten/internal/core"
+	"idaten/internal/files"
 
 	"github.com/jackc/pgx/v5"
 )
 
-// `muster import` loads a Mattermost bulk export (mmctl export create) in two passes. The first reads the file once,
+// `idaten import` loads a Mattermost bulk export (mmctl export create) in two passes. The first reads the file once,
 // creating teams, channels, people and memberships and staging every post. The second inserts the staged posts in time
 // order. import_map records what was done, so running it again, or after an interruption, adds only what is missing.
 
@@ -209,7 +209,7 @@ type importer struct {
 func (im *importer) skip(reason string)     { im.skipped[reason]++ }
 func (im *importer) say(f string, a ...any) { fmt.Fprintf(im.out, f+"\n", a...) }
 
-// ImportMattermost runs `muster import [--dry-run] [--team name] <export.zip|export.jsonl>`.
+// ImportMattermost runs `idaten import [--dry-run] [--team name] <export.zip|export.jsonl>`.
 func ImportMattermost(ctx context.Context, app *core.App, args []string) error {
 	return runImport(ctx, app, args, os.Stdout)
 }
@@ -230,7 +230,7 @@ func runImport(ctx context.Context, app *core.App, args []string, out io.Writer)
 		files, rest = append(files, fl.Arg(0)), fl.Args()[1:]
 	}
 	if len(files) != 1 {
-		return errors.New("usage: muster import [--dry-run] [--team name] <export.zip|export.jsonl>")
+		return errors.New("usage: idaten import [--dry-run] [--team name] <export.zip|export.jsonl>")
 	}
 	im := &importer{app: app, out: out, dry: *dry, team: *team, known: map[string]core.ID{}, people: map[string]*person{}, renamed: map[string]string{},
 		taken: map[string]bool{}, deferred: map[string]*mmUser{}, teams: map[string]core.ID{}, channels: map[string]core.ID{}, directs: map[string]core.ID{},
@@ -253,7 +253,7 @@ func runImport(ctx context.Context, app *core.App, args []string, out io.Writer)
 		defer lock.Release()
 		var got bool
 		if err := lock.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, importLock).Scan(&got); err != nil {
-			return fmt.Errorf("is the database migrated? Run muster migrate first: %w", err)
+			return fmt.Errorf("is the database migrated? Run idaten migrate first: %w", err)
 		}
 		if !got {
 			return errors.New("another import is running against this database")
@@ -441,7 +441,7 @@ func (im *importer) line(ctx context.Context, l *mmLine) error {
 	case l.Type == "emoji" && l.Emoji != nil:
 		return im.addEmoji(ctx, l.Emoji)
 	case l.Type == "role" || l.Type == "scheme":
-		im.skip(l.Type + " definitions (Muster roles are set up in Muster or Keycloak)")
+		im.skip(l.Type + " definitions (Idaten roles are set up in Idaten or Keycloak)")
 	default:
 		im.skip("lines of unsupported type " + core.Truncate(l.Type, 40))
 	}
@@ -958,7 +958,7 @@ var emojiChars = regexp.MustCompile(`^[a-z0-9_+-]{1,64}$`)
 func (im *importer) addEmoji(ctx context.Context, e *mmEmoji) error {
 	name := strings.ToLower(e.Name)
 	if !emojiChars.MatchString(name) {
-		im.skip("custom emoji with names Muster does not allow")
+		im.skip("custom emoji with names Idaten does not allow")
 		return nil
 	}
 	var exists bool
@@ -1016,7 +1016,7 @@ func (im *importer) spool(p string, limit int64) (*spooled, error) {
 		return nil, err
 	}
 	defer r.Close()
-	f, err := os.CreateTemp("", "muster-import-*")
+	f, err := os.CreateTemp("", "idaten-import-*")
 	if err != nil {
 		return nil, err
 	}
@@ -1405,7 +1405,7 @@ func (im *importer) insertPosts(ctx context.Context, batch []*pending, ids map[s
 			return err
 		}
 		// A new message is one entry in the list of changes; the reactions it comes with are not more of them.
-		if _, err := tx.Exec(ctx, `SELECT set_config('muster.importing','on',true)`); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT set_config('idaten.importing','on',true)`); err != nil {
 			return err
 		}
 		b := &pgx.Batch{}

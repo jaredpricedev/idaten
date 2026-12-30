@@ -177,7 +177,7 @@ func (a *App) Handle(pattern string, h func(*Ctx) error, opts ...Opt) {
 					a.fail(c, pattern, errors.New("panic"))
 				}
 			}
-			a.Metrics.Observe("muster_http_request_duration_seconds", time.Since(start).Seconds(), "route", pattern, "code", strconv.Itoa(max(sw.status, 200)/100)+"xx")
+			a.Metrics.Observe("idaten_http_request_duration_seconds", time.Since(start).Seconds(), "route", pattern, "code", strconv.Itoa(max(sw.status, 200)/100)+"xx")
 		}()
 		if err := a.guard(c, &rt, pattern); err != nil {
 			a.fail(c, pattern, err)

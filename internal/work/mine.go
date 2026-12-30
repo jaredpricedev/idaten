@@ -3,7 +3,7 @@ package work
 import (
 	"github.com/jackc/pgx/v5"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 type myTask struct {

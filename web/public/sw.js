@@ -1,6 +1,6 @@
-// Muster service worker. It keeps hashed files, which never change, and shows push notifications.
+// Idaten service worker. It keeps hashed files, which never change, and shows push notifications.
 // It never stores index.html or anything under /api, so an old page cannot outlive an update and no message is kept on disk.
-const CACHE = 'muster-assets-1', KEEP = 240
+const CACHE = 'idaten-assets-1', KEEP = 240
 
 self.addEventListener('install', () => self.skipWaiting()) // safe: nothing cached here depends on the version
 self.addEventListener('activate', (e) => e.waitUntil((async () => { for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k); await self.clients.claim() })()))
@@ -28,10 +28,10 @@ const withAction = (o, act) => (Notification.maxActions > 0 && ACTIONS[act] ? { 
 
 self.addEventListener('push', (e) => e.waitUntil((async () => {
   let d = {}; try { d = e.data.json() } catch { /* an empty push still shows something */ }
-  let title = d.title || 'Muster', body = d.body || 'New message'; const id = d.messageId
+  let title = d.title || 'Idaten', body = d.body || 'New message'; const id = d.messageId
   // Id-only pushes carry no words through the push service. This device asks its own server for them, with its own session.
-  let words = title !== 'Muster', burns = false
-  if (id && title === 'Muster') {
+  let words = title !== 'Idaten', burns = false
+  if (id && title === 'Idaten') {
     const m = await get('/messages/' + encodeURIComponent(id))
     if (m) {
       const [u, c] = await Promise.all([get('/users/' + encodeURIComponent(m.userId)), get('/channels/' + encodeURIComponent(m.channelId))])
@@ -43,7 +43,7 @@ self.addEventListener('push', (e) => e.waitUntil((async () => {
   }
   const act = !id ? '' : d.ask ? (words && !burns ? 'ack' : '') : 'read'
   const data = { url: id ? '/m/' + id : local(d.url || '/'), id, channelId: d.channelId, rootId: d.rootId, seq: d.seq, threadOnly: d.threadOnly, keep: d.keep, act }
-  await self.registration.showNotification(title, withAction({ body, tag: id ? 'm-' + id : d.tag || 'muster', icon: '/icon.svg', data }, act))
+  await self.registration.showNotification(title, withAction({ body, tag: id ? 'm-' + id : d.tag || 'idaten', icon: '/icon.svg', data }, act))
 })()))
 
 self.addEventListener('notificationclick', (e) => e.waitUntil(clicked(e.notification, e.action)))

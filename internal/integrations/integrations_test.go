@@ -7,15 +7,16 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"muster/internal/chat"
-	"muster/internal/core"
-	"muster/internal/core/coretest"
+	"idaten/internal/chat"
+	"idaten/internal/core"
+	"idaten/internal/core/coretest"
 )
 
 type env struct {
@@ -199,11 +200,11 @@ func TestOutgoingWebhook(t *testing.T) {
 		t.Fatalf("delivered %d times, want exactly once", got.n())
 	}
 	r, body := got.reqs[0], got.body[0]
-	ts := r.Header.Get("X-Muster-Timestamp")
+	ts := r.Header.Get("X-Idaten-Timestamp")
 	if n, _ := strconv.ParseInt(ts, 10, 64); time.Since(time.Unix(n, 0)) > time.Minute {
 		t.Error("timestamp", ts)
 	}
-	if r.Header.Get("X-Muster-Signature") != signature(open.Secret, ts, body) || r.Header.Get("X-Muster-Signature") == signature("wrong", ts, body) {
+	if r.Header.Get("X-Idaten-Signature") != signature(open.Secret, ts, body) || r.Header.Get("X-Idaten-Signature") == signature("wrong", ts, body) {
 		t.Error("signature does not verify")
 	}
 	if !strings.Contains(string(body), `"trigger_word":"deploy"`) || !strings.Contains(string(body), `"user_name":"pat"`) {
@@ -270,7 +271,7 @@ func TestSlashCommands(t *testing.T) {
 		t.Fatal(r)
 	}
 	form, _ := url.ParseQuery(string(got.body[0]))
-	if form.Get("text") != "a b" || got.reqs[0].Header.Get("X-Muster-Signature") != signature(cmd.Secret, got.reqs[0].Header.Get("X-Muster-Timestamp"), got.body[0]) {
+	if form.Get("text") != "a b" || got.reqs[0].Header.Get("X-Idaten-Signature") != signature(cmd.Secret, got.reqs[0].Header.Get("X-Idaten-Timestamp"), got.body[0]) {
 		t.Fatal("command request", form)
 	}
 	run(e.pat, e.secret, "/ping", 404) // cannot run commands in a channel you cannot see
@@ -359,5 +360,30 @@ func TestAI(t *testing.T) {
 	}
 	if e.count(`SELECT count(*) FROM ai_usage WHERE feature='ask' AND prompt_tokens=9`) != 1 {
 		t.Fatal("usage not recorded")
+	}
+}
+
+// The app was called Muster before. What its bots posted then has to stay with the bots it has now.
+func TestTheBotsKeepTheirPostsAfterTheRename(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	oldBot, oldPlaybooks := core.NewID(), core.NewID()
+	e.Exec(`DELETE FROM users WHERE username IN ('idaten','idaten-playbooks')`)
+	e.Exec(`INSERT INTO users(id,username,email,display_name,kind,auth_source) VALUES($1,'muster','muster@bots.invalid','Muster','bot','bot'),
+		($2,'muster-playbooks','muster-playbooks@muster.invalid','Playbooks','bot','bot')`, oldBot, oldPlaybooks)
+	sql, err := os.ReadFile("../db/migrations/0021_idaten.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // a second run changes nothing
+		if _, err := e.App.DB.Exec(ctx, string(sql)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, id := range map[string]core.ID{"idaten": oldBot, "idaten-playbooks": oldPlaybooks} {
+		var got core.ID
+		if err := e.App.DB.QueryRow(ctx, `SELECT id FROM users WHERE username=$1`, name).Scan(&got); err != nil || got != id {
+			t.Errorf("%s is %v, want %v (%v)", name, got, id, err)
+		}
 	}
 }

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"muster/internal/auth"
-	"muster/internal/core"
+	"idaten/internal/auth"
+	"idaten/internal/core"
 )
 
 const systemAdmin = "system_admin"

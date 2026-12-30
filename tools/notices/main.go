@@ -118,18 +118,18 @@ func run(root, nodeModules string, check bool) error {
 
 func render(root, nodeModules, inventory string, list []component) (string, error) {
 	var b strings.Builder
-	b.WriteString(`Third-party notices for Muster
+	b.WriteString(`Third-party notices for Idaten
 
-Muster includes the components below. Each belongs to its authors and is used under the licence shown; the licence
+Idaten includes the components below. Each belongs to its authors and is used under the licence shown; the licence
 texts follow the list. The list of npm packages may name a few that the build leaves out.
 
-Where a package offers "MPL-2.0 OR Apache-2.0" (DOMPurify), Muster uses it under Apache-2.0.
+Where a package offers "MPL-2.0 OR Apache-2.0" (DOMPurify), Idaten uses it under Apache-2.0.
 DOMPurify (c) Cure53 and other contributors.
 
 The container image also holds files from its base image (Red Hat Universal Base Image by default) and a certificate
 bundle. Those are under their own licences and are not listed here. An image scan (SBOM) lists them.
 
-Product and company names are trademarks of their owners. Muster is not affiliated with, endorsed by or sponsored by
+Product and company names are trademarks of their owners. Idaten is not affiliated with, endorsed by or sponsored by
 any of them.
 
 `)

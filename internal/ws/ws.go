@@ -15,8 +15,8 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/jackc/pgx/v5"
-	"muster/internal/core"
-	"muster/internal/db"
+	"idaten/internal/core"
+	"idaten/internal/db"
 )
 
 type Hub struct {
@@ -100,9 +100,9 @@ func Register(app *core.App) *Hub {
 		}
 		u := len(h.users)
 		h.mu.RUnlock()
-		set("muster_websocket_connections", float64(n))
-		set("muster_websocket_users", float64(u))
-		set("muster_event_last_id", float64(h.last.Load()))
+		set("idaten_websocket_connections", float64(n))
+		set("idaten_websocket_users", float64(u))
+		set("idaten_event_last_id", float64(h.last.Load()))
 	})
 	app.Job("prune-events", time.Minute*10, func(ctx context.Context) error {
 		if _, err := app.DB.Exec(ctx, `DELETE FROM events WHERE created_at < now() - interval '24 hours'`); err != nil {
@@ -140,7 +140,7 @@ func Ephemeral(ctx context.Context, app *core.App, to core.Audience, typ string,
 		return err
 	}
 	if len(b) <= notifyMax {
-		_, err = app.DB.Exec(ctx, `SELECT pg_notify('muster_eph', $1)`, string(b))
+		_, err = app.DB.Exec(ctx, `SELECT pg_notify('idaten_eph', $1)`, string(b))
 		return err
 	}
 	if len(b) > ephMax {
@@ -154,7 +154,7 @@ func Ephemeral(ctx context.Context, app *core.App, to core.Audience, typ string,
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `SELECT pg_notify('muster_eph', $1)`, string(p)); err != nil {
+			if _, err := tx.Exec(ctx, `SELECT pg_notify('idaten_eph', $1)`, string(p)); err != nil {
 				return err
 			}
 		}
@@ -184,7 +184,7 @@ func (h *Hub) Run(ctx context.Context) {
 	for ctx.Err() == nil {
 		if err := h.listen(ctx); err != nil && ctx.Err() == nil {
 			h.ready.Store(false)
-			h.app.Metrics.Inc("muster_listener_reconnects_total")
+			h.app.Metrics.Inc("idaten_listener_reconnects_total")
 			h.app.Log.Warn("event listener lost its connection; retrying", "err", err)
 			select {
 			case <-ctx.Done():
@@ -205,7 +205,7 @@ func (h *Hub) listen(ctx context.Context) error {
 		defer cancel()
 		c.Close(cctx)
 	}()
-	if _, err = c.Exec(ctx, `LISTEN muster_ev; LISTEN muster_eph`); err != nil {
+	if _, err = c.Exec(ctx, `LISTEN idaten_ev; LISTEN idaten_eph`); err != nil {
 		return err
 	}
 	if !h.started {
@@ -241,7 +241,7 @@ func (h *Hub) listen(ctx context.Context) error {
 			} // idle: check the link and sweep
 			return err
 		}
-		if n.Channel == "muster_ev" {
+		if n.Channel == "idaten_ev" {
 			h.poke()
 			continue
 		}
@@ -337,7 +337,7 @@ func (h *Hub) batch(ctx context.Context) (int, error) {
 		// Store before fanning out: a socket that registers in between then replays this event instead of missing it.
 		h.last.Store(e.id)
 		h.fanout(e.to, frame{e.id, b}, h.hiddenFrom(ctx, e.to, e.t, e.d))
-		h.app.Metrics.Observe("muster_event_delivery_seconds", max(0, time.Since(e.at).Seconds()))
+		h.app.Metrics.Observe("idaten_event_delivery_seconds", max(0, time.Since(e.at).Seconds()))
 	}
 	return len(evs), nil
 }
@@ -571,7 +571,7 @@ func (h *Hub) serve(c *core.Ctx) error {
 	ctx, cancel := context.WithCancel(context.WithoutCancel(c.Context()))
 	defer cancel()
 	cn := &conn{id: core.NewID().String(), user: c.User, ws: ws, out: make(chan []byte, 512), cancel: cancel,
-		slow: func() { h.app.Metrics.Inc("muster_websocket_dropped_total", "reason", "slow") }}
+		slow: func() { h.app.Metrics.Inc("idaten_websocket_dropped_total", "reason", "slow") }}
 	if c.Session != nil {
 		cn.session = c.Session.ID
 	}
@@ -730,7 +730,7 @@ func (h *Hub) resume(ctx context.Context, c *conn, since int64) error {
 				return err
 			}
 		}
-		h.app.Metrics.Inc("muster_websocket_resumes_total")
+		h.app.Metrics.Inc("idaten_websocket_resumes_total")
 	}
 	for {
 		c.mu.Lock()
@@ -766,7 +766,7 @@ func (h *Hub) write(ctx context.Context, c *conn) {
 			cancel()
 			if err != nil {
 				if late { // a client that hung up is not a drop
-					h.app.Metrics.Inc("muster_websocket_dropped_total", "reason", "write")
+					h.app.Metrics.Inc("idaten_websocket_dropped_total", "reason", "write")
 				}
 				return
 			}
@@ -791,7 +791,7 @@ func (h *Hub) ping(ctx context.Context, c *conn) {
 		cancel()
 		if err != nil {
 			if late {
-				h.app.Metrics.Inc("muster_websocket_dropped_total", "reason", "ping")
+				h.app.Metrics.Inc("idaten_websocket_dropped_total", "reason", "ping")
 			}
 			c.cancel()
 			return

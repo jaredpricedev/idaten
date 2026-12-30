@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"muster/internal/core"
-	"muster/internal/core/coretest"
+	"idaten/internal/core"
+	"idaten/internal/core/coretest"
 )
 
 type msgWorld struct {
@@ -509,7 +509,7 @@ func TestTypingNeedsPostAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Release()
-	if _, err := conn.Exec(ctx, `LISTEN muster_eph`); err != nil {
+	if _, err := conn.Exec(ctx, `LISTEN idaten_eph`); err != nil {
 		t.Fatal(err)
 	}
 	data := []byte(`{"channelId":"` + ch.String() + `"}`)

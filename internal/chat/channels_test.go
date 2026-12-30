@@ -9,9 +9,9 @@ import (
 	"sync"
 	"testing"
 
-	"muster/internal/chat"
-	"muster/internal/core"
-	"muster/internal/core/coretest"
+	"idaten/internal/chat"
+	"idaten/internal/core"
+	"idaten/internal/core/coretest"
 )
 
 type sysPosts struct {

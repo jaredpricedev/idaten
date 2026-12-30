@@ -1,0 +1,52 @@
+{{- include "idaten.prepare" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "idaten.name" . }}
+  labels: {{- include "idaten.labels" . | nindent 4 }}
+data:
+  IDATEN_PUBLIC_URL: {{ .Values.publicUrl | quote }}
+  IDATEN_LOG_LEVEL: {{ .Values.logLevel | quote }}
+  IDATEN_DRAIN_TIMEOUT: {{ .Values.drainTimeout | quote }}
+  IDATEN_DATABASE_MAX_CONNS: {{ .Values.database.maxConns | quote }}
+  IDATEN_LOCAL_LOGIN: {{ .Values.localLogin | quote }}
+  IDATEN_OIDC_ISSUER: {{ .Values.oidc.issuer | quote }}
+  IDATEN_OIDC_CLIENT_ID: {{ .Values.oidc.clientId | quote }}
+  IDATEN_OIDC_ROLES_CLAIM: {{ printf "resource_access.%s.roles" .Values.oidc.clientId | quote }}
+  IDATEN_OIDC_INTERNAL_URL: {{ .Values.oidc.internalUrl | quote }}
+  IDATEN_OIDC_NAME: {{ .Values.oidc.name | quote }}
+  IDATEN_OIDC_ATTRIBUTE_CLAIMS: {{ join "," .Values.oidc.attributeClaims | quote }}
+  IDATEN_OIDC_REQUIRED_GROUPS: {{ join "," .Values.oidc.requiredGroups | quote }}
+  IDATEN_OIDC_AUTO_REDIRECT: {{ .Values.oidc.autoRedirect | quote }}
+  IDATEN_OIDC_REVALIDATE_EVERY: {{ .Values.oidc.revalidateEvery | quote }}
+  IDATEN_STORAGE_DRIVER: {{ .Values.storage.driver | quote }}
+  IDATEN_STORAGE_PATH: /data
+  IDATEN_S3_ENDPOINT: {{ .Values.storage.s3.endpoint | quote }}
+  IDATEN_S3_REGION: {{ .Values.storage.s3.region | quote }}
+  IDATEN_S3_BUCKET: {{ .Values.storage.s3.bucket | quote }}
+  IDATEN_S3_PREFIX: {{ .Values.storage.s3.prefix | quote }}
+  IDATEN_S3_PATH_STYLE: {{ .Values.storage.s3.pathStyle | quote }}
+  IDATEN_JIRA_URL: {{ .Values.jira.url | quote }}
+  IDATEN_JIRA_FLAVOR: {{ .Values.jira.flavor | quote }}
+  IDATEN_SMTP_HOST: {{ .Values.smtp.host | quote }}
+  IDATEN_SMTP_PORT: {{ .Values.smtp.port | quote }}
+  IDATEN_SMTP_FROM: {{ .Values.smtp.from | quote }}
+  IDATEN_SMTP_TLS: {{ .Values.smtp.tls | quote }}
+  IDATEN_AI_BASE_URL: {{ .Values.ai.baseUrl | quote }}
+  IDATEN_AI_MODEL: {{ .Values.ai.model | quote }}
+  IDATEN_VAPID_PUBLIC_KEY: {{ .Values.push.vapidPublicKey | quote }}
+  IDATEN_VAPID_SUBJECT: {{ .Values.push.subject | quote }}
+  IDATEN_PUSH_ID_ONLY: {{ .Values.push.idOnly | quote }}
+  IDATEN_CALLS_ENABLED: {{ .Values.calls.enabled | quote }}
+  IDATEN_CALLS_STUN: {{ join "," .Values.calls.stun | quote }}
+  IDATEN_CALLS_TURN: {{ join "," .Values.calls.turn | quote }}
+  IDATEN_CALLS_TURN_DIGEST: {{ .Values.calls.turnDigest | quote }}
+  IDATEN_CALLS_MAX_PARTICIPANTS: {{ .Values.calls.maxParticipants | quote }}
+  IDATEN_LINK_PREVIEWS: {{ .Values.linkPreviews | quote }}
+  IDATEN_ALLOWED_INTERNAL_HOSTS: {{ join "," .Values.allowedInternalHosts | quote }}
+  IDATEN_SESSION_TTL: {{ .Values.sessionTTL | quote }}
+  IDATEN_SESSION_IDLE: {{ .Values.sessionIdle | quote }}
+  IDATEN_TOKEN_REQUIRES_LOGIN_WITHIN: {{ .Values.tokenRequiresLoginWithin | quote }}
+  IDATEN_BLOCKED_NETWORKS: {{ join "," .Values.blockedNetworks | quote }}
+  IDATEN_TRUSTED_PROXIES: {{ join "," .Values.trustedProxies | quote }}
+  IDATEN_MAX_UPLOAD_MB: {{ .Values.maxUploadMB | quote }}

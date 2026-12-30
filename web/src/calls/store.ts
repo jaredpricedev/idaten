@@ -25,8 +25,8 @@ export interface CallState {
   devices: Devices
   ringing: { callId: ID; channelId: ID; userId: ID } | null
 }
-const remembered = (k: string) => { try { return localStorage.getItem('muster.call.' + k) ?? '' } catch { return '' } }
-const remember = (k: string, v: string) => { try { localStorage.setItem('muster.call.' + k, v) } catch { /* private window */ } }
+const remembered = (k: string) => { try { return localStorage.getItem('idaten.call.' + k) ?? '' } catch { return '' } }
+const remember = (k: string, v: string) => { try { localStorage.setItem('idaten.call.' + k, v) } catch { /* private window */ } }
 const idle = () => ({ phase: 'idle' as const, call: null, channelId: null, muted: false, talking: false, hand: false, camera: null, screen: null, micError: '', people: {}, speaking: {}, level: 0, expanded: false })
 export const useCall = create<CallState>(() => ({ ...idle(), max: 0, volume: {}, ringing: null, devices: { mics: [], cameras: [], speakers: [], mic: remembered('mic'), cam: remembered('cam'), speaker: remembered('speaker') } }))
 const st = useCall.getState, set = useCall.setState
@@ -324,5 +324,5 @@ if (typeof window !== 'undefined') {
   navigator.mediaDevices?.addEventListener?.('devicechange', () => void listDevices())
   addEventListener('online', () => { for (const p of peers.values()) p.pc.restartIce() })
   addEventListener('pagehide', () => { const c = st().call; if (c) void fetch(api.url(`/calls/${c.id}/leave`), { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' } }) })
-  Object.assign(window, { musterCallStats: callStats })
+  Object.assign(window, { idatenCallStats: callStats })
 }

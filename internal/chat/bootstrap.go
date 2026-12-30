@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 // myChannel is the wire shape MyChannel: a channel plus the caller's own state.

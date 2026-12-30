@@ -135,7 +135,7 @@ export interface Run { id: ID; playbookId: ID | null; teamId: ID; channelId: ID 
 export interface RunTask { id: ID; checklist: string; position: number; title: string; description: string; command: string; assigneeId: ID | null; dueAt: Time | null; state: 'open' | 'in_progress' | 'done' | 'skipped'; changedBy: ID | null; changedAt: Time | null }
 export interface RunDetail extends Run { tasks: RunTask[]; timeline: { id: number; kind: string; actorId: ID | null; messageId: ID | null; text: string; at: Time }[]; upgrade: { id: ID; app: string; version: string; stepId: string; label: string; state: UpgradeStep['state'] | ''; offer: boolean } | null }
 
-// ─── upgrade paths. Muster keeps the record; it approves, pauses and deploys nothing.
+// ─── upgrade paths. Idaten keeps the record; it approves, pauses and deploys nothing.
 export interface UpgradeStage { id: string; name: string; environments: string[] /* empty: people mark it */; pauseName: string; pauseRole: string; upgradeRole: string; signoffs: { id: string; name: string; role: string }[]; playbookId: ID | null /* followed to upgrade this stage */ }
 /** The playbook of an upgrade step's stage, its run, and what is offered there. Nothing is started or marked by itself. */
 export interface StepPlaybook { id: ID; name: string; removed: boolean; runName: string /* suggested */ }

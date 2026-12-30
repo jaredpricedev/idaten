@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 type health struct {
@@ -124,7 +124,7 @@ func (s *service) health(ctx context.Context) []health {
 		}},
 		{"Event listener", false, func(context.Context) (bool, string) {
 			if s.app.ListenerReady == nil || !s.app.ListenerReady() {
-				return false, "This pod is not receiving events. Check MUSTER_DATABASE_LISTEN_URL points past the connection pooler."
+				return false, "This pod is not receiving events. Check IDATEN_DATABASE_LISTEN_URL points past the connection pooler."
 			}
 			return true, "Attached"
 		}},

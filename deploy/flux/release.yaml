@@ -1,40 +1,40 @@
-# Muster through Flux from an OCI chart, with the database on CloudNativePG, secrets from Vault, files on Ceph S3 and
+# Idaten through Flux from an OCI chart, with the database on CloudNativePG, secrets from Vault, files on Ceph S3 and
 # traffic through a Cilium Gateway. Replace the example.mil names; everything else can stay.
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: muster
+  name: idaten
   labels: {pod-security.kubernetes.io/enforce: restricted}
 ---
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
-metadata: {name: muster, namespace: muster}
+metadata: {name: idaten, namespace: idaten}
 spec:
   interval: 10m
-  url: oci://registry.example.mil/platform/charts/muster
+  url: oci://registry.example.mil/platform/charts/idaten
   ref: {tag: 0.1.0}
   layerSelector: {mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip, operation: copy}
   # verify: {provider: cosign, secretRef: {name: cosign-pub}}
 ---
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
-metadata: {name: muster, namespace: muster}
+metadata: {name: idaten, namespace: idaten}
 spec:
   interval: 30m
   timeout: 10m
-  chartRef: {kind: OCIRepository, name: muster}
+  chartRef: {kind: OCIRepository, name: idaten}
   install: {remediation: {retries: 3}}
   upgrade: {remediation: {retries: 2, strategy: rollback}}
   driftDetection: {mode: enabled}
   values:
     publicUrl: https://chat.example.mil
-    image: {repository: registry.example.mil/platform/muster}
+    image: {repository: registry.example.mil/platform/idaten}
     oidc:
       issuer: https://keycloak.example.mil/realms/platform
       attributeClaims: [clearance]
-    vault: {enabled: true, authRef: muster, mount: kv, path: apps/muster}
+    vault: {enabled: true, authRef: idaten, mount: kv, path: apps/idaten}
     cnpg: {enabled: true, instances: 3}
-    storage: {driver: s3, s3: {endpoint: https://s3.example.mil, bucket: muster}}
+    storage: {driver: s3, s3: {endpoint: https://s3.example.mil, bucket: idaten}}
     jira: {url: https://jira.example.mil}
     caBundle: {configMap: company-ca}
     httpRoute:

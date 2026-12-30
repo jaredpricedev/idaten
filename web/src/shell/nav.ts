@@ -9,7 +9,7 @@ import { fail, isPhone } from './hooks'
 import { buildLayout, isUnread, type LayoutUI, type Sort } from './sections'
 
 interface Nav extends LayoutUI { team: ID | null; drawer: boolean; stop: string; recent: ID[]; asked: number /* times a count was pressed to see it in Catch up */ }
-const KEY = 'muster.sidebar'
+const KEY = 'idaten.sidebar'
 const saved = (): Partial<Nav> => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') } catch { return {} } }
 export const useNav = create<Nav>(() => ({ unreadOnly: false, folded: {}, sort: {}, recent: [], ...(inPractice ? {} : saved()), team: null, drawer: false, stop: '', asked: 0 }))
 useNav.subscribe((s) => { if (!inPractice) try { localStorage.setItem(KEY, JSON.stringify({ unreadOnly: s.unreadOnly, folded: s.folded, sort: s.sort, recent: s.recent })) } catch { /* private window */ } })

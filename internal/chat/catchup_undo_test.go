@@ -3,7 +3,7 @@ package chat
 import (
 	"testing"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 // Undo puts back exactly what one call cleared: not earlier clears, and nothing of anybody else's.

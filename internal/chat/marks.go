@@ -5,7 +5,7 @@ import (
 	"context"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 // mark is props.mark. It travels with the message, so reading a channel costs nothing extra.

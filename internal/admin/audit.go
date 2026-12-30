@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 type auditEntry struct {

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 type audienceReply struct {

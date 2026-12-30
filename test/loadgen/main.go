@@ -2,7 +2,7 @@
 // bypassing every permission check, then opens sockets against running servers, posts messages at a set rate and
 // reports how they were delivered. Never point it at a database that holds real data.
 //
-//	go run ./test/loadgen -db postgres://…/muster_loadtest -urls http://127.0.0.1:8080,http://127.0.0.1:8081
+//	go run ./test/loadgen -db postgres://…/idaten_loadtest -urls http://127.0.0.1:8080,http://127.0.0.1:8081
 //
 // Its tokens expire after an hour and are deleted, and its users deactivated, when it exits.
 package main
@@ -25,7 +25,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 
 	"github.com/coder/websocket"
 	"github.com/jackc/pgx/v5"

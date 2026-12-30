@@ -2,12 +2,17 @@
 Every template starts with this. A trial fills in what production has to state, then all problems are reported in one message.
 Values that came with a later chart are read as (.Values.x).y, so that --reuse-values from an older release still renders.
 */}}
-{{- define "muster.prepare" -}}
+{{- define "idaten.prepare" -}}
 {{- $v := .Values -}}
 {{- $trial := ($v.trial).enabled -}}
+{{- /* The chart used to be called muster and named its objects after itself. In place, this one would start with an empty database and no files. */ -}}
+{{- $old := (contains "muster" .Release.Name | ternary .Release.Name (printf "%s-muster" .Release.Name)) | trunc 53 | trimSuffix "-" -}}
+{{- if eq "muster" (dig "metadata" "labels" "app.kubernetes.io/name" "" (lookup "apps/v1" "Deployment" .Release.Namespace $old)) -}}
+{{- fail (printf "\n\nThis release was installed under the chart's old name, muster. Upgrading it in place would start with an empty database and no files, so nothing was changed.\nThe way across is in docs/OPERATIONS.md, under \"Coming from the chart called muster\".\n") -}}
+{{- end -}}
 {{- $_ := set $v "publicUrl" ($v.publicUrl | trimSuffix "/") -}}
 {{- if $trial -}}
-{{- $name := include "muster.name" . -}}
+{{- $name := include "idaten.name" . -}}
 {{- $_ := set $v "publicUrl" ($v.publicUrl | default "http://localhost:8080") -}}
 {{- $_ := set $v "replicas" 1 -}}
 {{- $_ := set $v "localLogin" true -}}
@@ -16,13 +21,13 @@ Values that came with a later chart are read as (.Values.x).y, so that --reuse-v
 {{- $_ := set $v.storage.disk "size" $v.trial.filesSize -}}
 {{- $_ := set $v.secret "existingSecret" (printf "%s-trial" $name) -}}
 {{- $_ := set $v "database" (merge (dict "existingSecret" (printf "%s-trial" $name) "uriKey" "uri" "listenUriKey" "" "migrationUriKey" "") $v.database) -}}
-{{- $_ := set $v.networkPolicy "databaseSelector" (include "muster.trialDatabaseSelector" . | fromYaml) -}}
+{{- $_ := set $v.networkPolicy "databaseSelector" (include "idaten.trialDatabaseSelector" . | fromYaml) -}}
 {{- end -}}
 {{- $one := and (eq (int $v.replicas) 1) (not $v.autoscaling.enabled) -}}
 {{- if not $v.storage.disk.accessModes -}}{{- $_ := set $v.storage.disk "accessModes" (list (ternary "ReadWriteOnce" "ReadWriteMany" $one)) -}}{{- end -}}
 {{- $p := list -}}
 {{- if not $v.publicUrl -}}{{- $p = append $p "publicUrl: the address people will open, such as https://chat.example.mil" -}}{{- end -}}
-{{- if not $v.image.repository -}}{{- $p = append $p "image.repository: where you pushed the image, such as registry.example.mil/platform/muster" -}}{{- end -}}
+{{- if not $v.image.repository -}}{{- $p = append $p "image.repository: where you pushed the image, such as registry.example.mil/platform/idaten" -}}{{- end -}}
 {{- if not (or $v.oidc.issuer $v.localLogin) -}}{{- $p = append $p "oidc.issuer: your Keycloak realm, such as https://keycloak.example.mil/realms/platform (or localLogin=true for accounts with passwords)" -}}{{- end -}}
 {{- if not (or $v.database.existingSecret $v.cnpg.enabled) -}}{{- $p = append $p "database.existingSecret: a secret whose key \"uri\" holds a PostgreSQL address (or cnpg.enabled=true to create a cluster with CloudNativePG)" -}}{{- end -}}
 {{- if and (eq $v.storage.driver "s3") (not (and $v.storage.s3.bucket $v.storage.s3.endpoint)) -}}{{- $p = append $p "storage.s3.endpoint and storage.s3.bucket: where files go (or storage.driver=disk for a volume)" -}}{{- end -}}
@@ -38,48 +43,48 @@ Values that came with a later chart are read as (.Values.x).y, so that --reuse-v
 {{- end -}}
 {{- if $p -}}
 {{- if and (not $trial) (gt (len $p) 2) -}}{{- $p = append $p "Only trying it out? Set trial.enabled=true and image.repository; nothing else is needed." -}}{{- end -}}
-{{- fail (printf "\n\nMuster needs a few settings before it can be installed:\n  - %s\n" (join "\n  - " $p)) -}}
+{{- fail (printf "\n\nIdaten needs a few settings before it can be installed:\n  - %s\n" (join "\n  - " $p)) -}}
 {{- end -}}
 {{- end -}}
-{{- define "muster.trialDatabaseSelector" -}}
-app.kubernetes.io/name: muster-postgres
+{{- define "idaten.trialDatabaseSelector" -}}
+app.kubernetes.io/name: idaten-postgres
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
-{{- define "muster.name" -}}{{- if contains "muster" .Release.Name -}}{{ .Release.Name | trunc 53 | trimSuffix "-" }}{{- else -}}{{ printf "%s-muster" .Release.Name | trunc 53 | trimSuffix "-" }}{{- end -}}{{- end -}}
-{{- define "muster.selector" -}}
-app.kubernetes.io/name: muster
+{{- define "idaten.name" -}}{{- if contains "idaten" .Release.Name -}}{{ .Release.Name | trunc 53 | trimSuffix "-" }}{{- else -}}{{ printf "%s-idaten" .Release.Name | trunc 53 | trimSuffix "-" }}{{- end -}}{{- end -}}
+{{- define "idaten.selector" -}}
+app.kubernetes.io/name: idaten
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
-{{- define "muster.labels" -}}
-{{ include "muster.selector" . }}
+{{- define "idaten.labels" -}}
+{{ include "idaten.selector" . }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- end -}}
-{{- define "muster.image" -}}{{ .Values.image.repository }}{{ if .Values.image.digest }}@{{ .Values.image.digest }}{{ else }}:{{ .Values.image.tag | default .Chart.AppVersion }}{{ end }}{{- end -}}
-{{- define "muster.host" -}}{{ (urlParse .Values.publicUrl).host }}{{- end -}}
-{{- define "muster.sa" -}}{{ .Values.serviceAccount.name | default (ternary (include "muster.name" .) "default" .Values.serviceAccount.create) }}{{- end -}}
-{{- define "muster.dbSecret" -}}{{- if .Values.cnpg.enabled -}}{{ include "muster.name" . }}-db-app{{- else -}}{{ .Values.database.existingSecret }}{{- end -}}{{- end -}}
-{{- define "muster.pvc" -}}{{ .Values.storage.disk.existingClaim | default (printf "%s-files" (include "muster.name" .)) }}{{- end -}}
-{{- define "muster.mounts" -}}
-- {name: database, mountPath: /etc/muster/database, readOnly: true}
+{{- define "idaten.image" -}}{{ .Values.image.repository }}{{ if .Values.image.digest }}@{{ .Values.image.digest }}{{ else }}:{{ .Values.image.tag | default .Chart.AppVersion }}{{ end }}{{- end -}}
+{{- define "idaten.host" -}}{{ (urlParse .Values.publicUrl).host }}{{- end -}}
+{{- define "idaten.sa" -}}{{ .Values.serviceAccount.name | default (ternary (include "idaten.name" .) "default" .Values.serviceAccount.create) }}{{- end -}}
+{{- define "idaten.dbSecret" -}}{{- if .Values.cnpg.enabled -}}{{ include "idaten.name" . }}-db-app{{- else -}}{{ .Values.database.existingSecret }}{{- end -}}{{- end -}}
+{{- define "idaten.pvc" -}}{{ .Values.storage.disk.existingClaim | default (printf "%s-files" (include "idaten.name" .)) }}{{- end -}}
+{{- define "idaten.mounts" -}}
+- {name: database, mountPath: /etc/idaten/database, readOnly: true}
 - {name: tmp, mountPath: /tmp}
 {{- if eq .Values.storage.driver "disk" }}
 - {name: files, mountPath: /data}
 {{- end }}
 {{- if .Values.caBundle.configMap }}
-- {name: ca, mountPath: /etc/muster/ca, readOnly: true}
+- {name: ca, mountPath: /etc/idaten/ca, readOnly: true}
 {{- end }}
 {{- end -}}
-{{- define "muster.env" -}}
+{{- define "idaten.env" -}}
 - {name: POD_NAME, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
 - {name: GOMEMLIMIT, value: {{ .Values.goMemLimit | quote }}}
-- {name: MUSTER_DATABASE_URL_FILE, value: /etc/muster/database/{{ if .migrating }}{{ .Values.database.migrationUriKey | default .Values.database.uriKey }}{{ else }}{{ .Values.database.uriKey }}{{ end }}}
+- {name: IDATEN_DATABASE_URL_FILE, value: /etc/idaten/database/{{ if .migrating }}{{ .Values.database.migrationUriKey | default .Values.database.uriKey }}{{ else }}{{ .Values.database.uriKey }}{{ end }}}
 {{- with .Values.database.listenUriKey }}
-- {name: MUSTER_DATABASE_LISTEN_URL_FILE, value: /etc/muster/database/{{ . }}}
+- {name: IDATEN_DATABASE_LISTEN_URL_FILE, value: /etc/idaten/database/{{ . }}}
 {{- end }}
 {{- if .Values.caBundle.configMap }}
-- {name: SSL_CERT_DIR, value: "/etc/ssl/certs:/etc/pki/tls/certs:/etc/muster/ca"}
+- {name: SSL_CERT_DIR, value: "/etc/ssl/certs:/etc/pki/tls/certs:/etc/idaten/ca"}
 {{- end }}
 {{- with .Values.extraEnv }}
 {{ toYaml . }}

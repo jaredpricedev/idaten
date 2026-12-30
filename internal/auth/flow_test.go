@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"muster/internal/core"
-	"muster/internal/core/coretest"
+	"idaten/internal/core"
+	"idaten/internal/core/coretest"
 )
 
 // idp is a small OpenID provider: enough to drive every path, with switches for the failures Keycloak cannot be
@@ -46,7 +46,7 @@ func newIDP(t *testing.T) *idp {
 }
 
 func (p *idp) token(sub, nonce string) string {
-	c := map[string]any{"iss": p.srv.URL, "aud": "muster", "azp": "muster", "sub": sub, "iat": time.Now().Unix(), "exp": time.Now().Add(time.Minute).Unix(), "sid": "sid-" + sub}
+	c := map[string]any{"iss": p.srv.URL, "aud": "idaten", "azp": "idaten", "sub": sub, "iat": time.Now().Unix(), "exp": time.Now().Add(time.Minute).Unix(), "sid": "sid-" + sub}
 	maps.Copy(c, p.claims[sub])
 	if nonce != "" {
 		c["nonce"] = nonce
@@ -65,7 +65,7 @@ func (p *idp) serve(w http.ResponseWriter, r *http.Request) {
 		p.jwks.Add(1)
 		out.Encode(map[string]any{"keys": []jwk{{Kid: p.kid, Kty: "RSA", Use: "sig", N: b64.EncodeToString(p.key.N.Bytes()), E: b64.EncodeToString(big.NewInt(int64(p.key.E)).Bytes())}}})
 	case "/token":
-		if id, secret, _ := r.BasicAuth(); id != "muster" || secret != "s3cret" {
+		if id, secret, _ := r.BasicAuth(); id != "idaten" || secret != "s3cret" {
 			w.WriteHeader(401)
 			return
 		}
@@ -99,8 +99,8 @@ func setup(t *testing.T) (*coretest.Env, *idp) {
 	p := newIDP(t)
 	e := coretest.New(t, func(a *core.App) {
 		o := &a.Cfg.OIDC
-		o.Issuer, o.ClientID, o.ClientSecret, o.Name = p.srv.URL, "muster", "s3cret", "Test"
-		o.UsernameClaim, o.GroupsClaim, o.RolesClaim, o.AdminRole, o.GuestRole = "preferred_username", "groups", "resource_access.muster.roles", "admin", "guest"
+		o.Issuer, o.ClientID, o.ClientSecret, o.Name = p.srv.URL, "idaten", "s3cret", "Test"
+		o.UsernameClaim, o.GroupsClaim, o.RolesClaim, o.AdminRole, o.GuestRole = "preferred_username", "groups", "resource_access.idaten.roles", "admin", "guest"
 		o.AttributeClaims, o.RevalidateEvery = []string{"clearance"}, time.Hour
 		a.Cfg.LocalLogin = true
 		if os.Getenv("AUTH_TEST_LOG") != "" {
@@ -163,7 +163,7 @@ func (b *browser) begin(p *idp, sub string) string {
 
 func (b *browser) signIn(p *idp, sub string) {
 	cb := b.begin(p, sub)
-	if code, loc, body := b.do("GET", cb, ""); code != 302 || loc != "http://muster.test/t/x" {
+	if code, loc, body := b.do("GET", cb, ""); code != 302 || loc != "http://idaten.test/t/x" {
 		b.e.T.Fatalf("callback: %d %s %s", code, loc, body)
 	}
 }
@@ -204,9 +204,9 @@ func TestCallbackIsOneTimeAndBoundToTheBrowser(t *testing.T) {
 	if code, _, body := b.do("GET", cb, ""); code != 302 {
 		t.Fatalf("the right browser was refused: %d %s", code, body)
 	}
-	session := b.cookies["muster_session"]
+	session := b.cookies["idaten_session"]
 	b.cookies = kept
-	if code, _, _ := b.do("GET", cb, ""); code != 400 || b.cookies["muster_session"] != "" {
+	if code, _, _ := b.do("GET", cb, ""); code != 400 || b.cookies["idaten_session"] != "" {
 		t.Fatalf("replayed callback: %d", code)
 	}
 	if count(e, `SELECT count(*) FROM sessions`) != 1 || session == "" {
@@ -259,7 +259,7 @@ func TestSyncAddsAndRemovesOnlyItsOwn(t *testing.T) {
 	e.Exec(`UPDATE channels SET access_policy='{"all":[{"attr":"clearance","op":"in","values":["secret"]}]}' WHERE id=$1`, secret)
 
 	p.claims["s1"] = map[string]any{"preferred_username": "ann", "email": "a@x.test", "clearance": []string{"secret"}, "groups": []string{"/platform"},
-		"resource_access": map[string]any{"muster": map[string]any{"roles": []string{"admin", "compliance_officer", "nonsense"}}}}
+		"resource_access": map[string]any{"idaten": map[string]any{"roles": []string{"admin", "compliance_officer", "nonsense"}}}}
 	b := newBrowser(e)
 	b.signIn(p, "s1")
 	_, m := b.me()
@@ -323,7 +323,7 @@ func TestSyncAddsAndRemovesOnlyItsOwn(t *testing.T) {
 
 func TestRevalidation(t *testing.T) {
 	e, p := setup(t)
-	p.claims["s1"] = map[string]any{"preferred_username": "ann", "resource_access": map[string]any{"muster": map[string]any{"roles": []string{"admin"}}}}
+	p.claims["s1"] = map[string]any{"preferred_username": "ann", "resource_access": map[string]any{"idaten": map[string]any{"roles": []string{"admin"}}}}
 	b := newBrowser(e)
 	b.signIn(p, "s1")
 	due := func() { e.Exec(`UPDATE sessions SET checked_at = now() - interval '2 hours', checking_until = NULL`) }
@@ -356,7 +356,7 @@ func TestBackChannelLogout(t *testing.T) {
 	a, b := newBrowser(e), newBrowser(e)
 	a.signIn(p, "s1")
 	b.signIn(p, "s2")
-	tok := signRS(t, p.key, map[string]any{"alg": "RS256", "kid": p.kid, "typ": "logout+jwt"}, map[string]any{"iss": p.srv.URL, "aud": "muster", "iat": time.Now().Unix(),
+	tok := signRS(t, p.key, map[string]any{"alg": "RS256", "kid": p.kid, "typ": "logout+jwt"}, map[string]any{"iss": p.srv.URL, "aud": "idaten", "iat": time.Now().Unix(),
 		"jti": "j-1", "sub": "s1", "sid": "sid-s1", "events": map[string]any{logoutEvent: map[string]any{}}})
 	post := func(tok string) int {
 		code, _, _ := newBrowser(e).do("POST", "/api/v1/auth/oidc/backchannel-logout", url.Values{"logout_token": {tok}}.Encode(), "Content-Type", "application/x-www-form-urlencoded")

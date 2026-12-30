@@ -20,8 +20,8 @@ import (
 	"strings"
 	"testing"
 
-	"muster/internal/core"
-	"muster/internal/core/coretest"
+	"idaten/internal/core"
+	"idaten/internal/core/coretest"
 )
 
 func setup(t *testing.T) (*coretest.Env, *service) {

@@ -1,10 +1,10 @@
 # Security
 
-This page describes what Muster protects, how, and where the protection ends. It is written for the people who review and run it. It makes no claim of compliance or accreditation.
+This page describes what Idaten protects, how, and where the protection ends. It is written for the people who review and run it. It makes no claim of compliance or accreditation.
 
 ## Trust boundaries
 
-| Boundary | What crosses it | What Muster assumes |
+| Boundary | What crosses it | What Idaten assumes |
 |---|---|---|
 | Browser or API client → ingress → pod | Everything people do | Nothing in a request is trusted. TLS ends at the ingress or mesh: the pod itself speaks plain HTTP. |
 | Pod → PostgreSQL | All state | The database is trusted. Whoever can read it can read every message. |
@@ -13,7 +13,7 @@ This page describes what Muster protects, how, and where the protection ends. It
 | Pod → Jira, AI service, SMTP, S3 | Requests an operator configured | The endpoint is trusted. Its answers are parsed as untrusted data and limited in size. |
 | Pod → webhook and command URLs, push services | Requests to addresses that people typed | Untrusted. See "Outbound requests". |
 | Webhook sender → `/hooks/…` | Alerts, notifications | The secret in the address is the only credential. |
-| Operations port (`MUSTER_OPS_LISTEN`) | Health and metrics | It has no authentication. Never route it outside the cluster. |
+| Operations port (`IDATEN_OPS_LISTEN`) | Health and metrics | It has no authentication. Never route it outside the cluster. |
 
 All pods are equal and share one database. A person who controls one pod controls the server.
 
@@ -38,30 +38,30 @@ Adding people to a private channel, or a guest to any channel, takes a channel o
 
 ## Authentication
 
-- **Keycloak (OpenID Connect):** authorization code with PKCE, state bound to the browser, and a nonce. Accounts are keyed on issuer and subject, never on email. The session is checked again with the refresh token every `MUSTER_OIDC_REVALIDATE_EVERY`; when Keycloak refuses it, the session and its sockets end. Back-channel logout is supported.
-- **When Keycloak is unreachable,** existing sessions continue until `MUSTER_SESSION_TTL`.
+- **Keycloak (OpenID Connect):** authorization code with PKCE, state bound to the browser, and a nonce. Accounts are keyed on issuer and subject, never on email. The session is checked again with the refresh token every `IDATEN_OIDC_REVALIDATE_EVERY`; when Keycloak refuses it, the session and its sockets end. Back-channel logout is supported.
+- **When Keycloak is unreachable,** existing sessions continue until `IDATEN_SESSION_TTL`.
 - **Sessions:** a random cookie, `HttpOnly`, `SameSite=Lax`, and `Secure` with the `__Host-` prefix when the public URL is https. Only its SHA-256 is stored.
-- **Personal access tokens** act with all the rights of their owner. Only the hash is stored, and a token cannot create another. A Keycloak user's tokens stop working when Keycloak has not vouched for the person, by a sign-in or a session check, within `MUSTER_TOKEN_REQUIRES_LOGIN_WITHIN`. The answer is a 401 with code `sign_in_required`; signing in makes them work again. Local accounts are exempt.
+- **Personal access tokens** act with all the rights of their owner. Only the hash is stored, and a token cannot create another. A Keycloak user's tokens stop working when Keycloak has not vouched for the person, by a sign-in or a session check, within `IDATEN_TOKEN_REQUIRES_LOGIN_WITHIN`. The answer is a 401 with code `sign_in_required`; signing in makes them work again. Local accounts are exempt.
 - **Bots** are exempt from that rule, but stop when their owner is deactivated.
 - **Local accounts** exist for emergencies and are off by default. Passwords are PBKDF2-SHA256 with 600,000 rounds and at least 15 characters. Repeated wrong passwords lock the name for up to 15 minutes, which also means that anyone who can reach the sign-in page can keep a known local name locked.
 - **MFA, password policy and smart cards** are Keycloak's job.
 
-Deactivating an account ends its sessions, sockets and personal tokens, and switches off its bots. Disabling a person in Keycloak ends their session at the next check. Their tokens keep working until the limit above, so deactivate them in Muster too when it matters.
+Deactivating an account ends its sessions, sockets and personal tokens, and switches off its bots. Disabling a person in Keycloak ends their session at the next check. Their tokens keep working until the limit above, so deactivate them in Idaten too when it matters.
 
 ## Data in transit and at rest
 
 - The pod serves HTTP. Use TLS at the ingress, and a mesh or encrypted pod network if traffic inside the cluster must be encrypted.
 - Outbound TLS is 1.2 or later with the system roots plus the CA files you configure. SMTP uses STARTTLS by default and does not fall back to clear text. For PostgreSQL, set `sslmode=verify-full` in the URL.
-- AES-256-GCM with `MUSTER_ENCRYPTION_KEY` seals Keycloak refresh tokens, Jira tokens and webhook secrets in the database.
-- Messages, pages, the audit log, attachments, exports and the ID token of a session are **not** encrypted by Muster. Encrypt the database volume and the bucket.
+- AES-256-GCM with `IDATEN_ENCRYPTION_KEY` seals Keycloak refresh tokens, Jira tokens and webhook secrets in the database.
+- Messages, pages, the audit log, attachments, exports and the ID token of a session are **not** encrypted by Idaten. Encrypt the database volume and the bucket.
 - Incoming webhook addresses are stored readable, because the address is shown again to admins. Treat the table as secret.
-- Built with `GOFIPS140=v1.0.0` the server uses the Go Cryptographic Module in FIPS 140-3 mode. Two exceptions depend on others: TURN credentials for coturn use HMAC-SHA1 unless `MUSTER_CALLS_TURN_DIGEST=sha256`, and browser push uses a key agreement that `GODEBUG=fips140=only` refuses.
+- Built with `GOFIPS140=v1.0.0` the server uses the Go Cryptographic Module in FIPS 140-3 mode. Two exceptions depend on others: TURN credentials for coturn use HMAC-SHA1 unless `IDATEN_CALLS_TURN_DIGEST=sha256`, and browser push uses a key agreement that `GODEBUG=fips140=only` refuses.
 
 ## Outbound requests
 
-Webhooks, slash commands and push go out through a client that checks the address at the moment it connects. Private, loopback, link-local and similar addresses are refused, in IPv4 and IPv6, after redirects and whatever DNS answered. Environment proxies are not used. Hosts in `MUSTER_ALLOWED_INTERNAL_HOSTS` skip the check, and **any team admin** can then call them and read the answer, so list as few as possible. Only admins create teams by default. If you open team creation to members, whoever creates a team becomes its admin and gains this ability.
+Webhooks, slash commands and push go out through a client that checks the address at the moment it connects. Private, loopback, link-local and similar addresses are refused, in IPv4 and IPv6, after redirects and whatever DNS answered. Environment proxies are not used. Hosts in `IDATEN_ALLOWED_INTERNAL_HOSTS` skip the check, and **any team admin** can then call them and read the answer, so list as few as possible. Only admins create teams by default. If you open team creation to members, whoever creates a team becomes its admin and gains this ability.
 
-Sites that use public ranges internally must list them in `MUSTER_BLOCKED_NETWORKS`; Muster cannot know them. A Kubernetes network policy is the second line of defence.
+Sites that use public ranges internally must list them in `IDATEN_BLOCKED_NETWORKS`; Idaten cannot know them. A Kubernetes network policy is the second line of defence.
 
 ## What is logged
 
@@ -76,30 +76,30 @@ Message text and secrets are not written to the audit log or the server log.
 1. Ship standard output to your SIEM as it is written. This is the copy to rely on.
 2. Run migrations with an owner role (`database.migrationUriKey` in the chart), and give the server a role with only `SELECT, INSERT, DELETE` on `audit_log`.
 
-If writing an audit entry fails, the action still completes. The failure is logged and counted in `muster_audit_failures_total`; alert on it.
+If writing an audit entry fails, the action still completes. The failure is logged and counted in `idaten_audit_failures_total`; alert on it.
 
 ## Hardening settings
 
 | Setting | Default | Advice |
 |---|---|---|
-| `MUSTER_TOKEN_REQUIRES_LOGIN_WITHIN` | `720h` | Shorten it for sensitive systems. `0` turns the rule off. |
-| `MUSTER_SESSION_TTL`, `MUSTER_SESSION_IDLE` | `12h`, off | Set the idle limit your policy asks for. |
-| `MUSTER_OIDC_REVALIDATE_EVERY` | `5m` | The longest a disabled Keycloak user keeps a session. |
-| `MUSTER_OIDC_REQUIRED_GROUPS` | none | Limit who may sign in at all. |
-| `MUSTER_LOCAL_LOGIN` | `false` | Turn on only while you need it. |
-| `MUSTER_TRUSTED_PROXIES` | none | List only your ingress. Its `X-Forwarded-For` decides the address in the audit log and in rate limits. |
-| `MUSTER_ALLOWED_INTERNAL_HOSTS` | none | See "Outbound requests". |
-| `MUSTER_BLOCKED_NETWORKS` | none | Public ranges you use internally. |
-| `MUSTER_REQUESTS_PER_MINUTE` | `3000` | Per person and pod, over all routes. `0` turns it off. |
-| `MUSTER_PUSH_ID_ONLY` | `true` | Keeps names and text out of push messages and emails. |
-| `MUSTER_LINK_PREVIEWS`, `MUSTER_AI_BASE_URL` | off | AI sends message text to that service. Marked channels are excluded unless an admin allows them. |
+| `IDATEN_TOKEN_REQUIRES_LOGIN_WITHIN` | `720h` | Shorten it for sensitive systems. `0` turns the rule off. |
+| `IDATEN_SESSION_TTL`, `IDATEN_SESSION_IDLE` | `12h`, off | Set the idle limit your policy asks for. |
+| `IDATEN_OIDC_REVALIDATE_EVERY` | `5m` | The longest a disabled Keycloak user keeps a session. |
+| `IDATEN_OIDC_REQUIRED_GROUPS` | none | Limit who may sign in at all. |
+| `IDATEN_LOCAL_LOGIN` | `false` | Turn on only while you need it. |
+| `IDATEN_TRUSTED_PROXIES` | none | List only your ingress. Its `X-Forwarded-For` decides the address in the audit log and in rate limits. |
+| `IDATEN_ALLOWED_INTERNAL_HOSTS` | none | See "Outbound requests". |
+| `IDATEN_BLOCKED_NETWORKS` | none | Public ranges you use internally. |
+| `IDATEN_REQUESTS_PER_MINUTE` | `3000` | Per person and pod, over all routes. `0` turns it off. |
+| `IDATEN_PUSH_ID_ONLY` | `true` | Keeps names and text out of push messages and emails. |
+| `IDATEN_LINK_PREVIEWS`, `IDATEN_AI_BASE_URL` | off | AI sends message text to that service. Marked channels are excluded unless an admin allows them. |
 | Site settings: team creation, channel creation | admins, members | A team's creator can set up webhooks and commands for it. |
 
 The chart has a value for the common ones, including `tokenRequiresLoginWithin`, `sessionIdle` and `blockedNetworks`. Set the rest through `extraEnv`.
 
 ## How it is checked
 
-- **Every route, every kind of outsider.** `cmd/muster/intruder_test.go` calls each registered route with the ids of somebody else's private things, as a guest, a teammate, another team's admin, the system admin and nobody at all. Nothing private may come back and nothing may change. A second test names those things inside requests about one's own channel. A new route is covered as soon as it exists.
+- **Every route, every kind of outsider.** `cmd/idaten/intruder_test.go` calls each registered route with the ids of somebody else's private things, as a guest, a teammate, another team's admin, the system admin and nobody at all. Nothing private may come back and nothing may change. A second test names those things inside requests about one's own channel. A new route is covered as soon as it exists.
 - **In the pipeline:** race detector and tests on real PostgreSQL, then Trivy on the image; a fixable high or critical finding stops the release.
 - **By hand, on 29 December 2026,** against the running server: requests and sockets from other sites, sign-in guessing, hostile file types, names and pictures, script in every text field shown in a real browser, malformed and oversized requests, held-open connections, and webhooks, commands, previews and push aimed at internal addresses. Also govulncheck, staticcheck, gosec, gitleaks and npm audit. The same hands wrote the code and the attacks, so this does not replace an independent penetration test.
 
@@ -118,7 +118,7 @@ The chart has a value for the common ones, including `tokenRequiresLoginWithin`,
 - **Calls** connect browsers directly, so participants see each other's network addresses. Media is encrypted between browsers.
 - **Rate limits are per pod,** and there is no storage quota per person. Watch storage growth.
 - **One slow webhook receiver** delays other outgoing deliveries by up to ten seconds each.
-- **Someone disabled only in Keycloak** can still be sent email and push notifications until they are deactivated in Muster.
+- **Someone disabled only in Keycloak** can still be sent email and push notifications until they are deactivated in Idaten.
 
 ## Control families
 

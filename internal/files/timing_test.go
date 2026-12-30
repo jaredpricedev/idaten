@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 func serverTiming(t *testing.T, h string) map[string]float64 {

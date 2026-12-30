@@ -20,8 +20,8 @@ import (
 	"time"
 	"unicode"
 
-	"muster/internal/config"
-	"muster/internal/core"
+	"idaten/internal/config"
+	"idaten/internal/core"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -31,7 +31,7 @@ const (
 	maxEmojiBytes  = 512 << 10
 )
 
-// NewBlobs returns the store named by MUSTER_STORAGE_DRIVER.
+// NewBlobs returns the store named by IDATEN_STORAGE_DRIVER.
 func NewBlobs(c config.Storage) (core.Blobs, error) {
 	switch c.Driver {
 	case "", "disk":
@@ -39,7 +39,7 @@ func NewBlobs(c config.Storage) (core.Blobs, error) {
 	case "s3":
 		return newS3(c)
 	}
-	return nil, fmt.Errorf("MUSTER_STORAGE_DRIVER: %q is not supported; use disk or s3", c.Driver)
+	return nil, fmt.Errorf("IDATEN_STORAGE_DRIVER: %q is not supported; use disk or s3", c.Driver)
 }
 
 type service struct{ app *core.App }
@@ -144,7 +144,7 @@ func receive(c *core.Ctx, limit int64, t *timing) (*upload, map[string]string, e
 }
 
 func spool(p *multipart.Part, limit int64) (*upload, error) {
-	f, err := os.CreateTemp("", "muster-upload-*")
+	f, err := os.CreateTemp("", "idaten-upload-*")
 	if err != nil {
 		return nil, err
 	}
@@ -323,7 +323,7 @@ func (s *service) upload(c *core.Ctx) error {
 	if err != nil {
 		return err
 	}
-	s.app.Metrics.Add("muster_upload_bytes_total", float64(up.size))
+	s.app.Metrics.Add("idaten_upload_bytes_total", float64(up.size))
 	t.header(c)
 	return c.OK(f.File)
 }

@@ -15,10 +15,10 @@ import (
 	"sync"
 	"testing"
 
-	"muster/internal/config"
-	"muster/internal/core"
-	"muster/internal/core/coretest"
-	"muster/internal/files"
+	"idaten/internal/config"
+	"idaten/internal/core"
+	"idaten/internal/core/coretest"
+	"idaten/internal/files"
 )
 
 type env struct {

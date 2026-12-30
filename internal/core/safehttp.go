@@ -25,7 +25,7 @@ var blockedNets = func() (p []netip.Prefix) {
 }()
 
 // ErrInternalAddress means a URL that a person supplied led to an address inside the network.
-var ErrInternalAddress = errors.New("that is an internal address; an admin can allow the host in MUSTER_ALLOWED_INTERNAL_HOSTS")
+var ErrInternalAddress = errors.New("that is an internal address; an admin can allow the host in IDATEN_ALLOWED_INTERNAL_HOSTS")
 
 // internalAddress reports whether ip is off limits to URLs that people supply. A zone such as %eth0 is dropped first,
 // because a prefix never contains an address with a zone.
@@ -37,7 +37,7 @@ func (a *App) internalAddress(ip netip.Addr) bool {
 
 // SafeClient is for URLs that people supply: webhooks, slash commands, link previews. The check runs on the resolved
 // address at dial time, so neither DNS rebinding nor a redirect can reach an internal service. In-cluster targets need
-// their host listed in MUSTER_ALLOWED_INTERNAL_HOSTS (exact host, or .suffix).
+// their host listed in IDATEN_ALLOWED_INTERNAL_HOSTS (exact host, or .suffix).
 func (a *App) SafeClient(timeout time.Duration) *http.Client {
 	allowed := func(host string) bool {
 		return slices.ContainsFunc(a.Cfg.AllowedInternalHosts, func(h string) bool {

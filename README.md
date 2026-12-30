@@ -1,6 +1,6 @@
-# Muster
+# Idaten
 
-Team messaging for people who run platforms: channels, threads, calls, live pages, playbooks and Jira, in one self-hosted application.
+Idaten (ee-dah-ten) is team messaging for people who run platforms: channels, threads, calls, live pages, playbooks and Jira, in one self-hosted application.
 
 One 21 MB binary holds the server and the interface. It needs PostgreSQL and a place for files. It runs as identical pods on Kubernetes, signs people in through Keycloak, uses the validated Go FIPS 140-3 module, and never calls out unless you configure it to.
 
@@ -30,13 +30,13 @@ The same button has eleven walkthroughs, such as settling a question, taking an 
 Needs Go 1.27, Node 22 and PostgreSQL 16.
 
 ```bash
-createdb muster_dev
+createdb idaten_dev
 (cd web && npm ci && npm run build)
-go build -mod=vendor -o bin/muster ./cmd/muster
-source test/dev.env.example && export MUSTER_PUBLIC_URL=http://127.0.0.1:8080
-bin/muster migrate
-echo 'a long enough password' | bin/muster admin you you@example.test
-bin/muster serve
+go build -mod=vendor -o bin/idaten ./cmd/idaten
+source test/dev.env.example && export IDATEN_PUBLIC_URL=http://127.0.0.1:8080
+bin/idaten migrate
+echo 'a long enough password' | bin/idaten admin you you@example.test
+bin/idaten serve
 ```
 
 For a Jira to play with: `go run ./test/fakejira -listen :8190 -webhook 'http://127.0.0.1:8080/hooks/jira?secret=dev'`, then link your account with the token `alice-pat`. For a real Keycloak: `test/keycloak/README.md`.
@@ -46,8 +46,8 @@ For a Jira to play with: `go run ./test/fakejira -listen :8190 -webhook 'http://
 Build and push the image as below, then:
 
 ```bash
-helm install muster deploy/helm/muster -n muster --create-namespace \
-  --set trial.enabled=true,image.repository=registry.example.mil/platform/muster
+helm install idaten deploy/helm/idaten -n idaten --create-namespace \
+  --set trial.enabled=true,image.repository=registry.example.mil/platform/idaten
 ```
 
 That brings its own database and an admin account, and prints how to sign in. [docs/OPERATIONS.md](docs/OPERATIONS.md) has the values for a real installation.
@@ -55,24 +55,24 @@ That brings its own database and an admin account, and prints how to sign in. [d
 ## Build the image
 
 ```bash
-docker build --build-arg VERSION=0.1.0 -t registry.example.mil/platform/muster:0.1.0 .
+docker build --build-arg VERSION=0.1.0 -t registry.example.mil/platform/idaten:0.1.0 .
 ```
 
 Every base image is a build argument, and Go dependencies are vendored, so it builds inside an air gap with an npm mirror.
 
 ## Layout
 
-`cmd/muster` entry point · `internal/core` access rules, events, jobs · `internal/ws` delivery · `internal/{auth,chat,files,work,collab,integrations,notify,admin}` one package per area · `web` interface · `deploy` Helm, Flux, Keycloak · `test` fake Jira, load generator, Keycloak tests
+`cmd/idaten` entry point · `internal/core` access rules, events, jobs · `internal/ws` delivery · `internal/{auth,chat,files,work,collab,integrations,notify,admin}` one package per area · `web` interface · `deploy` Helm, Flux, Keycloak · `test` fake Jira, load generator, Keycloak tests
 
 ## Test
 
 ```bash
-MUSTER_TEST_DATABASE_URL=postgres://… go test ./...
+IDATEN_TEST_DATABASE_URL=postgres://… go test ./...
 (cd web && npm run check && npm test)
 ```
 
 ## Names
 
-Mattermost, Slack, Jira, Atlassian, Keycloak, GitLab and other product names are trademarks of their owners. They appear here to say what Muster works with or imports from. Muster is not affiliated with, endorsed by or sponsored by any of them.
+Mattermost, Slack, Jira, Atlassian, Keycloak, GitLab and other product names are trademarks of their owners. They appear here to say what Idaten works with or imports from. Idaten is not affiliated with, endorsed by or sponsored by any of them.
 
 The running server lists the third-party software it contains, with license texts, at `/third-party-notices.txt`.

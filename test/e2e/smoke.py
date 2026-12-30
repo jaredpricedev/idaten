@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Browser test of the critical path against a running Muster: sign-in through Keycloak, team, post, thread, mention
+"""Browser test of the critical path against a running Idaten: sign-in through Keycloak, team, post, thread, mention
 to catch-up, search, Jira card, and a dropped connection.
 
     pip install playwright && playwright install chromium

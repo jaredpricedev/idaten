@@ -7,12 +7,12 @@ publicUrl: ""                      # https://chat.example.mil
 trial:                             # one pod with its own small PostgreSQL, a file volume, made-up secrets and an admin account
   enabled: false                   # not for production: one database without backups, and `helm uninstall` deletes everything
   username: admin                  # the first account; its password is in the secret <release>-trial
-  email: admin@muster.local
+  email: admin@idaten.local
   database: {image: docker.io/library/postgres:16, size: 5Gi, storageClass: ""}
   filesSize: 10Gi
 
 image:
-  repository: ""                   # where you pushed the image, e.g. registry.example.mil/platform/muster; a released chart has this filled in
+  repository: ""                   # where you pushed the image, e.g. registry.example.mil/platform/idaten; a released chart has this filled in
   tag: ""                          # defaults to the chart's appVersion
   digest: ""                       # sha256:…; wins over tag. Promote by digest.
   pullPolicy: IfNotPresent
@@ -27,24 +27,24 @@ resources:
 
 oidc:
   issuer: ""                       # https://keycloak.example.mil/realms/platform
-  clientId: muster
+  clientId: idaten
   internalUrl: ""                  # e.g. http://keycloak-service.keycloak.svc:8080/realms/platform
   name: Keycloak
   attributeClaims: []              # claims copied to user attributes for channel access rules, e.g. [clearance, program]
   requiredGroups: []               # e.g. [/platform]; empty lets in everyone the realm lets in
   autoRedirect: false
   revalidateEvery: 5m
-localLogin: false                  # break-glass accounts; create one with: muster admin <username> <email>
+localLogin: false                  # break-glass accounts; create one with: idaten admin <username> <email>
 
 # Secret keys, each optional unless noted: encryption-key (required), oidc-client-secret, s3-access-key, s3-secret-key,
 # smtp-username, smtp-password, jira-service-token, jira-webhook-secret, ai-api-key, vapid-private-key, turn-secret
 secret:
-  existingSecret: muster
+  existingSecret: idaten
 vault:                             # or let the Vault Secrets Operator write that Secret
   enabled: false
   authRef: ""
   mount: kv
-  path: muster
+  path: idaten
   refreshAfter: 1m
 
 database:

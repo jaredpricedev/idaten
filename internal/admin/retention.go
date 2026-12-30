@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 // Retention policy, most specific first: channel, else team, else the global setting; none means keep.
@@ -89,7 +89,7 @@ func (s *service) retention(ctx context.Context) error {
 			var n int64
 			err := s.app.Tx(ctx, func(tx *core.Tx) error {
 				// A trigger refuses deletes from the audit log unless this transaction says it is the retention job.
-				if _, err := tx.Exec(ctx, `SELECT set_config('muster.audit_retention','on',true)`); err != nil {
+				if _, err := tx.Exec(ctx, `SELECT set_config('idaten.audit_retention','on',true)`); err != nil {
 					return err
 				}
 				tag, err := tx.Exec(ctx, `DELETE FROM audit_log WHERE id IN (

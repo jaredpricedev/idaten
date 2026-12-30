@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 func TestCallersCannotForgeProperties(t *testing.T) {

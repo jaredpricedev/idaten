@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 // "Mark read" on a notification has only the message id to go on.

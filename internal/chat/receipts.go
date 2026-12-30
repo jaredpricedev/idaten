@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"muster/internal/core"
-	"muster/internal/ws"
+	"idaten/internal/core"
+	"idaten/internal/ws"
 )
 
 const maxReceiptMembers = 200

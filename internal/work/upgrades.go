@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 
 	"github.com/jackc/pgx/v5"
 )
 
-// Upgrade paths. Muster keeps the record and says whose turn it is. It approves, pauses and deploys nothing.
+// Upgrade paths. Idaten keeps the record and says whose turn it is. It approves, pauses and deploys nothing.
 
 type upgradeSvc struct{ app *core.App }
 

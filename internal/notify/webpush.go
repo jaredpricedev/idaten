@@ -79,11 +79,11 @@ type vapidKey struct {
 func loadVAPID(private, subject string) (*vapidKey, error) {
 	raw, err := decodeKey(private)
 	if err != nil {
-		return nil, errors.New("MUSTER_VAPID_PRIVATE_KEY is not base64")
+		return nil, errors.New("IDATEN_VAPID_PRIVATE_KEY is not base64")
 	}
 	k, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), raw)
 	if err != nil {
-		return nil, fmt.Errorf("MUSTER_VAPID_PRIVATE_KEY is not a P-256 key: %w", err)
+		return nil, fmt.Errorf("IDATEN_VAPID_PRIVATE_KEY is not a P-256 key: %w", err)
 	}
 	pub, err := k.PublicKey.Bytes()
 	if err != nil {
@@ -169,12 +169,12 @@ func (s *service) push(ctx context.Context, sub subscription, payload []byte, ur
 	return permanent{fmt.Errorf("the push service refused it (%d)", res.StatusCode)}
 }
 
-// PrintKeys writes a new VAPID key pair as environment settings, for `muster vapid`.
+// PrintKeys writes a new VAPID key pair as environment settings, for `idaten vapid`.
 func PrintKeys() error {
 	k, err := ecdh.P256().GenerateKey(rand.Reader)
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(os.Stdout, "MUSTER_VAPID_PRIVATE_KEY=%s\nMUSTER_VAPID_PUBLIC_KEY=%s\n", b64.EncodeToString(k.Bytes()), b64.EncodeToString(k.PublicKey().Bytes()))
+	_, err = fmt.Fprintf(os.Stdout, "IDATEN_VAPID_PRIVATE_KEY=%s\nIDATEN_VAPID_PUBLIC_KEY=%s\n", b64.EncodeToString(k.Bytes()), b64.EncodeToString(k.PublicKey().Bytes()))
 	return err
 }

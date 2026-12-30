@@ -10,13 +10,13 @@ import (
 	"strings"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 
 	"github.com/jackc/pgx/v5"
 )
 
 // What runs where: a record per environment and app of the version, image digest, state, who looks after it and the
-// decision behind it. Reports come from outside. Muster deploys, approves and pauses nothing.
+// decision behind it. Reports come from outside. Idaten deploys, approves and pauses nothing.
 
 const (
 	maxRunningEntries = 5000 // per team

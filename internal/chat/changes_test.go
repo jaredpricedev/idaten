@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 // follower keeps a copy of a channel from nothing but the list of changes, as a bot would.

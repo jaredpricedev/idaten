@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -28,7 +28,7 @@ func registerJira(app *core.App) {
 	cfg := app.Cfg.Jira
 	hc, err := core.TrustedClient(cfg.CAFile, 5*time.Second)
 	if err != nil {
-		app.Log.Error("jira: cannot use MUSTER_JIRA_CA_FILE; system roots only", "err", err)
+		app.Log.Error("jira: cannot use IDATEN_JIRA_CA_FILE; system roots only", "err", err)
 		hc, _ = core.TrustedClient("", 5*time.Second)
 	}
 	s := &jiraSvc{app: app, c: &jiraClient{base: strings.TrimRight(cfg.URL, "/"), cloud: cfg.Flavor == "cloud", http: hc}, refreshing: map[string]bool{}}
@@ -123,7 +123,7 @@ func (s *jiraSvc) link(c *core.Ctx) error {
 	case err != nil:
 		return jiraHuman(err)
 	case me.id() == "":
-		return core.Invalid("token", "Jira did not say whose token that is. Check MUSTER_JIRA_URL with your admin.")
+		return core.Invalid("token", "Jira did not say whose token that is. Check IDATEN_JIRA_URL with your admin.")
 	}
 	s.forget(c.Context(), c.User.ID.String()) // a different Jira account may see different things
 	_, err = s.app.DB.Exec(c.Context(), `INSERT INTO jira_accounts(user_id,token_enc,jira_username,jira_display) VALUES($1,$2,$3,$4)
@@ -429,7 +429,7 @@ func (s *jiraSvc) issueTypes(ctx context.Context, a *jiraActor, project string) 
 	return append(res.Values, res.IssueTypes...), err
 }
 
-// Set by Muster itself, so never asked for on the create form.
+// Set by Idaten itself, so never asked for on the create form.
 var jiraOwnFields = []string{"project", "issuetype", "summary", "description", "reporter", "attachment", "issuelinks"}
 
 // typeFields reads the create screen of one issue type.

@@ -6,7 +6,7 @@ import (
 	"path"
 	"strings"
 
-	"muster/web"
+	"idaten/web"
 )
 
 // spa serves hashed assets with long caching and falls back to index.html for client-side routes.

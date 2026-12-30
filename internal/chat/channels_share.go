@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 const maxSharedTeams = 20

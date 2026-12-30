@@ -57,8 +57,8 @@ describe('what runs where', () => {
   })
   it('reads the id of a message from its address', () => {
     const id = '01a2c04d-63e7-7310-9cd1-0c3250dc002f'
-    for (const t of [id, `https://muster.test/m/${id}`, `https://muster.test/c/${id.replace('01', '02')}?m=${id}`, ` /m/${id.toUpperCase()} `]) expect(messageId(t)).toBe(id)
-    for (const t of ['', 'hello', `https://muster.test/c/${id}`, id.slice(1)]) expect(messageId(t)).toBeNull()
+    for (const t of [id, `https://idaten.test/m/${id}`, `https://idaten.test/c/${id.replace('01', '02')}?m=${id}`, ` /m/${id.toUpperCase()} `]) expect(messageId(t)).toBe(id)
+    for (const t of ['', 'hello', `https://idaten.test/c/${id}`, id.slice(1)]) expect(messageId(t)).toBeNull()
   })
   it('fits a whole number of columns beside the names when not all fit', () => {
     expect(column(1100, 5)).toBe(0)

@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"muster/internal/core"
-	"muster/internal/core/coretest"
-	"muster/test/fakejira/jirafake"
+	"idaten/internal/core"
+	"idaten/internal/core/coretest"
+	"idaten/test/fakejira/jirafake"
 
 	"net/http/httptest"
 )

@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -55,7 +55,7 @@ func (s *service) link(message core.ID) string {
 func (s *service) compose(to, subject string, items []item, now time.Time) ([]byte, error) {
 	from := s.app.Cfg.SMTP.From
 	if _, err := mail.ParseAddress(from); err != nil {
-		return nil, fmt.Errorf("MUSTER_SMTP_FROM is not an email address: %w", err)
+		return nil, fmt.Errorf("IDATEN_SMTP_FROM is not an email address: %w", err)
 	}
 	clean := strings.NewReplacer("\r", " ", "\n", " ").Replace
 	settings := s.app.Cfg.PublicURL.String() + "/settings/notifications"
@@ -74,7 +74,7 @@ func (s *service) compose(to, subject string, items []item, now time.Time) ([]by
 			fmt.Fprintf(&rich, `<span style="white-space:pre-wrap">%s</span><br>`, html.EscapeString(it.Excerpt))
 		}
 		fmt.Fprintf(&text, "%s\n\n", it.Link)
-		fmt.Fprintf(&rich, `<a href="%s">Open in Muster</a></p>`, html.EscapeString(it.Link))
+		fmt.Fprintf(&rich, `<a href="%s">Open in Idaten</a></p>`, html.EscapeString(it.Link))
 	}
 	fmt.Fprintf(&text, "Change which emails you get: %s\n", settings)
 	fmt.Fprintf(&rich, `<p style="color:#666;font-size:12px"><a href="%s">Change which emails you get</a></p></body></html>`, html.EscapeString(settings))
@@ -118,7 +118,7 @@ func (s *service) sendMail(ctx context.Context, to string, msg []byte) error {
 			return err
 		}
 		if !pool.AppendCertsFromPEM(pem) {
-			return errors.New("MUSTER_SMTP_CA_FILE holds no usable certificates")
+			return errors.New("IDATEN_SMTP_CA_FILE holds no usable certificates")
 		}
 		tc.RootCAs = pool
 	}

@@ -4,7 +4,7 @@ package chat
 import (
 	"context"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 
 	"github.com/jackc/pgx/v5"
 )

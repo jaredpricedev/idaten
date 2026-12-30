@@ -8,13 +8,13 @@ import (
 )
 
 // Fixtures follow what each tool sends on the wire.
-const alertmanagerFiring = `{"version":"4","groupKey":"{}:{alertname=\"KubePodCrashLooping\"}","truncatedAlerts":0,"status":"firing","receiver":"muster",
+const alertmanagerFiring = `{"version":"4","groupKey":"{}:{alertname=\"KubePodCrashLooping\"}","truncatedAlerts":0,"status":"firing","receiver":"idaten",
 "groupLabels":{"alertname":"KubePodCrashLooping"},"commonLabels":{"alertname":"KubePodCrashLooping","namespace":"payments","severity":"critical"},"commonAnnotations":{},
 "externalURL":"http://alertmanager:9093","alerts":[{"status":"firing","labels":{"alertname":"KubePodCrashLooping","namespace":"payments","pod":"api-7f9","severity":"critical"},
 "annotations":{"summary":"Pod is crash looping","description":"Restarted 7 times","runbook_url":"https://runbooks.example/crash"},"startsAt":"2026-12-28T10:00:00Z","endsAt":"0001-01-01T00:00:00Z",
 "generatorURL":"http://prom/graph?g0=x","fingerprint":"a1b2"}]}`
 
-const grafanaFiring = `{"receiver":"muster","status":"firing","orgId":1,"alerts":[{"status":"firing","labels":{"alertname":"High latency","grafana_folder":"SRE"},
+const grafanaFiring = `{"receiver":"idaten","status":"firing","orgId":1,"alerts":[{"status":"firing","labels":{"alertname":"High latency","grafana_folder":"SRE"},
 "annotations":{"summary":"p99 above 2s"},"startsAt":"2026-12-28T10:00:00Z","endsAt":"0001-01-01T00:00:00Z","generatorURL":"https://grafana/alerting/1","fingerprint":"ff","silenceURL":"https://grafana/silence",
 "dashboardURL":"","panelURL":"","valueString":"[ var='A' value=2.4 ]"}],"groupLabels":{"alertname":"High latency"},"commonLabels":{"alertname":"High latency"},"commonAnnotations":{},
 "externalURL":"https://grafana/","version":"1","groupKey":"{}:{alertname=\"High latency\"}","title":"[FIRING:1] High latency","state":"alerting","message":"..."}`

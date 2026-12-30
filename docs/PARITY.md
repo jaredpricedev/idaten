@@ -1,10 +1,10 @@
-# Muster and Mattermost Enterprise, feature by feature
+# Idaten and Mattermost Enterprise, feature by feature
 
 The list on the left follows Mattermost's public plan comparison (mattermost.com/pricing and docs.mattermost.com/product-overview, read 28 December 2026). "Yes" means built and exercised in this repository's tests or against a running server. "Partly" and "No" say exactly what is missing.
 
 ## Messaging and collaboration
 
-| Mattermost | Muster | Notes |
+| Mattermost | Idaten | Notes |
 |---|---|---|
 | Channels, direct and group messages, threads, thread inbox | Yes | |
 | File sharing, previews, Markdown, code highlighting, emoji, custom emoji | Yes | |
@@ -33,14 +33,14 @@ Things people asked for in chat tools, built from the request and not from anoth
 | Move or split messages | Pick messages, then another channel or a conversation in this one. Replies, files and reactions come along, old links keep working, and a legal hold still covers them where they were |
 | Decisions and answers | Mark the message that settled something. The channel lists its decisions, including ones that no longer stand; a question shows that it was answered, and by which reply. Search has `is:decision` and `is:answered` |
 | [Ownership of alerts](images/alerts.png) | One person takes an alert from Alertmanager, Grafana or Flux, hands it over or lets it go. A rota with swaps says who hears about it first |
-| Playbooks in upgrade steps | A stage names its playbook. Muster offers to start it when the upgrade gets there, and to mark the step when the run is done |
+| Playbooks in upgrade steps | A stage names its playbook. Idaten offers to start it when the upgrade gets there, and to mark the step when the run is done |
 | "Mark read" on a notification | Without opening the app. Also "Acknowledge" where one was asked for |
 | A channel shared by several teams | One channel in more than one team's list, run by the team that made it |
 | Read receipts | Per channel, off until an admin of the channel turns them on, and announced when they do |
 
 ## Clients
 
-| Mattermost | Muster | Notes |
+| Mattermost | Idaten | Notes |
 |---|---|---|
 | Web | Yes | |
 | Desktop app (Windows, macOS, Linux) | Partly | Installs from the browser as an app. No separate desktop package. |
@@ -49,10 +49,10 @@ Things people asked for in chat tools, built from the request and not from anoth
 
 ## Identity and access
 
-| Mattermost | Muster | Notes |
+| Mattermost | Idaten | Notes |
 |---|---|---|
 | OpenID Connect single sign-on | Yes | Keycloak, tested end to end. Back-channel logout closes open sessions on every pod. |
-| SAML, AD/LDAP | Through Keycloak | Federate FreeIPA, AD or SAML in Keycloak. Muster speaks only OIDC. |
+| SAML, AD/LDAP | Through Keycloak | Federate FreeIPA, AD or SAML in Keycloak. Idaten speaks only OIDC. |
 | MFA | Through Keycloak | |
 | LDAP group sync to teams and channels | Yes | From Keycloak's groups claim, including roles |
 | Role-based access, delegated administration | Yes | |
@@ -60,7 +60,7 @@ Things people asked for in chat tools, built from the request and not from anoth
 
 ## Compliance and security
 
-| Mattermost | Muster | Notes |
+| Mattermost | Idaten | Notes |
 |---|---|---|
 | Audit log with export | Yes | Also written to standard output for a SIEM |
 | Retention by server, team and channel | Yes | |
@@ -75,7 +75,7 @@ Things people asked for in chat tools, built from the request and not from anoth
 
 ## Integrations
 
-| Mattermost | Muster | Notes |
+| Mattermost | Idaten | Notes |
 |---|---|---|
 | Incoming webhooks | Yes | Same payload; change only the URL. Also takes raw Alertmanager, Grafana and Flux events and updates the original alert when it resolves. |
 | Outgoing webhooks, slash commands, bots, tokens | Yes | |
@@ -88,7 +88,7 @@ Things people asked for in chat tools, built from the request and not from anoth
 
 ## Operations
 
-| Mattermost | Muster | Notes |
+| Mattermost | Idaten | Notes |
 |---|---|---|
 | High availability, horizontal scaling | Yes | Every pod is equal; no license, no gossip ports. Measured to 1,500 connected clients, not the 50,000 Mattermost lists. |
 | Kubernetes | Yes | One Deployment and a Helm chart. No operator to run. |

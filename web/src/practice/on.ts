@@ -4,7 +4,7 @@
 import type { Me, PublicSettings } from '@/api/types'
 
 export interface Entry { me: Pick<Me, 'username' | 'displayName' | 'title' | 'timezone' | 'prefs'>; settings: PublicSettings | null; back: string; walk: string | null; around?: boolean }
-const KEY = 'muster.practice'
+const KEY = 'idaten.practice'
 const read = (): Entry | null => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? 'null') } catch { return null } }
 export const practice: Entry | null = typeof sessionStorage === 'undefined' ? null : read()
 export const inPractice = !!practice

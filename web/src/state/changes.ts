@@ -8,7 +8,7 @@ export const MOST_REPLIES = 100, MOST_EDITS = 20 // where the server stops count
 const SETTLING = 2 * 60000
 
 type Reply = Pick<Message, 'id' | 'seq' | 'userId' | 'kind' | 'deletedAt'>
-/** Mine never count, nor do the notes Muster leaves, nor what I have read. */
+/** Mine never count, nor do the notes Idaten leaves, nor what I have read. */
 const isNew = (m: Reply, me: ID, read: number) => m.userId !== me && m.kind !== 'system' && !m.deletedAt && m.seq > read
 /** What is new among replies that are all known here. */
 export function countNew(replies: Reply[], me: ID, read: number): NewReplies | undefined {

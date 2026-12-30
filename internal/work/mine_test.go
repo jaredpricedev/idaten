@@ -3,7 +3,7 @@ package work
 import (
 	"testing"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 func TestMyWorkListsOnlyWhatIMayStillSee(t *testing.T) {

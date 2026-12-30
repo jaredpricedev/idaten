@@ -1,11 +1,11 @@
-{{- include "muster.prepare" . -}}
+{{- include "idaten.prepare" . -}}
 # helm test: asks a running pod whether it is ready, which covers the database, its migrations and the event listener.
 apiVersion: v1
 kind: Pod
 metadata:
-  name: {{ include "muster.name" . }}-test
+  name: {{ include "idaten.name" . }}-test
   labels:
-    app.kubernetes.io/name: muster-test
+    app.kubernetes.io/name: idaten-test
     app.kubernetes.io/instance: {{ .Release.Name }}
   annotations:
     helm.sh/hook: test
@@ -19,9 +19,9 @@ spec:
   securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
   containers:
     - name: ready
-      image: {{ include "muster.image" . }}
+      image: {{ include "idaten.image" . }}
       imagePullPolicy: {{ .Values.image.pullPolicy }}
       args: [healthcheck]
-      env: [{name: MUSTER_OPS_LISTEN, value: "{{ include "muster.name" . }}-ops:9090"}]
+      env: [{name: IDATEN_OPS_LISTEN, value: "{{ include "idaten.name" . }}-ops:9090"}]
       securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
       resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 64Mi}}

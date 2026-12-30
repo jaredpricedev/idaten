@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"muster/internal/config"
-	"muster/internal/core"
+	"idaten/internal/config"
+	"idaten/internal/core"
 )
 
 const (
@@ -56,7 +56,7 @@ func (p *provider) httpClient() (*http.Client, error) {
 	if p.client == nil {
 		c, err := core.TrustedClient(p.cfg.CAFile, 7*time.Second)
 		if err != nil {
-			return nil, fmt.Errorf("MUSTER_OIDC_CA_FILE: %w", err)
+			return nil, fmt.Errorf("IDATEN_OIDC_CA_FILE: %w", err)
 		}
 		// A redirect could carry the client secret somewhere else.
 		c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -149,7 +149,7 @@ func (p *provider) metadataLocked(ctx context.Context) (*metadata, error) {
 	}
 	err := p.getJSON(context.WithoutCancel(ctx), base+"/.well-known/openid-configuration", m)
 	if err == nil && m.Issuer != p.cfg.Issuer {
-		err = fmt.Errorf("the provider calls itself %q but MUSTER_OIDC_ISSUER is %q; they must be identical", m.Issuer, p.cfg.Issuer)
+		err = fmt.Errorf("the provider calls itself %q but IDATEN_OIDC_ISSUER is %q; they must be identical", m.Issuer, p.cfg.Issuer)
 	}
 	if err == nil && (m.Authorize == "" || m.Token == "" || m.JWKS == "") {
 		err = errors.New("the provider's discovery document is incomplete")

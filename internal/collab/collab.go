@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 type svc struct {

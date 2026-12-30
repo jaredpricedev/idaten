@@ -18,7 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 // A sample is one attachment. The mix is what people post in an operations chat: mostly screenshots, some photos, logs

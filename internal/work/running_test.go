@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 type runList struct {
@@ -445,7 +445,7 @@ func TestRunningReportScript(t *testing.T) {
 	said := []string{}
 	for _, i := range got.Items {
 		if err := i.check(); err != nil {
-			t.Fatalf("Muster would refuse %+v: %v", i, err)
+			t.Fatalf("Idaten would refuse %+v: %v", i, err)
 		}
 		short := []string{}
 		for _, d := range i.Digests {

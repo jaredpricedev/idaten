@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -26,7 +26,7 @@ const (
 	batch       = 10
 	maxRepeats  = 12
 	repeatEvery = 5 * time.Minute
-	maxDefers   = 5 // one minute each while the person is using Muster
+	maxDefers   = 5 // one minute each while the person is using Idaten
 )
 
 type service struct {
@@ -56,7 +56,7 @@ func register(app *core.App) *service {
 		case err != nil:
 			app.Log.Error("browser push is off", "err", err)
 		case p.VAPIDPublic != "" && strings.TrimRight(p.VAPIDPublic, "=") != v.public:
-			app.Log.Error("browser push is off: MUSTER_VAPID_PUBLIC_KEY does not match the private key")
+			app.Log.Error("browser push is off: IDATEN_VAPID_PUBLIC_KEY does not match the private key")
 		default:
 			s.vapid = v
 		}
@@ -140,7 +140,7 @@ func (s *service) test(c *core.Ctx) error {
 	if s.vapid == nil {
 		return core.Unavailable("Browser notifications are not set up on this server.")
 	}
-	payload, _ := json.Marshal(map[string]any{"title": "Muster", "body": "Notifications work in this browser.", "url": s.app.Cfg.PublicURL.String() + "/", "tag": "test"})
+	payload, _ := json.Marshal(map[string]any{"title": "Idaten", "body": "Notifications work in this browser.", "url": s.app.Cfg.PublicURL.String() + "/", "tag": "test"})
 	sent, total, temp, err := s.pushAll(c.Context(), c.User.ID, payload, false)
 	if err != nil && total == 0 {
 		return err
@@ -151,7 +151,7 @@ func (s *service) test(c *core.Ctx) error {
 	case total == 0:
 		return core.BadRequest("No browser has notifications turned on for you. Turn them on in this browser first.")
 	case sent == 0:
-		return core.Unavailable("%s. If this server cannot reach the internet, browser push cannot work; use email or keep Muster open.", outcome)
+		return core.Unavailable("%s. If this server cannot reach the internet, browser push cannot work; use email or keep Idaten open.", outcome)
 	}
 	return c.NoContent()
 }
@@ -438,7 +438,7 @@ func (s *service) deliver(ctx context.Context, q *row) (outcome string, again ti
 		}
 		if f.active && q.state.Defers < maxDefers && !q.state.Pushed {
 			q.state.Defers++
-			return "Held: you were using Muster; checking again in a minute", now.Add(time.Minute), nil
+			return "Held: you were using Idaten; checking again in a minute", now.Add(time.Minute), nil
 		}
 	}
 
@@ -542,7 +542,7 @@ func pushOutcome(sent, total, temp int) string {
 // payload is what the service worker receives. In ID-only mode, and for marked channels, no words or names leave.
 func (s *service) payload(f *facts, q *row) []byte {
 	// seq and threadOnly let an open app close the notification once that far has been read; ask offers "Acknowledge".
-	p := map[string]any{"title": "Muster", "body": "New message", "messageId": f.message, "channelId": f.channel, "rootId": f.root, "url": s.link(f.message), "tag": f.channel,
+	p := map[string]any{"title": "Idaten", "body": "New message", "messageId": f.message, "channelId": f.channel, "rootId": f.root, "url": s.link(f.message), "tag": f.channel,
 		"seq": f.seq, "threadOnly": !f.root.IsZero() && !f.broadcast}
 	if f.asks && !f.acked {
 		p["ask"] = true

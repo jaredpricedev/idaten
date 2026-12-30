@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	"muster/internal/config"
+	"idaten/internal/config"
 )
 
 const (

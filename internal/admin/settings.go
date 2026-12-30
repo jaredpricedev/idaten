@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 // The settings keys that other packages read with app.Setting: site, banner, classification, retention.
@@ -72,7 +72,7 @@ const (
 // Defaults is what applies until an administrator saves something else.
 func Defaults() Settings {
 	return Settings{
-		Site:   Site{Name: "Muster", EditWindowSeconds: -1, AllowBurnOnRead: true, AllowReceipts: true, TeamCreation: "admins", PublicChannelCreation: "members", PrivateChannelCreation: "members", ChannelMentionLimit: 250},
+		Site:   Site{Name: "Idaten", EditWindowSeconds: -1, AllowBurnOnRead: true, AllowReceipts: true, TeamCreation: "admins", PublicChannelCreation: "members", PrivateChannelCreation: "members", ChannelMentionLimit: 250},
 		Banner: Banner{Tone: "info", Dismissible: true},
 		Classification: Classification{System: "unclassified", Markings: []Marking{
 			{"unclassified", "UNCLASSIFIED", "#007a33", "#ffffff"},

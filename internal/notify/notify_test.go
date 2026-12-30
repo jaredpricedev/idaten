@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"muster/internal/core"
-	"muster/internal/core/coretest"
+	"idaten/internal/core"
+	"idaten/internal/core/coretest"
 )
 
 // RFC 8291 appendix A.
@@ -221,7 +221,7 @@ func TestSendTimeRules(t *testing.T) {
 	e.Exec(`INSERT INTO connections(pod,user_id,count,active) VALUES('p',$1,1,true)`, e.sam.ID)
 	busy := e.queue(e.message("", false), "push")
 	e.work()
-	e.want(busy, "using Muster", false)
+	e.want(busy, "using Idaten", false)
 	e.Exec(`DELETE FROM connections`)
 
 	e.Exec(`UPDATE users SET prefs='{"quietHours":{"enabled":true,"from":"22:00","to":"07:00","days":[]}}' WHERE id=$1`, e.sam.ID)
@@ -327,7 +327,7 @@ func TestEmail(t *testing.T) {
 	e := setup(t)
 	host, port, got := fakeSMTP(t)
 	c := &e.App.Cfg.SMTP
-	c.Host, c.Port, c.From, c.TLS = host, port, "muster@example.test", "none"
+	c.Host, c.Port, c.From, c.TLS = host, port, "idaten@example.test", "none"
 	e.Exec(`UPDATE users SET prefs='{"notifyEmail":"immediate"}' WHERE id=$1`, e.sam.ID)
 	recv := func() string {
 		select {
@@ -342,7 +342,7 @@ func TestEmail(t *testing.T) {
 	e.work()
 	e.want(r, "Emailed sam@example.test", true)
 	m := recv()
-	if !strings.Contains(m, "multipart/alternative") || !strings.Contains(m, "List-Unsubscribe: <http://muster.test/settings/notifications>") || !strings.Contains(m, "~secret") || strings.Contains(m, "the words") {
+	if !strings.Contains(m, "multipart/alternative") || !strings.Contains(m, "List-Unsubscribe: <http://idaten.test/settings/notifications>") || !strings.Contains(m, "~secret") || strings.Contains(m, "the words") {
 		t.Errorf("id-only mail:\n%s", m)
 	}
 	if strings.Contains(m, "<img") {

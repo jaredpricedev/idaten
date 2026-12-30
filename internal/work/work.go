@@ -1,7 +1,7 @@
 // Package work is Jira, boards, playbooks and upgrade paths.
 package work
 
-import "muster/internal/core"
+import "idaten/internal/core"
 
 func Register(app *core.App) {
 	registerJira(app)      // jira*.go
