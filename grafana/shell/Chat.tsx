@@ -142,7 +142,7 @@ export default function Chat() {
         setProblem(message ?? 'Chat did not answer. Try again in a moment.');
       }
     })();
-    const unlisten = router.listen((at) => {
+    const unlisten = router.listen((at: typeof router.location) => {
       if (!mine && (at.pathname === BASE || at.pathname.startsWith(`${BASE}/`))) {
         box.__idatenHost?.onBack?.(inside(at), kept(at.state));
       }
