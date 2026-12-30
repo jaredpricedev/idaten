@@ -1,4 +1,4 @@
-module github.com/jaredpricedev/muster/mattermost-plugin
+module github.com/jaredpricedev/idaten/mattermost-plugin
 
 go 1.26.10
 
