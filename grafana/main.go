@@ -41,7 +41,7 @@ import (
 const prefix = "idaten/"
 
 func main() {
-	if err := app.Manage("quirk-quirk-app", start, app.ManageOpts{GRPCSettings: backend.GRPCSettings{MaxReceiveMsgSize: 110 << 20}}); err != nil {
+	if err := app.Manage("quirk-quirk-app", start, app.ManageOpts{GRPCSettings: backend.GRPCSettings{MaxReceiveMsgSize: 12 << 20}}); err != nil {
 		slog.Error("plugin stopped", "err", err)
 		os.Exit(1)
 	}
@@ -100,6 +100,10 @@ func (s *server) start(set backend.AppInstanceSettings) error {
 	}
 	for k, v := range js.Idaten {
 		os.Setenv("IDATEN_"+k, v)
+	}
+	// Grafana holds a whole request in memory, more than once. A 95 MB upload ended a Grafana with a 1 GiB limit.
+	if n, err := strconv.Atoi(js.Idaten["MAX_UPLOAD_MB"]); err != nil || n > 10 {
+		os.Setenv("IDATEN_MAX_UPLOAD_MB", "10")
 	}
 	os.Setenv("IDATEN_DATABASE_URL", set.DecryptedSecureJSONData["idatenDatabaseUrl"])
 	os.Setenv("IDATEN_ENCRYPTION_KEY", set.DecryptedSecureJSONData["idatenEncryptionKey"])
