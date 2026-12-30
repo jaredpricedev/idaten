@@ -12,7 +12,7 @@ export const hasMessage = (i: CatchUpItem): i is WithMessage => 'message' in i
 const direct = (k: string) => k === 'dm' || k === 'group'
 /** The same conversation keeps its key when a newer reply arrives, so the selection does not jump. */
 export function keyOf(i: CatchUpItem): string {
-  if (i.type === 'task') return 't' + i.taskId; if (i.type === 'card') return 'k' + i.cardId; if (i.type !== 'mention') return i.type[0] + i.message.id
+  if (i.type === 'task') return 't' + i.taskId; if (i.type === 'card') return 'k' + i.cardId; if (i.type === 'upgrade') return 'u' + i.upgradeId; if (i.type !== 'mention') return i.type[0] + i.message.id
   return 'm' + (i.message.rootId ?? (direct(i.channel.kind) ? i.channel.id : i.message.id))
 }
 const sigOf = (i: CatchUpItem) => keyOf(i) + (hasMessage(i) ? ':' + i.message.id : '')
@@ -69,6 +69,7 @@ async function finishWork(i: CatchUpItem): Promise<() => Promise<unknown>> {
 /** Done with one entry. An acknowledgement is a statement to the sender, so it is never given by "done". */
 export async function done(r: Row, label?: string) {
   if (r.kind === 'channel') return commit([r], label ?? 'Marked read.', async () => { const c = get().channels[r.channelId], back = c?.lastReadSeq ?? 0; await readTo(r.channelId, Math.max(c?.lastSeq ?? 0, r.latest?.seq ?? 0)); return () => readTo(r.channelId, back) })
+  if (r.item.type === 'upgrade') return void toast('This step stays here until it is marked on the upgrade.')
   if (r.item.type === 'ack') return void toast('The sender asked for an acknowledgement. Press A to give it.')
   const i = r.item; return commit([r], label ?? (i.type === 'task' || i.type === 'card' ? 'Marked done.' : 'Cleared.'), () => (hasMessage(i) ? clearMessages([i]) : finishWork(i)))
 }

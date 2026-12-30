@@ -73,6 +73,8 @@ Custom commands receive a signed form POST (`command, text, channel_id, channel_
 
 ## Bots
 
+A bot can also report which versions your environments run. See [Upgrade paths](UPGRADES.md).
+
 An integration manager creates bots. The owner or an integration manager creates tokens (`Authorization: Bearer mst_…`), renames or switches them off. Only an integration manager can switch one on again. Add the bot to a team and channel as you would a person. Bots post through the normal API. A token cannot manage bots.
 
 ## AI (optional)

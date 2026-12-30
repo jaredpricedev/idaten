@@ -13,6 +13,7 @@ import { Context, type Around } from './Context'
 import { acknowledge, clearFrom, currentRows, done, hasMessage, move, rowsOf, select, undo, useQueue, type Row } from './queue'
 import { plain } from './text'
 
+const UpgradeEmbed = lazy(() => import('@/work').then((m) => ({ default: m.UpgradeEmbed as (p: { id: ID }) => ReactNode })))
 const RunPanel = lazy(() => import('@/work').then((m) => ({ default: m.RunPanel as (p: { runId: ID }) => ReactNode })))
 const WIDE = '(min-width: 1000px)'
 
@@ -62,7 +63,7 @@ const useStoreOpen = create<{ open: boolean }>(() => ({ open: false }))
 
 export function openRow(r: Row) {
   if (r.kind === 'channel') return go('/c/' + r.channelId); const i = r.item
-  if (hasMessage(i)) go('/m/' + i.message.id); else if (i.type === 'task') go('/work/runs/' + i.runId); else if (i.type === 'card') go(`/work/boards/${i.boardId}?card=${i.cardId}`)
+  if (hasMessage(i)) go('/m/' + i.message.id); else if (i.type === 'task') go('/work/runs/' + i.runId); else if (i.type === 'upgrade') go('/work/upgrades/' + i.upgradeId); else if (i.type === 'card') go(`/work/boards/${i.boardId}?card=${i.cardId}`)
 }
 export function ChannelIcon({ kind, size = 15 }: { kind: Channel['kind']; size?: number }) { return kind === 'private' ? <Lock size={size} aria-hidden /> : kind === 'public' ? <Hash size={size} aria-hidden /> : kind === 'group' ? <Users size={size} aria-hidden /> : null }
 export const placeName = (c: { id: ID; name: string; kind: Channel['kind'] }) => { const x = get().channels[c.id]; return x ? channelTitle(x) : c.name }
@@ -74,6 +75,7 @@ function describe(r: Row): { who: string; does: string; where?: ReactNode; text:
   if (r.kind === 'channel') { const c = get().channels[r.channelId], m = r.latest; return { who: c ? channelTitle(c) : 'Channel', does: '', text: m ? m.kind === 'system' ? plain(m) : `${m.props?.overrideName || displayName(get().users[m.userId])}: ${plain(m)}` : '', at: m?.createdAt ?? '' } }
   const i: CatchUpItem = r.item
   if (i.type === 'task') return { who: i.title, does: '', where: i.runName, text: due(i.dueAt), at: '' }
+  if (i.type === 'upgrade') return { who: i.label, does: '', where: i.app + ' upgrade', text: 'Your step', at: i.at }
   if (i.type === 'card') return { who: i.title, does: '', where: i.boardName, text: due(i.dueOn, true), at: '' }
   const m = i.message, who = m.props?.overrideName || displayName(get().users[m.userId])
   const mine = m.userId === get().me?.id
@@ -108,9 +110,10 @@ function Detail({ r, back, onEscape }: { r: Row; back?: () => void; onEscape: ()
   return <>
     <header className="view-head">{back && <IconButton label="Back to the list" onClick={back}><ArrowLeft size={18} /></IconButton>}<h2 className="grow truncate">{kind && !inThread && <ChannelIcon kind={kind} size={16} />}{title}</h2>
       <Button small kind="quiet" onClick={() => openRow(r)} title="Enter">Open</Button>
-      {i?.type !== 'ack' && <Button small kind="primary" title="E" onClick={() => void done(r)}><Check size={15} aria-hidden />{r.kind === 'channel' ? 'Mark read' : 'Done'}</Button>}</header>
+      {i?.type !== 'ack' && i?.type !== 'upgrade' && <Button small kind="primary" title="E" onClick={() => void done(r)}><Check size={15} aria-hidden />{r.kind === 'channel' ? 'Mark read' : 'Done'}</Button>}</header>
     {around ? <Context around={around} onEscape={onEscape} onSent={i?.type === 'ack' ? undefined : () => void done(r, 'Replied and cleared.').catch(fail)} />
       : i?.type === 'task' ? <div className="cu-embed"><Suspense fallback={<Wait />}><RunPanel runId={i.runId} /></Suspense></div>
+      : i?.type === 'upgrade' ? <div className="cu-embed"><Suspense fallback={<Wait />}><UpgradeEmbed id={i.upgradeId} /></Suspense></div>
       : <div className="page"><p className={cx('muted', d.text.startsWith('Was') && 'sh-warn-text')}>{d.text}</p><p>{d.where}</p></div>}
   </>
 }

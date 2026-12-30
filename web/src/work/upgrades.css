@@ -1,0 +1,50 @@
+/* The line of an upgrade: one circle a step, grouped by stage. Each state has a symbol and a word beside its colour. */
+.up-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.up-bar p { flex: 1; min-width: 220px; font-size: var(--t-sm); color: var(--ink-2); }
+.up { border-top: 1px solid var(--line-strong); border-left: 3px solid transparent; padding: var(--s4) 0 var(--s4) var(--s3); display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.up.mine { border-left-color: var(--flag); }
+.up-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--s3); }
+.up-head h2 { border: 0; padding: 0; font-size: var(--t-lg); } .up-head h2 a { color: inherit; }
+.up-head .up-end { margin-left: auto; align-self: center; display: flex; gap: var(--s2); }
+.up-line { display: flex; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: thin; }
+.up-group { flex: 1 0 auto; min-width: 0; } .up-group > span { display: block; font-size: var(--t-xs); font-weight: 650; color: var(--ink-2); padding: 0 0 6px 2px; }
+.up-group ol { display: flex; }
+.up-step { position: relative; flex: 1 0 104px; display: flex; flex-direction: column; align-items: flex-start; }
+.up-step::before { content: ''; position: absolute; top: 13px; left: 0; right: 0; height: 2px; background: var(--line-strong); }
+.up-step[data-state='done']::before { background: var(--accent); }
+.up-group:last-child .up-step:last-child::before { right: auto; width: 14px; }
+.up-step button { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; width: 100%; padding: 0 10px 4px 0; border: 0; background: none; text-align: left; font-size: var(--t-sm); }
+.up-dot { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line-strong); background: var(--surface); font-size: var(--t-xs); font-weight: 700; color: var(--ink-2); }
+.up-step button:hover .up-dot { border-color: var(--accent); }
+.up-step button[aria-pressed='true'] .up-dot { outline: 2px solid var(--accent); outline-offset: 2px; }
+.up-step[data-state='done'] .up-dot { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.up-step[data-state='now'] .up-dot { border-color: var(--accent); color: var(--accent); border-width: 3px; }
+.up-step[data-state='blocked'] .up-dot { border-color: var(--warn); color: var(--warn); border-width: 3px; }
+.up-step[data-state='unsure'] .up-dot { border-style: dashed; border-color: var(--warn); color: var(--warn); }
+.up-step b { font-weight: 600; overflow-wrap: anywhere; } .up-step[data-state='later'] b { font-weight: 450; color: var(--ink-2); }
+.up-step small { color: var(--ink-2); font-size: var(--t-xs); overflow-wrap: anywhere; } .up-step small.up-warn, .up-warn { color: var(--warn); }
+.up-next { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3) var(--s4); background: var(--sunken); border-radius: var(--r2); font-size: var(--t-sm); }
+.up-next h3 { font-size: var(--t-md); display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s2); margin: 0; }
+.up-next h3 .muted { font-weight: 450; font-size: var(--t-sm); }
+.up-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s2); } .up-form .input { background: var(--surface); } .up-form > .input { flex: 1 1 240px; }
+.up-form label { font-size: var(--t-xs); color: var(--ink-2); display: grid; gap: 2px; } .up-form label .input { width: auto; }
+.up-history li { display: flex; gap: var(--s3); padding: 5px 0; border-bottom: 1px solid var(--line); font-size: var(--t-sm); } .up-history time { flex: 0 0 92px; color: var(--ink-2); }
+.up-mark { display: inline-flex; align-items: center; gap: 6px; }
+.up-cal { display: flex; flex-direction: column; gap: var(--s3); }
+.up-cal-scroll { overflow-x: auto; } .up-cal-grid { min-width: 720px; display: grid; grid-template-columns: 84px 1fr; font-size: var(--t-sm); }
+.up-days { display: grid; grid-template-columns: repeat(14, 1fr); } .up-days span { padding: 4px 5px; font-size: var(--t-xs); color: var(--ink-2); border-left: 1px solid var(--line); } .up-days .today { color: var(--ink); font-weight: 700; } .up-days .off { background: var(--sunken); }
+.up-stage { padding: 9px 6px 9px 0; font-weight: 600; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.up-lane { position: relative; border-top: 1px solid var(--line); min-height: 40px; background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px calc(100% / 14)); }
+.up-now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); }
+.up-span { position: absolute; height: 26px; line-height: 24px; padding: 0 7px; text-overflow: ellipsis; border-radius: var(--r1); background: var(--accent-soft); border: 1px solid var(--accent); color: var(--ink); font-size: var(--t-xs); font-weight: 600; overflow: hidden; white-space: nowrap; }
+.up-span.open { border-right-style: dashed; } .up-span.over { opacity: .55; }
+.up-stagebox { border: 1px solid var(--line); border-radius: var(--r2); padding: var(--s3); display: flex; flex-direction: column; gap: var(--s3); }
+.up-rowline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); } .up-rowline > .input { flex: 1 1 150px; width: auto; }
+.up-people { display: flex; flex-wrap: wrap; gap: 6px; flex: 2 1 220px; align-items: center; } .up-people .wk-label { min-height: 26px; }
+.up-snippet { overflow-x: auto; padding: var(--s3); background: var(--sunken); border-radius: var(--r2); font-size: var(--t-xs); margin: 0; }
+@media (max-width: 760px) {
+  .up-line { flex-direction: column; overflow: visible; gap: var(--s3); } .up-group ol { flex-direction: column; }
+  .up-step { flex: none; padding-bottom: 8px; } .up-step::before { top: 0; bottom: 0; left: 13px; right: auto; width: 2px; height: auto; } .up-group:last-child .up-step:last-child::before { width: 2px; bottom: auto; height: 12px; }
+  .up-step button { display: grid; grid-template-columns: 28px 1fr; column-gap: 12px; row-gap: 0; min-height: 44px; } .up-dot { grid-row: 1 / span 4; } .up-step b, .up-step small { grid-column: 2; }
+  .up-head .up-end { margin-left: 0; }
+}

@@ -30,6 +30,14 @@ type cardItem struct {
 	DueOn     *string   `json:"dueOn"`
 	At        time.Time `json:"at"`
 }
+type upgradeItem struct { // an upgrade whose next step is mine
+	Type      string    `json:"type"`
+	UpgradeID core.ID   `json:"upgradeId"`
+	TeamID    core.ID   `json:"teamId"`
+	App       string    `json:"app"`
+	Label     string    `json:"label"`
+	At        time.Time `json:"at"`
+}
 type mentionItem struct {
 	Type    string        `json:"type"`
 	Reason  string        `json:"reason"`
@@ -106,11 +114,11 @@ func (s *messages) pendingItems(ctx context.Context, u *core.User, ids []core.ID
 		return nil, err
 	}
 
-	// A reminder about a run task names the task in props; the task is on the list itself, so the reminder is left out.
+	// A reminder about a run task or an upgrade names it in props; the task is on the list itself, so the reminder is left out.
 	// Mentions, grouped by thread, or by conversation for direct messages. Rows come newest first.
 	rows, err = db.Query(ctx, `SELECT m.id,m.root_id,m.channel_id,n.reason,m.created_at,c.kind IN ('dm','group'),m.priority='urgent' FROM mentions n
 		JOIN messages m ON m.id=n.message_id JOIN channels c ON c.id=m.channel_id
-		WHERE n.user_id=$1 AND n.done_at IS NULL AND m.deleted_at IS NULL AND m.channel_id=ANY($2) AND NOT m.props ? 'taskId' ORDER BY n.seq DESC LIMIT 500`, u.ID, ids)
+		WHERE n.user_id=$1 AND n.done_at IS NULL AND m.deleted_at IS NULL AND m.channel_id=ANY($2) AND NOT m.props ?| array['taskId','upgradeId'] ORDER BY n.seq DESC LIMIT 500`, u.ID, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -172,6 +180,19 @@ func (s *messages) pendingItems(ctx context.Context, u *core.User, ids []core.ID
 		v := task
 		out = append(out, pending{tier: tierTask * 2, at: v.At, kind: "task", work: v})
 		task.DueAt = nil
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+
+	rows, err = db.Query(ctx, `SELECT t.upgrade_id,u.team_id,u.app,t.label,GREATEST(t.since,t.starts_at) FROM upgrade_turns t JOIN upgrades u ON u.id=t.upgrade_id
+		JOIN team_members tm ON tm.team_id=u.team_id AND tm.user_id=$1 WHERE t.user_id=$1 AND u.ended_at IS NULL AND t.starts_at<=now() ORDER BY 5 LIMIT 100`, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	up := upgradeItem{Type: "upgrade"}
+	if _, err := pgx.ForEachRow(rows, []any{&up.UpgradeID, &up.TeamID, &up.App, &up.Label, &up.At}, func() error {
+		out = append(out, pending{tier: tierTask * 2, at: up.At, kind: "upgrade", work: up})
 		return nil
 	}); err != nil {
 		return nil, err

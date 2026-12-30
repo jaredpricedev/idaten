@@ -294,6 +294,9 @@ func (s *jiraSvc) store(ctx context.Context, i JiraIssue) (changed bool, err err
 		  jira_updated=$11,fetched_at=now() WHERE t.jira_updated IS NULL OR t.jira_updated<=$11 RETURNING data)
 		SELECT EXISTS(SELECT 1 FROM up WHERE data IS DISTINCT FROM (SELECT data FROM old))`,
 		i.Key, i.Project, i.Summary, i.Status, i.StatusCategory, i.Type, i.Priority, i.Assignee, i.AssigneeDisplay, data, i.Updated).Scan(&changed)
+	if err == nil && changed {
+		ticketChanged(ctx, s.app, i)
+	}
 	return changed, err
 }
 

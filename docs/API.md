@@ -77,6 +77,10 @@ Times are RFC 3339 UTC. PATCH changes only the fields sent.
 | `GET /teams/{id}/playbooks` · `POST` · `GET\|PUT\|DELETE /playbooks/{id}` · `POST /playbooks/{id}/runs` `{name,summary,ownerId}` → `RunDetail` |
 | `GET /teams/{id}/runs?status` · `GET /runs/{id}` · `PATCH /runs/{id}` `{name,summary,ownerId,severity,retrospective,updateEveryMinutes}` · `POST /runs/{id}/updates` `{text,nextInMinutes}` · `POST /runs/{id}/finish` · `/restore` |
 | `POST /runs/{id}/tasks` · `PATCH /run-tasks/{id}` `{title,description,assigneeId,dueAt,state,position,checklist}` · `DELETE /run-tasks/{id}` · `POST /channels/{id}/checklist` (a run without a playbook) · `POST /runs/{id}/timeline` `{messageId}` or `{text}` |
+| `GET /teams/{id}/upgrades?ended=true` → `UpgradeBoard` · `POST /teams/{id}/upgrades` `{app,fromVersion,versions,ticket,text}` → `Upgrade` (409 if that target is tracked) · `GET /upgrades/{id}` → `Upgrade` with `events` |
+| `POST /upgrades/{id}/events` `{action,step,text,ticket,from,to,versions}` → `Upgrade` | `action`: done, undo, lift, blocked, unblocked, ticket (`step` empty, or `ticket:<stage>`), path, finish, cancel, reopen |
+| `PUT /teams/{id}/upgrade-flow` → `UpgradeFlow` (team admin; 409 if `version` is stale) · `PUT /teams/{id}/running` `{items:[{environment,app,version\|versions}]}` (bot or team admin) |
+| `POST /teams/{id}/pauses` `{stageId,text,from,to}` · `PATCH /pauses/{id}` `{from,to}` · `POST /pauses/{id}/lift` |
 
 ## Collaborate (collab)
 | | |
@@ -138,7 +142,7 @@ Durable events (type → data):
 `channel.created|updated|archived` `{channel: Channel}` · `channel.member_added|member_removed` `{channelId, userId}` · `membership.changed` `{channelId?, teamId?, joined}` (to me; refetch that channel or team) · `team.updated` `{team}` · `team.member_added|member_removed`
 To me only: `channel.read` `{channelId, seq, unread, mentionCount}` · `thread.read` `{rootId, seq}` · `mention` `{messageId, channelId, reason}` · `catchup.changed` `{}` · `draft.changed` `{draft}` · `sections.changed` `{teamId}` · `prefs.changed` `{prefs}` · `saved.changed` `{messageId, saved}` · `reminder` `{message, channel}` · `session.revoked` `{sessionId}`
 `user.updated` `{user}` · `settings.changed` `{key}` · `emoji.changed` `{}` · `bookmarks.changed` `{channelId}`
-`jira.updated` `{issue}` to channels linked to the issue · `board.changed` `{boardId}` · `card.changed` `{card}` / `card.deleted` `{id, boardId}` · `run.updated` `{run: Run}` · `run.task` `{runId, task}` 
+`jira.updated` `{issue}` to channels linked to the issue · `board.changed` `{boardId}` · `card.changed` `{card}` / `card.deleted` `{id, boardId}` · `upgrade.changed` `{teamId, upgradeId}` (refetch) · `run.updated` `{run: Run}` · `run.task` `{runId, task}` 
 `page.changed` `{page}` · `page.deleted` `{id, channelId}` · `page.update` `{pageId, id, update?: base64, connId}` · `call.updated` `{call}`
 To me only, when a DM or group call starts: `call.ringing` `{callId, channelId, userId}`
 
