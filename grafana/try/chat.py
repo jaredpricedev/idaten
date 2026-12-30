@@ -18,7 +18,10 @@ team = next(t for t in call("admin", "GET", CHAT + "/bootstrap")[1]["teams"] if 
 channel = next(c for c in call("alice", "GET", CHAT + "/bootstrap")[1]["channels"] if c.get("name") == "deploys")["id"]
 
 with sync_playwright() as pw:
-    browser = pw.chromium.launch()
+    # A plain http address counts as insecure except on localhost. Real installations use https, so treat this one alike.
+    browser = pw.chromium.launch(args=[] if os.environ.get('INSECURE') else [f'--unsafely-treat-insecure-origin-as-secure={BASE}'])
+    import atexit
+    atexit.register(lambda: print('     browser errors:', sorted(set(errors))[:8]) if errors else None)
     errors = []
 
     def person(name):
