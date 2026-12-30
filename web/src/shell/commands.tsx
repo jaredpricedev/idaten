@@ -1,10 +1,11 @@
-import { Bell, Bookmark, CircleQuestionMark, CircleUser, FilePenLine, Hash, KanbanSquare, Keyboard, ListChecks, LogOut, MessagesSquare, Moon, Plus, Search, Settings, Shield, Smile, SquareCheck, Users } from 'lucide-react'
+import { Bell, Bookmark, CircleQuestionMark, CircleUser, FilePenLine, FlaskConical, Hash, KanbanSquare, Keyboard, ListChecks, LogOut, MessagesSquare, Moon, Plus, Search, Settings, Shield, Smile, SquareCheck, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { get, savePrefs } from '@/state/store'
 import { openDialog } from '@/state/panel'
 import { currentTeam, go, mod, useNav } from './nav'
 import { signOut } from './actions'
-import { showAround } from '@/guide/state'
+import { showAround, showWalks } from '@/guide/state'
+import { inPractice, leave } from '@/practice/on'
 import { fail } from './hooks'
 
 export interface Command { id: string; name: string; words?: string; icon: ReactNode; keys?: string; run: () => void }
@@ -19,7 +20,7 @@ export function commands(): Command[] {
     { id: 'status', name: 'Set a status', words: 'away busy', icon: <Smile size={i} />, run: () => openDialog({ kind: 'status' }) }, !g && { id: 'team', name: 'Join or create a team', icon: <Users size={i} />, run: () => openDialog({ kind: 'team-create' }) },
     { id: 'theme', name: dark ? 'Use the light theme' : 'Use the dark theme', words: 'appearance mode', icon: <Moon size={i} />, run: () => void savePrefs({ theme: dark ? 'light' : 'dark' }).catch(fail) }, { id: 'unread', name: useNav.getState().unreadOnly ? 'Show all channels' : 'Show unread channels only', icon: <Hash size={i} />, run: () => useNav.setState((n) => ({ unreadOnly: !n.unreadOnly })) },
     { id: 'settings', name: 'Settings', words: 'preferences', icon: <Settings size={i} />, run: () => go('/settings') }, { id: 'notifications', name: 'Notification settings', words: 'quiet hours push email', icon: <Bell size={i} />, run: () => go('/settings/notifications') }, { id: 'profile', name: 'Edit my profile', words: 'avatar photo', icon: <CircleUser size={i} />, run: () => go('/settings/profile') },
-    me.permissions.length > 0 && { id: 'admin', name: 'Administration', words: 'system console users audit', icon: <Shield size={i} />, run: () => go('/admin') }, { id: 'around', name: 'Show me around', words: 'help tutorial tour guide features', icon: <CircleQuestionMark size={i} />, keys: 'F1', run: () => setTimeout(showAround) }, { id: 'keys', name: 'Keyboard shortcuts', icon: <Keyboard size={i} />, keys: mod + '/', run: () => openDialog({ kind: 'shortcuts' }) }, { id: 'out', name: 'Sign out', words: 'log out logout', icon: <LogOut size={i} />, run: () => void signOut() },
+    me.permissions.length > 0 && { id: 'admin', name: 'Administration', words: 'system console users audit', icon: <Shield size={i} />, run: () => go('/admin') }, { id: 'around', name: 'Show me around', words: 'help tutorial tour guide features', icon: <CircleQuestionMark size={i} />, keys: 'F1', run: () => setTimeout(showAround) }, { id: 'walks', name: 'Walkthroughs', words: 'tutorial practice learn how', icon: <FlaskConical size={i} />, run: () => setTimeout(showWalks) }, inPractice && { id: 'leave', name: 'Leave the practice space', icon: <LogOut size={i} />, run: leave }, { id: 'keys', name: 'Keyboard shortcuts', icon: <Keyboard size={i} />, keys: mod + '/', run: () => openDialog({ kind: 'shortcuts' }) }, { id: 'out', name: 'Sign out', words: 'log out logout', icon: <LogOut size={i} />, run: () => void signOut() },
   ]
   return l.filter((x): x is Command => !!x)
 }

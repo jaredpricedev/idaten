@@ -6,9 +6,13 @@ One 21 MB binary holds the server and the interface. It needs PostgreSQL and a p
 
 ![Catch up: everything waiting for you in one list](docs/images/catch-up.png)
 
-To learn your way around, press the question mark at the bottom left of the app, or F1. It outlines everything the screen in front of you can do, says what each thing is for, and takes you through the other screens.
+To learn your way around, press the question mark at the bottom left of the app, or F1. It outlines everything the screen in front of you can do, says what each thing is for, and takes you through the other screens. A screen with nothing on it yet is filled with examples while it is explained.
 
 ![Show me around: each control outlined and numbered, with a list that explains them](docs/images/show-me-around.png)
+
+The same button has eleven walkthroughs, such as settling a question, taking an alert or following an upgrade. They run in a practice space with a made-up team that exists only in the browser tab, so nothing pressed there reaches the server or anybody else.
+
+![A walkthrough: the next control is outlined and the list beside it says what to do](docs/images/walkthrough.png)
 
 | Read | For |
 |---|---|
