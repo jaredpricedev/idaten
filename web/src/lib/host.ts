@@ -3,7 +3,7 @@
 type Socket = Pick<WebSocket, 'readyState' | 'send' | 'close' | 'onmessage' | 'onclose'>
 export interface Host {
   api: string // where /api/v1 is reached, without a slash at the end
-  base: string // the address people see for the app, such as /a/quirk-quirk-app/chat
+  base: string // the address people see for the app, such as /a/idaten-idaten-app/chat
   start: string // the path to open first
   state?: unknown
   dark: () => boolean

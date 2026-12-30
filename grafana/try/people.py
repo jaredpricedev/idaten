@@ -3,7 +3,7 @@ import base64, json, ssl, sys, time, urllib.error, urllib.request
 
 BASE, PW = sys.argv[1].rstrip("/"), open(sys.argv[2]).read().strip()
 LAB = ssl._create_unverified_context()  # the lab ingress has a certificate nobody signed
-CHAT = "/api/plugins/quirk-quirk-app/resources/idaten/api/v1"
+CHAT = "/api/plugins/idaten-idaten-app/resources/idaten/api/v1"
 
 
 def call(who, method, path, body=None):
@@ -18,7 +18,7 @@ def call(who, method, path, body=None):
 
 
 if __name__ == "__main__":
-    print("health", call("admin", "GET", "/api/plugins/quirk-quirk-app/health"))
+    print("health", call("admin", "GET", "/api/plugins/idaten-idaten-app/health"))
     for u in ("alice", "bob"):
         print("user", u, call("admin", "POST", "/api/admin/users", {"name": u.title() + " Tester", "login": u, "email": u + "@example.test", "password": PW})[0])
     t = time.time()

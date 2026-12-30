@@ -41,7 +41,7 @@ import (
 const prefix = "idaten/"
 
 func main() {
-	if err := app.Manage("quirk-quirk-app", start, app.ManageOpts{GRPCSettings: backend.GRPCSettings{MaxReceiveMsgSize: 12 << 20}}); err != nil {
+	if err := app.Manage("idaten-idaten-app", start, app.ManageOpts{GRPCSettings: backend.GRPCSettings{MaxReceiveMsgSize: 12 << 20}}); err != nil {
 		slog.Error("plugin stopped", "err", err)
 		os.Exit(1)
 	}
@@ -62,7 +62,7 @@ type live struct {
 }
 
 type server struct {
-	off    string // why chat is not available; the rest of QUIRK does not depend on it
+	off    string // why chat is not available
 	app    *core.App
 	h      http.Handler
 	dial   *http.Client

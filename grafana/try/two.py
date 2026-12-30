@@ -15,7 +15,7 @@ with sync_playwright() as pw:
         p = c.new_page()
         p.goto("http://localhost:3000/login")
         s = p.evaluate("(b) => fetch('/login', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: b}).then((r) => r.status)", json.dumps({"user": name, "password": PW}))
-        p.goto(f"http://localhost:3000/a/quirk-quirk-app/chat/c/{channel}")
+        p.goto(f"http://localhost:3000/a/idaten-idaten-app/chat/c/{channel}")
         f = p.frame_locator("iframe[title=Chat]")
         f.locator(".side").first.wait_for(timeout=30000)
         pages.append((name, p, f))

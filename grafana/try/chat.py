@@ -43,10 +43,10 @@ with sync_playwright() as pw:
 
     (ca, alice), (cb, bob) = person("alice"), person("bob")
     t = time.time()
-    alice.goto(f"/a/quirk-quirk-app/chat/c/{channel}")
+    alice.goto(f"/a/idaten-idaten-app/chat/c/{channel}")
     fa = frame(alice)
     print(f"     opened in {time.time() - t:.2f} s, Grafana included")
-    bob.goto(f"/a/quirk-quirk-app/chat/c/{channel}")
+    bob.goto(f"/a/idaten-idaten-app/chat/c/{channel}")
     fb = frame(bob)
     box(fa).wait_for()
     box(fb).wait_for()
@@ -89,7 +89,7 @@ with sync_playwright() as pw:
     # Addresses
     fa.locator("a.side-row").first.click()
     alice.wait_for_timeout(700)
-    ok("the address bar follows", "/a/quirk-quirk-app/chat/" in alice.url and channel not in alice.url, alice.url)
+    ok("the address bar follows", "/a/idaten-idaten-app/chat/" in alice.url and channel not in alice.url, alice.url)
     alice.evaluate("history.back()")
     alice.wait_for_timeout(900)
     ok("the Back button stays inside chat", channel in alice.url, alice.url)
@@ -107,7 +107,7 @@ with sync_playwright() as pw:
     # Leaving to another Grafana page and coming back
     alice.goto("/dashboards")
     alice.wait_for_timeout(800)
-    alice.goto(f"/a/quirk-quirk-app/chat/c/{channel}")
+    alice.goto(f"/a/idaten-idaten-app/chat/c/{channel}")
     fa = frame(alice)
     box(fa).wait_for()
 

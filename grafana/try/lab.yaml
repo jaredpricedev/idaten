@@ -1,4 +1,4 @@
-# Grafana with the trial plugin, on k3s. The plugin lies in /opt/quirk-quirk-app on every node that may run Grafana.
+# Grafana with the trial plugin, on k3s. The plugin lies in /opt/idaten-idaten-app on every node that may run Grafana.
 # First: kubectl create namespace graf, and a secret "trial" there with the keys admin (Grafana's admin password) and
 # key (32 random bytes in base64).
 apiVersion: v1
@@ -46,12 +46,12 @@ data:
   app.yaml: |
     apiVersion: 1
     apps:
-    - type: quirk-quirk-app
+    - type: idaten-idaten-app
       org_id: 1
       disabled: false
       jsonData:
         idaten:
-          PUBLIC_URL: https://grafana.test/a/quirk-quirk-app/chat
+          PUBLIC_URL: https://grafana.test/a/idaten-idaten-app/chat
           STORAGE_PATH: /files
           DATABASE_MAX_CONNS: "10"
       secureJsonData:
@@ -74,7 +74,7 @@ spec:
         env:
         - {name: GF_SERVER_ROOT_URL, value: "https://grafana.test/"}
         - {name: GF_DATABASE_URL, value: "postgres://idaten@pg:5432/grafana?sslmode=disable"}
-        - {name: GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS, value: quirk-quirk-app}
+        - {name: GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS, value: idaten-idaten-app}
         - {name: GF_PLUGINS_PREINSTALL_DISABLED, value: "true"}
         - {name: GF_ANALYTICS_REPORTING_ENABLED, value: "false"}
         - {name: GF_SECURITY_ADMIN_PASSWORD, valueFrom: {secretKeyRef: {name: trial, key: admin}}}
@@ -84,10 +84,10 @@ spec:
         readinessProbe: {httpGet: {path: /api/health, port: 3000}, periodSeconds: 3}
         resources: {limits: {memory: 1Gi}}
         volumeMounts:
-        - {name: plugin, mountPath: /var/lib/grafana/plugins/quirk-quirk-app, readOnly: true}
+        - {name: plugin, mountPath: /var/lib/grafana/plugins/idaten-idaten-app, readOnly: true}
         - {name: app, mountPath: /etc/grafana/provisioning/plugins}
         - {name: files, mountPath: /files}
       volumes:
-      - {name: plugin, hostPath: {path: /opt/quirk-quirk-app}}
+      - {name: plugin, hostPath: {path: /opt/idaten-idaten-app}}
       - {name: app, configMap: {name: app}}
       - {name: files, emptyDir: {}}

@@ -1,12 +1,12 @@
-# Idaten inside QUIRK (trial)
+# Idaten as a Grafana plugin (trial)
 
-Idaten's server runs as the server part of a Grafana app plugin, and its interface is a page of that plugin. No new pod:
-Grafana starts the program inside its own. Not part of the normal build, and not on `main`.
+An app plugin of its own: Idaten's server is the plugin's server part, and its interface is the plugin's page. No new pod:
+Grafana starts the program inside its own. QUIRK does not change and can link to `/a/idaten-idaten-app/chat`. Not part of the normal build, and not on `main`.
 
 ## How it works
 
 1. **Server:** `main.go` starts the normal Idaten server in the plugin's process. Grafana hands it requests under
-   `/api/plugins/quirk-quirk-app/resources/idaten/`.
+   `/api/plugins/idaten-idaten-app/resources/idaten/`.
 2. **Who you are:** Grafana says who is asking. Idaten makes the account on the first visit and has no sign-in of its own
    here. Grafana's Admins are Idaten's admins.
 3. **Interface:** the Chat page opens a blank frame and loads the interface into it from the plugin's folder. The frame
@@ -15,7 +15,7 @@ Grafana starts the program inside its own. Not part of the normal build, and not
 
 ## Try it
 
-1. Build the plugin with Docker: `sh grafana/build.sh`. The result, `grafana/quirk-quirk-app`, holds only the Chat page.
+1. Build the plugin with Docker: `sh grafana/build.sh`. The result is `grafana/idaten-idaten-app`.
 2. `grafana/try/lab.yaml` runs it on k3s. Its first lines say what it needs.
 3. `grafana/try/` has the tests: `people.py` first, then `chat.py`, `failover.py` and `files.py`.
 

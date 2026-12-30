@@ -26,7 +26,7 @@ with sync_playwright() as pw:
     c = pw.chromium.launch().new_context(viewport={"width": 1400, "height": 850}, base_url=BASE, ignore_https_errors=True)
     c.request.post("/login", data={"user": "alice", "password": PW})
     p = c.new_page()
-    p.goto(f"/a/quirk-quirk-app/chat/c/{channel}")
+    p.goto(f"/a/idaten-idaten-app/chat/c/{channel}")
     f = p.frame_locator("iframe[title=Chat]")
     f.locator(".side").first.wait_for(timeout=30000)
     p.wait_for_timeout(1500)

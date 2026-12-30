@@ -10,7 +10,7 @@ with sync_playwright() as pw:
         c = b.new_context(viewport={"width": 1440, "height": 860}, device_scale_factor=0.7, base_url=BASE, ignore_https_errors=True)
         c.request.post("/login", data={"user": "alice", "password": PW})
         p = c.new_page()
-        p.goto(f"/a/quirk-quirk-app/chat/c/{channel}?theme={theme}")
+        p.goto(f"/a/idaten-idaten-app/chat/c/{channel}?theme={theme}")
         f = p.frame_locator("iframe[title=Chat]")
         f.locator(".side").first.wait_for(timeout=30000)
         p.wait_for_timeout(2500)

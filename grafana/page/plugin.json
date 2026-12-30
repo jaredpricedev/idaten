@@ -1,0 +1,35 @@
+{
+  "type": "app",
+  "name": "Idaten",
+  "id": "idaten-idaten-app",
+  "backend": true,
+  "executable": "gpx_idaten",
+  "info": {
+    "author": {
+      "name": "Idaten"
+    },
+    "description": "Team messaging inside Grafana.",
+    "keywords": [
+      "chat"
+    ],
+    "logos": {
+      "small": "logo.svg",
+      "large": "logo.svg"
+    },
+    "version": "0.1.0",
+    "updated": "2026-12-30"
+  },
+  "includes": [
+    {
+      "type": "page",
+      "name": "Chat",
+      "path": "/a/idaten-idaten-app/chat",
+      "addToNav": true,
+      "defaultNav": true
+    }
+  ],
+  "dependencies": {
+    "grafanaDependency": ">=13.2.0",
+    "plugins": []
+  }
+}

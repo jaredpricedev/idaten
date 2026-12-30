@@ -6,5 +6,5 @@ web/dist-grafana/
 /idaten
 *.test
 *.log
-grafana/quirk-quirk-app/
-grafana/shell/module.js
+grafana/idaten-idaten-app/
+grafana/page/module.js

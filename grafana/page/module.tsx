@@ -1,4 +1,4 @@
-// The smallest plugin that shows the Chat page, to try it without the rest of QUIRK.
+// Idaten as a Grafana app plugin of its own.
 import React from 'react';
 import { AppPlugin, PageLayoutType } from '@grafana/data';
 import { PluginPage } from '@grafana/runtime';
