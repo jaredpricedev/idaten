@@ -246,7 +246,7 @@ func (h *assistant) summarize(c *core.Ctx) error {
 			}
 		}
 		var err error
-		if lines, err = h.lines(ctx, `AND m.channel_id=$1 AND m.seq>$2 ORDER BY m.seq DESC LIMIT 300`, in.ChannelID, *since); err != nil {
+		if lines, err = h.lines(ctx, `AND (m.channel_id,m.seq)>($1,$2) AND (m.channel_id,m.seq)<=($1,9223372036854775807) ORDER BY m.channel_id DESC, m.seq DESC LIMIT 300`, in.ChannelID, *since); err != nil {
 			return err
 		}
 	}
@@ -350,7 +350,7 @@ func (h *assistant) ask(c *core.Ctx) error {
 		return err
 	}
 	if !in.ChannelID.IsZero() { // within one channel, recent talk helps with "what did we decide"
-		recent, err := h.lines(ctx, `AND m.channel_id=$1 ORDER BY m.seq DESC LIMIT 60`, in.ChannelID)
+		recent, err := h.lines(ctx, `AND (m.channel_id,m.seq)>=($1,0) AND (m.channel_id,m.seq)<=($1,9223372036854775807) ORDER BY m.channel_id DESC, m.seq DESC LIMIT 60`, in.ChannelID)
 		if err != nil {
 			return err
 		}

@@ -169,6 +169,9 @@ func TestImportMattermost(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM channel_members m JOIN channels c ON c.id=m.channel_id WHERE m.last_read_seq<c.last_seq OR m.mention_count>0`); n != 0 {
 		t.Errorf("%d memberships show imported history as unread", n)
 	}
+	if n := e.count(`SELECT count(*) FROM message_changes`); n != 0 || e.count(`SELECT count(*) FROM reactions`) == 0 {
+		t.Errorf("%d changes listed for messages that are new with everything on them", n)
+	}
 	if n := e.count(`SELECT count(*) FROM threads_followed f JOIN messages r ON r.id=f.root_id WHERE f.last_read_seq<r.last_reply_seq`); n != 0 {
 		t.Errorf("%d threads show as unread", n)
 	}

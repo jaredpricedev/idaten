@@ -37,6 +37,8 @@ Times are RFC 3339 UTC. PATCH changes only the fields sent.
 | `POST /channels/{id}/join` · `/leave` · `/archive` · `/unarchive` |
 | `GET /channels/{id}/members?q&cursor` → `ChannelMember` (the first page without `q` adds `total`) · `POST` `{userIds}` · `PATCH /channels/{id}/members/{userId}` `{role}` · `DELETE` |
 | `PATCH /channels/{id}/me` `{notify,muted,hidden}` |
+| `PUT /me/muted` `{channelIds,muted}` → `{changed}` | mutes or unmutes up to 500 of my channels at once |
+| `GET /channels/{id}/audience` → `Audience` | who can read what is written here: how many people, whose teams, which guests. For anybody who can read the channel |
 | `POST /channels/{id}/read` `{seq}` | marks read up to seq (may move backwards: "mark unread from here"); clears mention rows at or below it. Moving backwards puts back mentions after it unless `keepCleared` is true |
 | `GET /channels/{id}/bookmarks` · `POST` · `PATCH /bookmarks/{id}` · `DELETE /bookmarks/{id}` |
 | `GET /channels/{id}/files?q&cursor` · `GET /channels/{id}/export?format=jsonl\|csv` (channel admin; audited) |
@@ -47,6 +49,8 @@ Times are RFC 3339 UTC. PATCH changes only the fields sent.
 | | |
 |---|---|
 | `GET /channels/{id}/messages?before=<seq>&after=<seq>&around=<seq>&limit=50` → `MessagePage` | top level plus broadcast replies |
+| `GET /channels/{id}/changes?after=<position>&limit=100` → `ChannelChanges` | everything that happened in a channel since a position, in one order: new messages and replies (each with its `rootId`), edits, deletions, reactions, marks, and messages that moved away. See "Catching up" |
+| `GET /channels/{id}/edits` → `ChannelEdits` · `POST /channels/{id}/edits/seen` `{position}` | messages I had read that somebody else changed more than two minutes after posting them, newest change first. "Seen" takes the changes up to `position` off my list |
 | `POST /channels/{id}/messages` `{body,rootId,fileIds,priority,ackRequested,persistent,burnSeconds,clientId,broadcast,props}` → `Message` | idempotent on clientId: a retry returns the first message. `props` keeps only `attachments` (bots) and keys that start with `x-`; at most 128 KB |
 | `GET /messages/{id}` · `PATCH /messages/{id}` `{body}` · `DELETE /messages/{id}` · `GET /messages/{id}/revisions` (author or channel admin) |
 | `GET /messages/{id}/thread?after=<seq>&limit` → `MessagePage & {thread: ThreadSummary}` |
@@ -63,12 +67,23 @@ Times are RFC 3339 UTC. PATCH changes only the fields sent.
 | `POST /messages/move` `{messageIds,channelId,rootId,together,note}` → `{moved,channelId,messageId,rootId}` | moves up to 200 messages of one channel; replies come along with their first message. `channelId` empty: the same channel. `rootId`: the conversation to join. `together`: several top-level messages become one conversation. `note`: leave a line where they were. You can move what you wrote, and conversations you started between public channels of one team; a channel admin can move the rest. You must be able to post at the other end. Messages of an alert, run, upgrade or call, and burn-on-read messages, stay where they are |
 | `PUT\|DELETE /messages/{id}/mark` `{kind:'decision'\|'answer',ended}` → `Message` · `GET /channels/{id}/marks?kind&cursor` → items `Marked` | a decision is any message; an answer is a reply, one per question. `ended: true` says a decision no longer stands |
 
+Catching up. One number line holds messages and changes: every change to a message takes the next number, as a new message does. So one number, a position, says how far you are.
+- Ask `/changes` without `after` to get the position to start from, then read the channel, then ask with `after=<next>` each time. `next` is always set, also when nothing happened. `more: true` means ask again now.
+- Each message comes at most once per reply, as it is now, at its latest change. `what` says what happened to it since `after`: `new`, `edited`, `deleted`, `reactions`, `marked`, `arrived` (moved here), `left` (moved away or erased; `message` is null).
+- An edit to message 78 after you read to 100 comes at 101 or later, with the id of message 78.
+- `edited` is also what the server changes in a message, such as who has an alert. A deleted message comes without its text and with `deletedAt`. Messages moved in one step have no order among them, so a reply can come before its question.
+- Not listed: pins, acknowledgements, link previews, and the reply counters of a question. A new reply comes with its `rootId`; count from those.
+- With `more: true` a page ends in the middle. A message that is new in one page and changed later comes again at its later position.
+- Positions are kept for 90 days. An older one, or one this server never gave out, is answered with `410` and code `resync`, and `fields.next` holds the position to go on from: note it, read the channel again, then continue. It is never answered with an empty list.
+
+A `MessagePage` of a channel also carries `newReplies` (root id → how many replies of others I have not read, at most 100, and the first of them; for a thread I do not follow, those after my place in the channel) and `answers` (question id → the answer's author and first line, when the answer is not in the page itself). `MyChannel.edited` and the channels in `CatchUp` count what `/edits` would list, at most 20. An edit counts only if I had read the message before it: what I read later, I read as it was then. When an entry of Catch up already stands for a channel, that channel is listed only if it has edits, with `unread` 0 and no `latest`.
+
 Props the server sets: `mark` `{kind,by,at,ended?}` · `answered` (on the question, the id of the answer) · `moved` `{by,at,channelId?,rootId?}` (where it was; no `channelId` when that channel is private) · `alert` (an `AlertState`)
 
 ## Files (files)
 | | |
 |---|---|
-| `POST /files?channelId=` multipart `file` → `FileInfo` (streams; sniffs type; thumbnails images) · `GET /files/{id}` (Range; attachment disposition except safe images, video, audio, PDF) · `GET /files/{id}/thumb` |
+| `POST /files?channelId=` multipart `file` → `FileInfo` (streams; sniffs type; thumbnails images; `Server-Timing` says how long the server waited for the bytes, `receive`, and how long it worked itself: `store`, `preview`, `total`) · `GET /files/{id}` (Range; attachment disposition except safe images, video, audio, PDF) · `GET /files/{id}/thumb` |
 | `GET /users/{id}/avatar?v=` · `GET /emoji` · `POST /emoji` multipart `name`,`file` · `GET /emoji/{name}` · `DELETE /emoji/{name}` |
 
 ## Work (work)
@@ -89,7 +104,8 @@ Props the server sets: `mark` `{kind,by,at,ended?}` · `answered` (on the questi
 | `GET /teams/{id}/upgrades?ended=true` → `UpgradeBoard` · `POST /teams/{id}/upgrades` `{app,fromVersion,versions,ticket,text}` → `Upgrade` (409 if that target is tracked) · `GET /upgrades/{id}` → `Upgrade` with `events` |
 | `POST /upgrades/{id}/events` `{action,step,text,ticket,from,to,versions}` → `Upgrade` | `action`: done, undo, lift, blocked, unblocked, ticket (`step` empty, or `ticket:<stage>`), path, finish, cancel, reopen. `finish` and `cancel` answer 409 while the upgrade's own pause is on: `lift` it first. With `done`, `run` takes up a finished run's offer and is refused (409) unless that offer stands |
 | `POST /upgrades/{id}/runs` `{step,name,summary}` → `RunDetail` | starts the playbook of the step's stage, owned by the caller; `name` may be empty. If the step has a run under way, that run is returned (409 naming its owner if the caller cannot read it). Each upgrade step in a reply carries `playbook`, `run` and `offer` (`start`, `confirm` or empty); `RunDetail.upgrade` says which step a run is for. An upgrade item in Catch up also carries `stepId`, `offer` (`start`, `running`, `confirm` or empty), `runId` and `openTasks` |
-| `PUT /teams/{id}/upgrade-flow` → `UpgradeFlow` (team admin; 409 if `version` is stale) · `PUT /teams/{id}/running` `{items:[{environment,app,version\|versions}]}` (bot or team admin) |
+| `PUT /teams/{id}/upgrade-flow` → `UpgradeFlow` (team admin; 409 if `version` is stale) · `PUT /teams/{id}/running` `{items:[{environment,app,version\|versions,digest\|digests,state}]}` (bot or team admin). `digest` and `state` may be left out |
+| `GET /teams/{id}/running?owner=<id>\|me\|none&state=&q=` → `RunningList` · `PATCH /teams/{id}/running` `{environment,app,ownerId,decisionId}` → `RunningVersion` · `GET /teams/{id}/running/history?environment&app&cursor` → items `RunningEvent` · `DELETE /teams/{id}/running?environment=&app=` (team admin or bot; 404 if there is no such entry; its history goes too, and a later report starts it as new) | what runs where: version, image digest, state, since when it is healthy, who looks after it, and the decision behind it. Any member who is not a guest can set the owner and the decision; `decisionId` is a message marked as a decision that the caller can read |
 | `POST /teams/{id}/pauses` `{stageId,text,from,to}` · `PATCH /pauses/{id}` `{from,to}` · `POST /pauses/{id}/lift` |
 
 ## Collaborate (collab)
@@ -153,8 +169,8 @@ Client → server: `ping` · `active` `true|false` · `view` `{channelId}` · `t
 Durable events (type → data):
 `message.new` `{message, mentions: ID[], user: User}` · `message.updated` `{message}` · `message.deleted` `{id, channelId, rootId}` · `reaction.changed` `{messageId, channelId, reactions}` · `message.acked` `{messageId, channelId, acks}` · `thread.updated` `{rootId, channelId, replyCount, lastReplyAt, repliers}`
 `channel.created|updated|archived` `{channel: Channel}` · `channel.member_added|member_removed` `{channelId, userId}` · `membership.changed` `{channelId?, teamId?, joined}` (to me; refetch that channel or team) · `team.updated` `{team}` · `team.member_added|member_removed`
-To me only: `channel.read` `{channelId, seq, unread, mentionCount}` · `thread.read` `{rootId, seq}` · `mention` `{messageId, channelId, reason}` · `catchup.changed` `{}` · `draft.changed` `{draft}` · `sections.changed` `{teamId}` · `prefs.changed` `{prefs}` · `saved.changed` `{messageId, saved}` · `reminder` `{message, channel}` · `session.revoked` `{sessionId}`
-`user.updated` `{user}` · `settings.changed` `{key}` · `emoji.changed` `{}` · `bookmarks.changed` `{channelId}` · `rota.changed` `{channelId}`
+To me only: `channel.read` `{channelId, seq, unread, mentionCount, edited?}` (`edited` only after `/edits/seen`) · `thread.read` `{rootId, seq}` · `mention` `{messageId, channelId, reason}` · `catchup.changed` `{}` · `draft.changed` `{draft}` · `sections.changed` `{teamId}` · `prefs.changed` `{prefs}` · `saved.changed` `{messageId, saved}` · `reminder` `{message, channel}` · `session.revoked` `{sessionId}`
+`user.updated` `{user}` · `settings.changed` `{key}` · `emoji.changed` `{}` · `bookmarks.changed` `{channelId}` · `rota.changed` `{channelId}` · `running.changed` `{teamId, environment, app}` (refetch)
 `messages.moved` `{channelId, messageIds, toChannelId, rootId, oldRootIds}`: read the affected conversations again. Where they came from, `toChannelId` is null if that channel is not public; where they went, `channelId` is null
 `jira.updated` `{issue}` to channels linked to the issue · `board.changed` `{boardId}` · `card.changed` `{card}` / `card.deleted` `{id, boardId}` · `upgrade.changed` `{teamId, upgradeId}` (refetch) · `run.updated` `{run: Run}` · `run.task` `{runId, task}` 
 `page.changed` `{page}` · `page.deleted` `{id, channelId}` · `page.update` `{pageId, id, update?: base64, connId}` · `call.updated` `{call}`

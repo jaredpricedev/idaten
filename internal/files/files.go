@@ -83,12 +83,15 @@ func tooLarge(limit int64) *core.Error {
 
 // receive reads a multipart body: the "file" part goes to a temporary file as it arrives, hashed and size-checked;
 // other short parts come back as fields.
-func receive(c *core.Ctx, limit int64) (*upload, map[string]string, error) {
+func receive(c *core.Ctx, limit int64, t *timing) (*upload, map[string]string, error) {
 	const overhead = 1 << 20
 	if c.R.ContentLength > limit+overhead {
 		return nil, nil, tooLarge(limit)
 	}
-	c.R.Body = http.MaxBytesReader(c.W, c.R.Body, limit+overhead)
+	c.R.Body = t.body(http.MaxBytesReader(c.W, c.R.Body, limit+overhead))
+	// Whatever of the reading below is not spent waiting is our own work.
+	from, waited := time.Now(), t.receive
+	defer func() { t.store += time.Since(from) - (t.receive - waited) }()
 	mr, err := c.R.MultipartReader()
 	if err != nil {
 		return nil, nil, core.BadRequest("Send the file as multipart/form-data in a part named \"file\".")
@@ -230,10 +233,11 @@ type stored struct {
 //
 // The row comes first, marked as deleted a day from now, and is cleared once everything is in place. So a pod that dies
 // halfway leaves a row that cleanup finds, and never bytes that nothing refers to.
-func (s *service) save(ctx context.Context, userID, channelID core.ID, purpose, name, mimeType, sum string, r io.ReadSeeker, size int64, thumb bool, insert func(*core.Tx, *stored) error) (*stored, error) {
+func (s *service) save(ctx context.Context, userID, channelID core.ID, purpose, name, mimeType, sum string, r io.ReadSeeker, size int64, thumb bool, t *timing, insert func(*core.Tx, *stored) error) (*stored, error) {
 	id := core.NewID()
 	f := &stored{File: core.File{ID: id, Name: name, Mime: mimeType, Size: size}, key: "files/" + time.Now().UTC().Format("2006/01") + "/" + id.String()}
 	var small []byte
+	from := time.Now()
 	if w, h, ok := dimensions(r, mimeType); ok {
 		f.Width, f.Height = &w, &h
 		if thumb && mimeType != "image/webp" && int64(w)*int64(h) <= maxPixels {
@@ -245,6 +249,9 @@ func (s *service) save(ctx context.Context, userID, channelID core.ID, purpose, 
 			}
 		}
 	}
+	drawn := time.Now()
+	t.preview += drawn.Sub(from)
+	defer func() { t.store += time.Since(drawn) }()
 	if _, err := r.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
@@ -288,6 +295,7 @@ func (s *service) save(ctx context.Context, userID, channelID core.ID, purpose, 
 
 // upload stores an attachment. ?purpose=page marks a picture embedded in a page, which no message will ever claim.
 func (s *service) upload(c *core.Ctx) error {
+	t := startTiming()
 	ch, err := core.ParseID(c.Query("channelId"))
 	if err != nil {
 		return core.BadRequest("Say which channel the file is for with ?channelId=.")
@@ -302,16 +310,17 @@ func (s *service) upload(c *core.Ctx) error {
 	if _, err := s.app.CanPost(c.Context(), c.User, ch); err != nil {
 		return err
 	}
-	up, _, err := receive(c, s.app.Cfg.MaxUploadBytes)
+	up, _, err := receive(c, s.app.Cfg.MaxUploadBytes, t)
 	if err != nil {
 		return err
 	}
 	defer up.close()
-	f, err := s.save(c.Context(), c.User.ID, ch, purpose, up.name, up.mime, up.sum, up.f, up.size, true, nil)
+	f, err := s.save(c.Context(), c.User.ID, ch, purpose, up.name, up.mime, up.sum, up.f, up.size, true, t, nil)
 	if err != nil {
 		return err
 	}
 	s.app.Metrics.Add("muster_upload_bytes_total", float64(up.size))
+	t.header(c)
 	return c.OK(f.File)
 }
 
@@ -480,8 +489,8 @@ func (s *service) serve(c *core.Ctx, key, mimeType, name, etag, cache string) er
 // ───────── avatars
 
 // picture receives an image upload and checks that it is safe to decode.
-func picture(c *core.Ctx, limit int64, allowWebP bool) (*upload, map[string]string, error) {
-	up, fields, err := receive(c, limit)
+func picture(c *core.Ctx, limit int64, allowWebP bool, t *timing) (*upload, map[string]string, error) {
+	up, fields, err := receive(c, limit, t)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -502,18 +511,21 @@ func picture(c *core.Ctx, limit int64, allowWebP bool) (*upload, map[string]stri
 }
 
 func (s *service) setAvatar(c *core.Ctx) error {
-	up, _, err := picture(c, min(maxAvatarBytes, s.app.Cfg.MaxUploadBytes), false)
+	t := startTiming()
+	up, _, err := picture(c, min(maxAvatarBytes, s.app.Cfg.MaxUploadBytes), false, t)
 	if err != nil {
 		return err
 	}
 	defer up.close()
+	from := time.Now()
 	b, mimeType, err := render(up.f, up.mime, avatarPx, true)
+	t.preview += time.Since(from)
 	if err != nil {
 		return core.Invalid("file", "That picture could not be read. Save it again as PNG or JPEG and retry.")
 	}
 	sum := sha256.Sum256(b)
 	ctx := c.Context()
-	f, err := s.save(ctx, c.User.ID, core.ID{}, "avatar", "avatar", mimeType, hex.EncodeToString(sum[:]), bytes.NewReader(b), int64(len(b)), false,
+	f, err := s.save(ctx, c.User.ID, core.ID{}, "avatar", "avatar", mimeType, hex.EncodeToString(sum[:]), bytes.NewReader(b), int64(len(b)), false, t,
 		func(tx *core.Tx, f *stored) error {
 			if _, err := tx.Exec(ctx, `UPDATE files SET deleted_at=now() WHERE deleted_at IS NULL AND purpose='avatar' AND id=(SELECT avatar_file FROM users WHERE id=$1 FOR UPDATE)`, c.User.ID); err != nil {
 				return err
@@ -530,6 +542,7 @@ func (s *service) setAvatar(c *core.Ctx) error {
 	if err != nil {
 		return err
 	}
+	t.header(c)
 	return c.OK(f.File)
 }
 
@@ -580,7 +593,8 @@ func (s *service) listEmoji(c *core.Ctx) error {
 }
 
 func (s *service) addEmoji(c *core.Ctx) error {
-	up, fields, err := picture(c, maxEmojiBytes, true)
+	t := startTiming()
+	up, fields, err := picture(c, maxEmojiBytes, true, t)
 	if err != nil {
 		return err
 	}
@@ -593,7 +607,9 @@ func (s *service) addEmoji(c *core.Ctx) error {
 	var src io.ReadSeeker = up.f
 	mimeType, size, sum := up.mime, up.size, up.sum
 	if up.mime == "image/jpeg" { // re-encode so a photo's location does not travel with the emoji
+		from := time.Now()
 		b, m, err := render(up.f, up.mime, 128, false)
+		t.preview += time.Since(from)
 		if err != nil {
 			return core.Invalid("file", "That picture could not be read. Save it again and retry.")
 		}
@@ -601,7 +617,7 @@ func (s *service) addEmoji(c *core.Ctx) error {
 		src, mimeType, size, sum = bytes.NewReader(b), m, int64(len(b)), hex.EncodeToString(h[:])
 	}
 	var out emoji
-	_, err = s.save(ctx, c.User.ID, core.ID{}, "emoji", name, mimeType, sum, src, size, false, func(tx *core.Tx, f *stored) error {
+	_, err = s.save(ctx, c.User.ID, core.ID{}, "emoji", name, mimeType, sum, src, size, false, t, func(tx *core.Tx, f *stored) error {
 		tag, err := tx.Exec(ctx, `INSERT INTO custom_emoji(name,file_id,creator_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, name, f.ID, c.User.ID)
 		if err != nil {
 			return err
@@ -616,6 +632,7 @@ func (s *service) addEmoji(c *core.Ctx) error {
 		return err
 	}
 	s.app.Audit(c, "emoji.created", "emoji", name, nil, "")
+	t.header(c)
 	return c.OK(out)
 }
 

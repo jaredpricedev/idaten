@@ -21,6 +21,7 @@ export interface Prefs {
   keywords?: string[]; sound?: boolean; enterSends?: boolean; threadFollowOnReply?: boolean
   quietHours?: { enabled: boolean; from: string; to: string; days: number[] } // "22:00", 0 = Sunday
   lastTeamId?: ID; setupTeam?: ID | null /* the first team, while its setup steps are still shown */; showJoinMessages?: boolean; timezoneChosen?: boolean /* set by a person or taken from their first device */; sendReadReceiptsForAcks?: boolean
+  catchUpSeen?: boolean /* this person has opened Catch up, so the sidebar no longer points at it */
 }
 export interface Team { id: ID; slug: string; name: string; description: string; open: boolean; role: 'member' | 'admin' | null; memberCount: number; retentionDays: number | null; archivedAt: Time | null }
 export interface AccessRule { attr: string; op: 'in' | 'not_in' | 'has_all'; values: string[] }
@@ -37,6 +38,7 @@ export interface MyChannel extends Channel {
   canPost: boolean; canManage: boolean
   memberIds: ID[] // dm and group only; empty otherwise
   liveCallId: ID | null
+  edited: number // messages I had read that others changed since, capped at 20; see GET /channels/{id}/edits
 }
 export interface ChannelMember { user: User; role: 'member' | 'admin'; joinedAt: Time }
 export interface SidebarSection { id: ID; name: string; position: number; collapsed: boolean; sort: 'manual' | 'alpha' | 'recent'; channelIds: ID[] }
@@ -78,7 +80,23 @@ export interface Rota { userIds: ID[]; turnDays: number; startsOn: string /* 202
 export interface RotaSwap { id: ID; userId: ID; startsAt: Time; endsAt: Time }
 export interface RotaView { rota: Rota | null; onCall: { userId: ID; until: Time; swap: boolean } | null; swaps: RotaSwap[]; users: User[] }
 export interface Attachment { fallback?: string; color?: string; pretext?: string; author_name?: string; author_link?: string; title?: string; title_link?: string; text?: string; fields?: { title: string; value: string; short?: boolean }[]; image_url?: string; footer?: string }
-export interface MessagePage { messages: Message[]; users: User[]; hasOlder: boolean; hasNewer: boolean } // oldest first
+export interface MessagePage {
+  messages: Message[]; users: User[]; hasOlder: boolean; hasNewer: boolean // oldest first
+  newReplies?: Record<ID, { count: number /* at most 100 */; first: ID }> // by root id: replies of others I have not read
+  answers?: Record<ID, { id: ID; userId: ID; text: string /* first line, plain */ }> // by question id, when the answer is not in this page
+}
+/** What happened in a channel since a position. See "Catching up" in docs/API.md. */
+export interface ChannelChanges { changes: ChannelChange[] /* by position */; users: User[]; next: number /* pass as `after` */; more: boolean }
+export interface ChannelChange { position: number; what: ('new' | 'edited' | 'deleted' | 'reactions' | 'marked' | 'arrived' | 'left')[]; id: ID; rootId: ID | null; message: Message | null /* null: it is no longer here */ }
+export interface ChannelEdits { items: { message: Message; root: Message | null; position: number; at: Time }[] /* newest change first, at most 20 */; users: User[]; position: number /* pass to /edits/seen */ }
+/** Who can read what is written in a channel. Bots and deactivated accounts are not counted. */
+export interface Audience {
+  people: number // everyone who can read it, me and guests included
+  members: number // of the channel
+  teams: { id: ID; name: string; people: number; home: boolean; open: boolean /* anybody who is not a guest may join it */ }[] // whose people can open it without being invited; empty for a private channel
+  guests: ID[] /* at most 50 */; guestCount: number; users: User[] // the guests
+  auditors: boolean // somebody holds a role that can export messages
+}
 export interface ThreadSummary { root: Message; lastReply: Message | null; unread: number; mentionCount: number; following: boolean; lastReadSeq: number; channel: { id: ID; name: string; kind: Channel['kind'] } }
 export interface Marked { message: Message; root: Message | null }
 export interface ChannelTeam { id: ID; name: string; home: boolean; members: number; teamSize: number; canEnd: boolean }
@@ -89,7 +107,7 @@ export interface Saved { message: Message; channel: { id: ID; name: string; kind
 /** Catch up: one list of everything waiting on me, most pressing first. */
 export interface CatchUp {
   items: CatchUpItem[]
-  channels: { channelId: ID; unread: number; latest: Message | null }[] // unread but not addressed to me
+  channels: { channelId: ID; unread: number; edited: number /* messages I had read that others changed since */; latest: Message | null }[] // unread or changed, but not addressed to me
   users: User[]
 }
 export type CatchUpItem =
@@ -128,7 +146,14 @@ export interface UpgradeStep { id: string; kind: 'ticket' | 'approved' | 'signof
 export interface UpgradeEvent { id: number; action: 'start' | 'path' | 'done' | 'saw' | 'undo' | 'lift' | 'blocked' | 'unblocked' | 'ticket' | 'finish' | 'cancel' | 'reopen' | 'run'; step: string; text: string; data: { versions?: string[]; ticket?: string; from?: Time; to?: Time; for?: string; run?: ID }; userId: ID | null; at: Time }
 export interface Upgrade { id: ID; teamId: ID; app: string; fromVersion: string; versions: string[] /* the stops, in order; the last is the target */; ticket: { key: string; title: string; status: string; category: string } | null; stageTickets: Record<string, string>; steps: UpgradeStep[]; currentId: string; blocked: UpgradeMark | null; liftable: string[]; since: Time; startsAt: Time | null; endsAt: Time | null; ended: UpgradeMark | null; how: '' | 'finish' | 'cancel'; creatorId: ID | null; createdAt: Time; messageId: ID | null; events?: UpgradeEvent[] }
 export interface Pause { id: string; stageId: string; text: string; from: Time; to: Time | null; userId: ID | null; upgradeId: ID | null; liftedAt: Time | null }
-export interface RunningVersion { environment: string; app: string; versions: string[]; reportedAt: Time; reporterId: ID | null }
+export type RunningState = 'healthy' | 'progressing' | 'failing' | 'unknown'
+export interface RunningVersion {
+  environment: string; app: string; versions: string[]; digests: string[] /* sha256:…; empty if not reported */
+  state: RunningState; stateSince: Time | null; healthySince: Time | null /* null unless healthy */; changedAt: Time /* when this version or digest was first seen */
+  ownerId: ID | null; decisionId: ID | null /* a message; null too if the reader may not see it */; reportedAt: Time; reporterId: ID | null
+}
+export interface RunningList { items: RunningVersion[]; users: User[]; decisions: Record<ID, { channelId: ID; text: string /* first line */; ended: boolean }> }
+export interface RunningEvent { id: number; at: Time; what: 'version' | 'state' | 'owner' | 'decision'; versions: string[]; digests: string[]; state: RunningState; ownerId: ID | null; decisionId: ID | null; userId: ID | null /* who reported or changed it */ }
 export interface UpgradeBoard { flow: UpgradeFlow; upgrades: Upgrade[]; pauses: Pause[]; running: RunningVersion[] }
 
 // ─── pages and calls

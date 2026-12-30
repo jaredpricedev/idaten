@@ -130,14 +130,21 @@ func (s *messages) move(c *core.Ctx) error {
 		app.Audit(c, "message.move", "channel", from.String(), map[string]any{"to": dst.Channel.ID, "messageIds": ids}, "denied")
 		return core.Forbidden("This channel is marked or access restricted, so its messages cannot move to a channel with a different marking or rule.")
 	}
-	if !in.RootID.IsZero() {
+	joins := func(q msgQuerier) error { // the conversation to join is one, and is there
+		if in.RootID.IsZero() {
+			return nil
+		}
 		var ok bool
-		if err := app.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM messages WHERE id=$1 AND channel_id=$2 AND root_id IS NULL AND deleted_at IS NULL AND kind<>'system' AND burn_seconds IS NULL)`, in.RootID, dst.Channel.ID).Scan(&ok); err != nil {
+		if err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM messages WHERE id=$1 AND channel_id=$2 AND root_id IS NULL AND deleted_at IS NULL AND kind<>'system' AND burn_seconds IS NULL)`, in.RootID, dst.Channel.ID).Scan(&ok); err != nil {
 			return err
 		}
 		if !ok {
 			return core.Invalid("rootId", "The conversation you chose is not in that channel any more.")
 		}
+		return nil
+	}
+	if err := joins(app.DB); err != nil {
+		return err
 	}
 	regroup := !in.RootID.IsZero() || replies > 0 || in.Together && tops > 1
 	if same && !regroup {
@@ -148,6 +155,9 @@ func (s *messages) move(c *core.Ctx) error {
 	oldRoots := map[core.ID]bool{} // conversations that lose replies
 	err = s.publish(ctx, func(tx *core.Tx) error {
 		// Everything is read again under the publication lock: no reply can arrive between here and the change.
+		if err := joins(tx); err != nil {
+			return err
+		}
 		rows, err := queryMsgs(ctx, tx, `SELECT `+msgCols+` FROM messages m WHERE m.id=ANY($1) OR m.root_id=ANY($1) ORDER BY m.seq LIMIT $2 FOR UPDATE`, ids, maxMoveRows+1)
 		if err != nil {
 			return err
@@ -162,7 +172,9 @@ func (s *messages) move(c *core.Ctx) error {
 				continue
 			}
 			seen++
-			if m.ChannelID != from || m.DeletedAt != nil {
+			// Whether it is a reply decided above what kind of move this is.
+			was := slices.IndexFunc(picked, func(p *core.Message) bool { return p.ID == m.ID })
+			if m.ChannelID != from || m.DeletedAt != nil || picked[was].RootID != m.RootID {
 				return core.Conflict("One of those messages was moved or deleted meanwhile. Choose them again.")
 			}
 			if !m.RootID.IsZero() {

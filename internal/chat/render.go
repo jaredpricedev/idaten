@@ -40,6 +40,10 @@ func queryMsgs(ctx context.Context, q msgQuerier, sql string, args ...any) ([]*c
 	if err != nil {
 		return nil, err
 	}
+	return collectMsgs(rows)
+}
+
+func collectMsgs(rows pgx.Rows) ([]*core.Message, error) {
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (*core.Message, error) {
 		m := &core.Message{}
 		return m, r.Scan(msgDest(m)...)
@@ -54,6 +58,11 @@ func blank(m *core.Message) {
 // hydrate fills files, reactions, acks, repliers and saved in one trip to the database, then applies what this viewer
 // may see. It is the only way a stored message becomes a response: a zero viewer gives the broadcast form.
 func hydrate(ctx context.Context, q msgQuerier, viewer core.ID, msgs []*core.Message) error {
+	return hydrateWith(ctx, q, viewer, msgs, nil)
+}
+
+// hydrateWith is hydrate with more queries in the same trip.
+func hydrateWith(ctx context.Context, q msgQuerier, viewer core.ID, msgs []*core.Message, more func(*pgx.Batch)) error {
 	if len(msgs) == 0 {
 		return nil
 	}
@@ -133,6 +142,9 @@ func hydrate(ctx context.Context, q msgQuerier, viewer core.ID, msgs []*core.Mes
 				`SELECT m.id, LEAST(r.revealed_at+make_interval(secs=>m.burn_seconds), m.expires_at), LEAST(r.revealed_at+make_interval(secs=>m.burn_seconds), m.expires_at)>now()
 				FROM burn_reveals r JOIN messages m ON m.id=r.message_id WHERE r.user_id=$1 AND r.message_id=ANY($2)`, viewer, burns)
 		}
+	}
+	if more != nil {
+		more(b)
 	}
 	if err := q.SendBatch(ctx, b).Close(); err != nil {
 		return err

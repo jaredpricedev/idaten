@@ -128,12 +128,20 @@ All message ordering passes through one database lock, so throughput depends on 
 | An upload that broke off | At once; if the server itself died, after 24 hours |
 | The log for windows that reconnect | After 24 hours. It is about 1.8 KB per message |
 | The list of notifications sent and not sent | After 30 days |
+| The list of changes per channel (edits, reactions, moves; about 300 bytes each) | After 90 days |
+| History of what runs where | The newest 200 entries per app and environment stay, at most 400 days |
 
 Without files, a message takes about 1.5 KB in the database for good. A million messages are 1.5 GB.
 
 ## Backup and restore
 
 Back up the database (CNPG `backup` stanza) and the bucket (versioning or replication), and keep the encryption key in Vault. Restore the database first, then start the pods. A database restored to an earlier point may refer to files written after it; that does no harm.
+
+After restoring to an earlier point, run this once, before the pods start. Scripts that follow a channel with `/changes` hold positions from after that point. This makes every old position too old, so they are told to start again instead of missing what was written since:
+
+```sql
+UPDATE message_changes_start SET position = setval('message_seq', nextval('message_seq') + 1000000000);
+```
 
 ## Monitoring
 

@@ -335,9 +335,9 @@ func (h *Hub) batch(ctx context.Context) (int, error) {
 }
 
 // hiddenFrom names the connected guests who must not get an event. Guests see only people they share a channel with
-// and only channels they are in, so news about others stops here. It costs nothing while no guest is connected.
+// and only channels they are in, so news about others stops here, as does news of what runs where, which names apps. It costs nothing while no guest is connected.
 func (h *Hub) hiddenFrom(ctx context.Context, to core.Audience, typ string, data []byte) map[core.ID]bool {
-	if typ != "user.updated" && typ != "presence" && !(typ == "channel.created" && to.Kind == "team") {
+	if typ != "user.updated" && typ != "presence" && typ != "running.changed" && !(typ == "channel.created" && to.Kind == "team") {
 		return nil
 	}
 	var d struct {
@@ -700,7 +700,7 @@ func (h *Hub) resume(ctx context.Context, c *conn, since int64) error {
 			(e.audience='user' AND e.target=$3) OR e.audience='all'
 			OR (e.audience='channel' AND e.target IN (SELECT channel_id FROM channel_members WHERE user_id=$3))
 			OR (e.audience='team' AND e.target IN (SELECT team_id FROM team_members WHERE user_id=$3)))
-			AND NOT ($4 AND (e.audience='team' AND e.type='channel.created' OR e.type='user.updated' AND e.data->'user'->>'id'<>$3::text AND NOT EXISTS(
+			AND NOT ($4 AND (e.audience='team' AND e.type IN ('channel.created','running.changed') OR e.type='user.updated' AND e.data->'user'->>'id'<>$3::text AND NOT EXISTS(
 				SELECT 1 FROM channel_members a JOIN channel_members b ON b.channel_id=a.channel_id WHERE a.user_id=$3 AND b.user_id::text=e.data->'user'->>'id')))
 			ORDER BY e.id LIMIT 501`, since, upto, c.user.ID, c.user.IsGuest)
 		if err != nil {

@@ -5,9 +5,11 @@ import type { ID, Message, MyChannel } from '@/api/types'
 import { plainText } from '@/lib/markdown'
 import { stamp } from '@/lib/time'
 import { openThread, fail, heldUnread } from './actions'
+import { focusRow } from './Host'
 import { on } from '@/state/socket'
 import { displayName, emptyTimeline, get, loadMore, loadTimeline, markRead, putMessages, set, useStore } from '@/state/store'
 import { Button, Empty, IconButton, Skeleton, Spinner } from '@/ui'
+import { ChangedBar, useEdits } from './Changed'
 import { Intro } from './Intro'
 import { useLastMine } from './Receipts'
 import { MessageItem } from './Row'
@@ -62,15 +64,16 @@ export function Timeline({ ref, channel, focus, focused, editing }: { ref?: Ref<
   }
   const goEnd = useCallback(() => { target.current = { to: 'end' }; if (state.current.t.hasNewer) void load(ch).then(() => apply()); else apply() }, [ch]) // eslint-disable-line react-hooks/exhaustive-deps
   const goNew = async () => { const { firstNew } = state.current; target.current = { to: 'new' }; if (!firstNew) await load(ch, Math.max(1, newSeq)); requestAnimationFrame(() => apply()) }
-  const goTo = async (want: string) => {
+  const goTo = async (want: string, keys = false) => {
+    let inThread = false
     try {
       let seq = /^\d+$/.test(want) ? Number(want) : 0, id = seq ? '' : want
-      if (id) { const m = get().messages[id] ?? (await api.get<Message>('/messages/' + id)); if (!get().messages[id]) putMessages([m]); if (m.rootId) { openThread(m, m.id); if (!m.props.broadcast) { id = m.rootId; if (!get().messages[id]) putMessages([await api.get<Message>('/messages/' + id)]) } } seq = get().messages[id].seq }
+      if (id) { const m = get().messages[id] ?? (await api.get<Message>('/messages/' + id)); if (!get().messages[id]) putMessages([m]); if (m.rootId) { inThread = true; openThread(m, m.id, keys); if (!m.props.broadcast) { id = m.rootId; if (!get().messages[id]) putMessages([await api.get<Message>('/messages/' + id)]) } } seq = get().messages[id].seq }
       await idle(ch); const find = () => { const { timelines, messages } = get(); return timelines[ch]?.ids.find((i) => (id ? i === id : messages[i]?.seq === seq)) }
       if (!get().timelines[ch]?.loaded || !find()) await load(ch, seq)
       const near = () => { const { timelines, messages } = get(); return timelines[ch]?.ids.find((i) => messages[i]?.seq >= seq) }, hit = find() ?? (id ? undefined : near()); if (cancelled.current) return; if (hit) target.current = { to: 'message', id: hit }; else target.current ??= { to: 'end' }
     } catch (e) { fail((e as { status?: number }).status === 404 ? new Error('That message was deleted, or you do not have access to it.') : e); if (!get().timelines[ch]?.loaded) await load(ch); target.current ??= { to: state.current.firstNew ? 'new' : 'end' } }
-    setReady(true); requestAnimationFrame(() => apply()); focused()
+    setReady(true); const to = target.current?.to === 'message' ? target.current.id : null; requestAnimationFrame(() => { apply(); if (keys && to && !inThread) focusRow(rowOf(to)) }); focused()
   }
 
   // First position: the asked-for message, else the first unread one, else the newest.
@@ -99,6 +102,7 @@ export function Timeline({ ref, channel, focus, focused, editing }: { ref?: Ref<
   }), [ch, s])
   useImperativeHandle(ref, () => ({ sent() { heldUnread.delete(ch); goEnd() }, ids: () => state.current.ids, show(id) { const el = rowOf(id); if (el) s.toRow(el, 0.5) } }), [goEnd]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEdits(channel, ready); const [listing, setListing] = useState(false)
   const slow = useSlow(!ready && !t.error), older = useSlow(t.loading && ready)
   if (!t.loaded && t.error && !ids.length) return <div className="tl"><Empty title="The messages did not load" action={<Button onClick={() => void load(ch).then(() => { target.current = { to: 'end' }; setReady(true) })}>Try again</Button>}>{t.error}</Empty></div>
   const unread = channel.unread
@@ -112,7 +116,9 @@ export function Timeline({ ref, channel, focus, focused, editing }: { ref?: Ref<
       {t.hasNewer && <div className="tl-edge">{older && <Spinner />}</div>}
     </div>
     {!ready && slow && <div className="tl-wait"><Skeleton lines={9} /></div>}
-    {ready && newSeq >= 0 && unread > 0 && newAbove && <div className="tl-top"><button type="button" onClick={() => void goNew()}><ArrowUp size={15} aria-hidden />{unread >= 100 ? 'More than 100' : unread} new since {since(ch, newSeq)}</button><IconButton small label="Mark read" onClick={() => { heldUnread.delete(ch); const m = t.ids.map((i) => get().messages[i]).findLast((x) => x?.seq); markRead(ch, Math.max(channel.lastSeq, m?.seq ?? 0)) }}><X size={15} /></IconButton></div>}
+    {/* One line at a time: first what is new, then what changed. */}
+    {ready && newSeq >= 0 && unread > 0 && newAbove && !listing ? <div className="tl-top"><button type="button" onClick={() => void goNew()}><ArrowUp size={15} aria-hidden />{unread >= 100 ? 'More than 100' : unread} new since {since(ch, newSeq)}</button><IconButton small label="Mark read" onClick={() => { heldUnread.delete(ch); const m = t.ids.map((i) => get().messages[i]).findLast((x) => x?.seq); markRead(ch, Math.max(channel.lastSeq, m?.seq ?? 0)) }}><X size={15} /></IconButton></div>
+      : ready && <ChangedBar ch={ch} box={s.box} go={(id, keys) => void goTo(id, keys)} listing={listing} setListing={setListing} />}
     {ready && away && <button type="button" className="tl-jump" onClick={goEnd}><ArrowDown size={15} aria-hidden />{unread > 0 ? `${unread >= 100 ? '100+' : unread} new message${unread === 1 ? '' : 's'}` : 'Jump to latest'}</button>}
     <div className="sr" aria-live="polite">{said}</div>
   </div>

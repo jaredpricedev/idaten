@@ -34,12 +34,12 @@ func (s *service) reviewMessages(c *core.Ctx) error {
 	after, _ := strconv.ParseInt(c.Query("after"), 10, 64)
 	var ms []core.Message
 	if after > 0 {
-		ms, err = messages(ctx, s.app.DB, `WHERE m.channel_id=$1 AND m.seq>$2 ORDER BY m.seq LIMIT $3`, id, after, limit+1)
+		ms, err = messages(ctx, s.app.DB, `WHERE (m.channel_id,m.seq)>($1,$2) AND (m.channel_id,m.seq)<=($1,9223372036854775807) ORDER BY m.channel_id, m.seq LIMIT $3`, id, after, limit+1)
 	} else {
 		if before <= 0 {
 			before = 1<<63 - 1
 		}
-		ms, err = messages(ctx, s.app.DB, `WHERE m.channel_id=$1 AND m.seq<$2 ORDER BY m.seq DESC LIMIT $3`, id, before, limit+1)
+		ms, err = messages(ctx, s.app.DB, `WHERE (m.channel_id,m.seq)<($1,$2) AND (m.channel_id,m.seq)>=($1,0) ORDER BY m.channel_id DESC, m.seq DESC LIMIT $3`, id, before, limit+1)
 	}
 	if err != nil {
 		return err

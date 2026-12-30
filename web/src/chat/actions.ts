@@ -4,7 +4,7 @@ import { api } from '@/api/client'
 import type { ID, Message, MyChannel, User } from '@/api/types'
 import { copyText, plainText, userByName } from '@/lib/markdown'
 import { clock, dayName } from '@/lib/time'
-import { openPanel } from '@/state/panel'
+import { openPanel, usePanel } from '@/state/panel'
 import { on } from '@/state/socket'
 import { addUsers, deleteMessage, get, markUnread, putMessages, react, saveMessage, set, type LocalMessage } from '@/state/store'
 import { ask, toast } from '@/ui'
@@ -54,7 +54,17 @@ export async function acknowledge(m: Message) {
 export const heldUnread = new Set<ID>()
 export async function unreadFrom(m: Message) { heldUnread.add(m.channelId); try { await markUnread(m.channelId, m.seq); toast('Marked unread from here.') } catch (e) { heldUnread.delete(m.channelId); fail(e) } }
 
-export const openThread = (m: Message, focusId?: ID) => openPanel({ kind: 'thread', rootId: m.rootId ?? m.id, focusId })
+/** How the thread that opens next was reached: from the keyboard, the message it opens at gets the focus. */
+export const arrival = { rootId: '' as ID, keys: false }
+export function openThread(m: Message, focusId?: ID, keys = false) { const rootId = m.rootId ?? m.id; Object.assign(arrival, { rootId, keys }); openPanel({ kind: 'thread', rootId, focusId }) }
+const newSubs = new Set<(rootId: ID) => void>()
+/** For an open thread: somebody asked to see its new replies. */
+export const onShowNew = (f: (rootId: ID) => void) => { newSubs.add(f); return () => { newSubs.delete(f) } }
+/** The replies of a question, at the first one I have not read. An open thread goes there without being opened again. */
+export function openReplies(m: Message, keys: boolean) {
+  const p = usePanel.getState().panel, fresh = !!get().newReplies[m.id]
+  if (fresh && p?.kind === 'thread' && p.rootId === m.id && newSubs.size) { Object.assign(arrival, { rootId: m.id, keys }); newSubs.forEach((f) => f(m.id)) } else openThread(m, undefined, fresh && keys)
+}
 export async function openPerson(name: string) {
   let u = userByName(name); if (!u) { try { const r = await api.get<{ items: User[] }>('/users', { q: name, limit: 5 }); addUsers(r.items); u = r.items.find((x) => x.username === name) } catch (e) { return fail(e) } }
   if (u) openPanel({ kind: 'user', userId: u.id })

@@ -55,6 +55,7 @@ func registerMessages(app *core.App) {
 	registerThreads(s)
 	registerSearch(s)
 	registerCatchUp(s)
+	registerChanges(s)
 	registerDrafts(s)
 	registerScheduled(s)
 	app.Job("burn-on-read", time.Minute, s.burnExpired)
@@ -83,8 +84,16 @@ func (s *messages) list(c *core.Ctx) error {
 	}
 	limit := max(1, c.QueryInt("limit", 50, 200))
 	before, after, around := querySeq(c, "before"), querySeq(c, "after"), querySeq(c, "around")
+	// The channel and the place in it are compared and ordered as a pair. Ordered by seq alone, PostgreSQL may walk through
+	// the messages of every channel to find the few of a quiet one.
+	side := func(cond string) string {
+		if cond[0] == '<' {
+			return `(m.channel_id,m.seq)` + cond + `($1,$2) AND (m.channel_id,m.seq)>=($1,0)`
+		}
+		return `(m.channel_id,m.seq)` + cond + `($1,$2) AND (m.channel_id,m.seq)<=($1,9223372036854775807)`
+	}
 	fetch := func(cond, order string, seq int64, n int) ([]*core.Message, bool, error) {
-		ms, err := queryMsgs(ctx, s.app.DB, `SELECT `+msgCols+` FROM messages m WHERE m.channel_id=$1 AND `+visible+` AND m.seq`+cond+`$2 ORDER BY m.seq `+order+` LIMIT $3`, ch, seq, n+1)
+		ms, err := queryMsgs(ctx, s.app.DB, `SELECT `+msgCols+` FROM messages m WHERE `+side(cond)+` AND `+visible+` ORDER BY m.channel_id `+order+`, m.seq `+order+` LIMIT $3`, ch, seq, n+1)
 		more := len(ms) > n
 		if more {
 			ms = ms[:n]
@@ -95,7 +104,7 @@ func (s *messages) list(c *core.Ctx) error {
 		return ms, more, err
 	}
 	exists := func(cond string, seq int64) (ok bool, err error) {
-		err = s.app.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM messages m WHERE m.channel_id=$1 AND `+visible+` AND m.seq`+cond+`$2)`, ch, seq).Scan(&ok)
+		err = s.app.DB.QueryRow(ctx, `SELECT (SELECT true FROM messages m WHERE `+side(cond)+` AND `+visible+` ORDER BY m.channel_id, m.seq LIMIT 1) IS NOT NULL`, ch, seq).Scan(&ok)
 		return
 	}
 	var ms []*core.Message
@@ -129,26 +138,19 @@ func (s *messages) list(c *core.Ctx) error {
 			return err
 		}
 	}
-	return s.page(c, ms, older, newer, nil)
-}
-
-// page hydrates raw messages and answers with them; extra adds fields beside MessagePage.
-func (s *messages) page(c *core.Ctx, ms []*core.Message, older, newer bool, thread *threadSummary) error {
-	ctx := c.Context()
-	if err := hydrate(ctx, s.app.DB, c.User.ID, ms); err != nil {
+	// What is new in the threads of these messages, and answers that are not among them, come in the trip that fills them.
+	p := channelPage{messagePage: messagePage{HasOlder: older, HasNewer: newer}, NewReplies: map[core.ID]newReplies{}, Answers: map[core.ID]answerLine{}}
+	if err := hydrateWith(ctx, s.app.DB, c.User.ID, ms, func(b *pgx.Batch) { p.about(b, c.User.ID, ch, ms) }); err != nil {
 		return err
 	}
-	users, err := people(ctx, s.app, ms)
-	if err != nil {
+	var by []core.ID
+	for _, a := range p.Answers {
+		by = append(by, a.UserID)
+	}
+	if p.Users, err = people(ctx, s.app, ms, by...); err != nil {
 		return err
 	}
-	p := messagePage{values(ms), users, older, newer}
-	if thread != nil {
-		return c.OK(struct {
-			messagePage
-			Thread *threadSummary `json:"thread"`
-		}{p, thread})
-	}
+	p.Messages = values(ms)
 	return c.OK(p)
 }
 
@@ -304,7 +306,9 @@ func (s *messages) react(c *core.Ctx) error {
 		return core.Invalid("emoji", "That is not an emoji name.")
 	}
 	err = s.publish(ctx, func(tx *core.Tx) error {
-		sql := `DELETE FROM reactions WHERE message_id=$1 AND user_id=$2 AND emoji=$3`
+		// The message may have been moved or deleted since it was looked up; then there is nothing here to react to.
+		const here = ` FROM messages m WHERE m.id=$1 AND m.channel_id=$4 AND m.deleted_at IS NULL`
+		sql := `DELETE FROM reactions WHERE message_id=$1 AND user_id=$2 AND emoji=$3 AND EXISTS(SELECT 1` + here + `)`
 		if c.R.Method == "PUT" {
 			var n int
 			var has bool
@@ -314,9 +318,9 @@ func (s *messages) react(c *core.Ctx) error {
 			if !has && n >= 50 {
 				return core.Conflict("This message already has 50 different reactions.")
 			}
-			sql = `INSERT INTO reactions(message_id,user_id,emoji) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`
+			sql = `INSERT INTO reactions(message_id,user_id,emoji) SELECT m.id,$2,$3` + here + ` ON CONFLICT DO NOTHING`
 		}
-		tag, err := tx.Exec(ctx, sql, m.ID, c.User.ID, emoji)
+		tag, err := tx.Exec(ctx, sql, m.ID, c.User.ID, emoji, m.ChannelID)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}

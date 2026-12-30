@@ -35,7 +35,7 @@ func (s *messages) summaries(ctx context.Context, u *core.User, chans map[core.I
 		ids[i] = r.ID
 	}
 	last, err := queryMsgs(ctx, s.app.DB, `SELECT `+msgCols+` FROM unnest($1::uuid[]) r(id) CROSS JOIN LATERAL
-		(SELECT * FROM messages WHERE root_id=r.id AND deleted_at IS NULL AND kind<>'system' ORDER BY seq DESC LIMIT 1) m`, ids)
+		(SELECT * FROM messages WHERE root_id IS NOT NULL AND (root_id,seq)>=(r.id,0) AND (root_id,seq)<=(r.id,9223372036854775807) AND deleted_at IS NULL AND kind<>'system' ORDER BY root_id DESC, seq DESC LIMIT 1) m`, ids)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -57,7 +57,7 @@ func (s *messages) summaries(ctx context.Context, u *core.User, chans map[core.I
 		byID[m.RootID].LastReply = m
 	}
 	rows, err := s.app.DB.Query(ctx, `SELECT r.id, COALESCE(f.following,false), COALESCE(f.last_read_seq,0), COALESCE(f.mention_count,0),
-		CASE WHEN f.user_id IS NULL THEN 0 ELSE (SELECT count(*) FROM (SELECT 1 FROM messages x WHERE x.root_id=r.id AND x.seq>f.last_read_seq AND x.deleted_at IS NULL AND x.kind<>'system' AND x.user_id<>$1 LIMIT 100) c) END
+		CASE WHEN f.user_id IS NULL THEN 0 ELSE (SELECT count(*) FROM (SELECT 1 FROM messages x WHERE x.root_id IS NOT NULL AND (x.root_id,x.seq)>(r.id,f.last_read_seq) AND (x.root_id,x.seq)<=(r.id,9223372036854775807) AND x.deleted_at IS NULL AND x.kind<>'system' AND x.user_id<>$1 ORDER BY x.root_id, x.seq LIMIT 100) c) END
 		FROM unnest($2::uuid[]) r(id) LEFT JOIN threads_followed f ON f.root_id=r.id AND f.user_id=$1`, u.ID, ids)
 	if err != nil {
 		return nil, nil, err
@@ -94,7 +94,7 @@ func (s *messages) thread(c *core.Ctx) error {
 	}
 	ctx := c.Context()
 	limit, after := max(1, c.QueryInt("limit", 100, 200)), querySeq(c, "after")
-	ms, err := queryMsgs(ctx, s.app.DB, `SELECT `+msgCols+` FROM messages m WHERE m.root_id=$1 AND m.seq>$2 AND m.deleted_at IS NULL ORDER BY m.seq LIMIT $3`, root.ID, after, limit+1)
+	ms, err := queryMsgs(ctx, s.app.DB, `SELECT `+msgCols+` FROM messages m WHERE m.root_id IS NOT NULL AND (m.root_id,m.seq)>($1,$2) AND (m.root_id,m.seq)<=($1,9223372036854775807) AND m.deleted_at IS NULL ORDER BY m.root_id, m.seq LIMIT $3`, root.ID, after, limit+1)
 	if err != nil {
 		return err
 	}
@@ -111,7 +111,17 @@ func (s *messages) thread(c *core.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return s.page(c, ms, after > 0, newer, sum[0])
+	if err := hydrate(ctx, s.app.DB, c.User.ID, ms); err != nil {
+		return err
+	}
+	users, err := people(ctx, s.app, ms)
+	if err != nil {
+		return err
+	}
+	return c.OK(struct {
+		messagePage
+		Thread *threadSummary `json:"thread"`
+	}{messagePage{values(ms), users, after > 0, newer}, sum[0]})
 }
 
 func (s *messages) threads(c *core.Ctx) error {
@@ -176,9 +186,12 @@ func (s *messages) follow(c *core.Ctx) error {
 	if !x.Member {
 		return core.Forbidden("Join the channel to follow its threads.")
 	}
-	// A new follower starts with the existing replies read.
-	if _, err := s.app.DB.Exec(c.Context(), `INSERT INTO threads_followed(root_id,user_id,following,last_read_seq) SELECT id,$2,$3,COALESCE(last_reply_seq,seq) FROM messages WHERE id=$1
-		ON CONFLICT (root_id,user_id) DO UPDATE SET following=$3`, root.ID, c.User.ID, in.Following); err != nil {
+	// A new follower starts with the existing replies read. Under the publication lock, as everything that moves a place.
+	if err := s.publish(c.Context(), func(tx *core.Tx) error {
+		_, err := tx.Exec(c.Context(), `INSERT INTO threads_followed(root_id,user_id,following,last_read_seq) SELECT id,$2,$3,COALESCE(last_reply_seq,seq) FROM messages WHERE id=$1
+		ON CONFLICT (root_id,user_id) DO UPDATE SET following=$3`, root.ID, c.User.ID, in.Following)
+		return err
+	}); err != nil {
 		return err
 	}
 	return c.NoContent()

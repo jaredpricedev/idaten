@@ -22,6 +22,7 @@ func registerChannels(app *core.App) {
 	registerChannelExtras(app)  // channels_extras.go: sections, bookmarks, files, export
 	registerSharing(app)        // channels_share.go
 	registerReceipts(app)       // receipts.go
+	registerAudience(app)       // audience.go
 }
 
 var attrRE = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
@@ -331,6 +332,7 @@ func registerChannelCore(app *core.App) {
 
 	app.Handle("POST /api/v1/direct", openDirect, core.Rate(60))
 	app.Handle("POST /api/v1/channels/{id}/read", markRead)
+	app.Handle("PUT /api/v1/me/muted", muteMany, core.Rate(60))
 
 	app.Handle("PATCH /api/v1/channels/{id}/me", func(c *core.Ctx) error {
 		ctx := c.Context()
@@ -352,9 +354,18 @@ func registerChannelCore(app *core.App) {
 			return core.Invalid("notify", "Choose default, all, mentions or none.")
 		}
 		err = lockedTx(ctx, app, func(tx *core.Tx) error {
-			if _, err := tx.Exec(ctx, `UPDATE channel_members SET notify=COALESCE($3,notify), muted=COALESCE($4,muted), hidden=COALESCE($5,hidden) WHERE channel_id=$1 AND user_id=$2`,
-				x.Channel.ID, c.User.ID, in.Notify, in.Muted, in.Hidden); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE channel_members SET notify=COALESCE($3,notify), hidden=COALESCE($4,hidden) WHERE channel_id=$1 AND user_id=$2`,
+				x.Channel.ID, c.User.ID, in.Notify, in.Hidden); err != nil {
 				return err
+			}
+			if in.Muted != nil {
+				n, err := setMuted(ctx, tx, c.User.ID, []core.ID{x.Channel.ID}, *in.Muted)
+				if err != nil {
+					return err
+				}
+				if n > 0 && in.Notify == nil && in.Hidden == nil {
+					return nil // already announced
+				}
 			}
 			return tx.Emit(ctx, core.ToUser(c.User.ID), "membership.changed", map[string]any{"channelId": x.Channel.ID, "joined": true})
 		})

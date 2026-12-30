@@ -1,6 +1,6 @@
 // One message, in the channel or in a thread.
 import { Bookmark, CornerDownRight, Ellipsis, MessageSquareReply, Pin, Siren, SmilePlus, TriangleAlert } from 'lucide-react'
-import { createContext, memo, useContext, useState, type FocusEvent, type PointerEvent } from 'react'
+import { createContext, memo, useContext, useRef, useState, type FocusEvent, type PointerEvent } from 'react'
 import type { ID, Message } from '@/api/types'
 import { Emoji, recentEmoji } from '@/lib/emoji'
 import { Markdown, plainText } from '@/lib/markdown'
@@ -13,7 +13,8 @@ import { Files } from './Files'
 import { Ack, Answered, Attachments, Burning, CallNote, Cards, MarkTag, MovedTag, Previews, Reactions, Replies, Sealed, useOwed } from './Parts'
 import { ReadBy } from './Receipts'
 import { EditBox } from './EditBox'
-import { isWaiting, openThread, toggleReaction, toggleSaved } from './actions'
+import { useSeen } from './Changed'
+import { isWaiting, openReplies, openThread, toggleReaction, toggleSaved } from './actions'
 
 export interface Host { place: 'channel' | 'thread'; pick(id: ID, el: HTMLElement): void; edit(id: ID | null): void; menu(id: ID, el: HTMLElement): void }
 export const HostCtx = createContext<Host>(null!)
@@ -82,7 +83,7 @@ function Row({ m, same, reads, editing, hot }: { m: LocalMessage; same: boolean;
           {m.ackRequested && !isWaiting(m) && <Ack m={m} />}
           <Reactions m={m} pick={(el) => host.pick(m.id, el)} />
         </>}
-      {!m.rootId && (host.place === 'channel' ? <div className="msg-under"><Replies m={m} open={() => openThread(m)} /><Answered m={m} /></div> : <Answered m={m} />)}
+      {!m.rootId && (host.place === 'channel' ? <div className="msg-under"><Replies m={m} open={(keys) => openReplies(m, keys)} /><Answered m={m} /></div> : <Answered m={m} />)}
       {reads && !m.pending && !m.failed && <ReadBy m={m} thread={host.place === 'thread'} />}
       {m.failed && <div className="msg-failed" role="alert"><span>Not sent. {m.failed}</span><Button small onClick={() => retrySend(m.id)}>Try again</Button><Button small kind="quiet" onClick={() => discardFailed(m.id)}>Discard</Button></div>}
     </div>
@@ -91,10 +92,17 @@ function Row({ m, same, reads, editing, hot }: { m: LocalMessage; same: boolean;
 }
 
 function Body({ m }: { m: Message }) {
-  const long = isLong(m.body), history = useStore((s) => m.userId === s.me!.id || !!s.channels[m.channelId]?.canManage); const [open, setOpen] = useState(false)
+  const long = isLong(m.body); const [open, setOpen] = useState(false)
   return <div className="msg-body"><div className={cx(long && !open && 'folded')} data-src={m.id}><Markdown text={m.body} /></div>
     {long && <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show the whole message'}</button>}
-    {m.editedAt && (!history ? <span className="edited" title={`Edited ${full(m.editedAt)}`}>edited</span> : <button type="button" className="edited" title={`Edited ${full(m.editedAt)}`} onClick={() => openDialog({ kind: 'revisions', messageId: m.id })}>edited</button>)}</div>
+    {m.editedAt && <><span className="edited-gap"> </span><EditedMark m={m} /></>}</div>
+}
+/** The longer words always have their room, so a line of text never breaks differently when they come or go. */
+function EditedMark({ m }: { m: Message }) {
+  const mine = useStore((s) => m.userId === s.me!.id), history = useStore((s) => !!s.channels[m.channelId]?.canManage) || mine, since = useStore((s) => !!s.edits[m.channelId]?.[m.id]) && !mine
+  const el = useRef<HTMLSpanElement>(null); useSeen(el, since ? m : null); const at = `Edited ${full(m.editedAt!)}`
+  const words = <span ref={el} className="edited-words"><span data-on={since ? undefined : ''}>edited</span>{!mine && <span className="edited-since" data-on={since ? '' : undefined}>Edited since you read it</span>}</span>
+  return history ? <button type="button" className="edited" title={at} onClick={() => openDialog({ kind: 'revisions', messageId: m.id })}>{words}</button> : <span className="edited" title={at}>{words}</span>
 }
 function Context({ m }: { m: Message }) {
   const root = useStore((s) => s.messages[m.rootId!]), who = useStore((s) => (root ? displayName(s.users[root.userId]) : ''))

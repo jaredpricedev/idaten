@@ -2,11 +2,11 @@
 import { create } from 'zustand'
 import { api } from '@/api/client'
 import type { Board, Card, CatchUp, CatchUpItem, ID, Message, MyChannel } from '@/api/types'
-import { get, refreshCatchUp, set } from '@/state/store'
+import { get, refreshCatchUp, sawAllEdits, set } from '@/state/store'
 import { toast } from '@/ui'
 import { fail } from '@/shell/hooks'
 
-export type Row = { key: string; sig: string } & ({ kind: 'item'; item: CatchUpItem } | { kind: 'channel'; channelId: ID; unread: number; latest: Message | null })
+export type Row = { key: string; sig: string } & ({ kind: 'item'; item: CatchUpItem } | { kind: 'channel'; channelId: ID; unread: number; edited: number; latest: Message | null })
 type WithMessage = Extract<CatchUpItem, { message: Message }>
 export const hasMessage = (i: CatchUpItem): i is WithMessage => 'message' in i
 const direct = (k: string) => k === 'dm' || k === 'group'
@@ -25,9 +25,22 @@ const HOLD = 10000 // how long a cleared entry stays hidden while the server's l
 export function rowsOf(c: CatchUp | null, gone: Record<string, number>, channels: Record<ID, MyChannel>, now = Date.now()): Row[] {
   if (!c) return []; const hidden = (s: string) => s in gone && gone[s] > now - HOLD; const out: Row[] = []
   for (const item of c.items) { const sig = sigOf(item); if (!hidden(sig)) out.push({ kind: 'item', key: keyOf(item), sig, item }) }
-  for (const x of c.channels) { const sig = chSig(x), mine = channels[x.channelId]; if (!hidden(sig) && mine && !(x.latest?.kind === 'system' && !mine.unread) && (mine.unread > 0 || mine.lastReadSeq < (x.latest?.seq ?? 0))) out.push({ kind: 'channel', key: 'c' + x.channelId, sig, ...x }) }
-  return out
+  const only: Row[] = [] // nothing new to list for the channel, but something I read has changed: no latest message
+  for (const x of c.channels) { const sig = chSig(x), mine = channels[x.channelId]; if (hidden(sig) || !mine) continue; const edited = mine.edited ?? 0, row: Row = { kind: 'channel', key: 'c' + x.channelId, sig, ...x, edited }
+    if (x.latest && !(x.latest.kind === 'system' && !mine.unread) && (mine.unread > 0 || mine.lastReadSeq < x.latest.seq)) out.push(row); else if (edited > 0) only.push({ ...row, latest: null }) }
+  return [...out, ...only]
 }
+/** The channel an entry is in; tasks, cards and upgrade steps are in none. */
+export const channelOf = (r: Row): ID | null => (r.kind === 'channel' ? r.channelId : hasMessage(r.item) ? r.item.channel.id : null)
+/** The most pressing thing waiting for me in a channel. Its merely unread messages do not count. */
+export const waitingIn = (rows: Row[], channel: ID) => rows.find((r) => r.kind === 'item' && channelOf(r) === channel)
+/** What following a link to a channel's entries should do. A person coming back (not fresh) keeps the entry they were on. */
+export function arrive(rows: Row[], channel: ID, at: string | null, fresh: boolean): { choose: string } | { keep: true } | { nothing: true } {
+  if (!fresh && at && rows.some((r) => r.key === at)) return { keep: true }
+  const r = waitingIn(rows, channel); return r ? { choose: r.key } : { nothing: true }
+}
+/** A channel that is listed for its changes alone. */
+export const onlyChanged = (r: Row): boolean => r.kind === 'channel' && !r.latest
 export const currentRows = () => rowsOf(get().catchUp, useQueue.getState().gone, get().channels)
 export const select = (at: string | null) => useQueue.setState({ at })
 export function move(dir: number) { const l = currentRows(); if (!l.length) return; const i = l.findIndex((r) => r.key === useQueue.getState().at); select(l[Math.max(0, Math.min(l.length - 1, i < 0 ? 0 : i + dir))].key) }
@@ -68,7 +81,8 @@ async function finishWork(i: CatchUpItem): Promise<() => Promise<unknown>> {
 }
 /** Done with one entry. An acknowledgement is a statement to the sender, so it is never given by "done". */
 export async function done(r: Row, label?: string) {
-  if (r.kind === 'channel') return commit([r], label ?? 'Marked read.', async () => { const c = get().channels[r.channelId], back = c?.lastReadSeq ?? 0; await readTo(r.channelId, Math.max(c?.lastSeq ?? 0, r.latest?.seq ?? 0)); return () => readTo(r.channelId, back) })
+  if (r.kind === 'channel' && onlyChanged(r)) { hide([r]); if (!(await sawAllEdits(r.channelId, true))) { unhide([r]); fail(new Error('The changes could not be marked as seen. Try again.')) } return } // what is unread there has its own entry
+  if (r.kind === 'channel') return commit([r], label ?? 'Marked read.', async () => { const c = get().channels[r.channelId], back = c?.lastReadSeq ?? 0; await Promise.all([readTo(r.channelId, Math.max(c?.lastSeq ?? 0, r.latest?.seq ?? 0)), r.edited > 0 && sawAllEdits(r.channelId)]); return () => readTo(r.channelId, back) })
   if (r.item.type === 'upgrade') return void toast('This step stays here until it is marked on the upgrade.')
   if (r.item.type === 'ack') return void toast('The sender asked for an acknowledgement. Press A to give it.')
   const i = r.item; return commit([r], label ?? (i.type === 'task' || i.type === 'card' ? 'Marked done.' : 'Cleared.'), () => (hasMessage(i) ? clearMessages([i]) : finishWork(i)))
@@ -84,7 +98,7 @@ export async function clearFrom(key: string | null) {
   const kept = from.length - rows.length
   await commit(rows, `Cleared ${rows.length}.${kept ? ` ${kept} still ${kept === 1 ? 'needs' : 'need'} you.` : ''}`, async () => {
     const back = messages.length ? await clearMessages(messages.map((r) => (r as Row & { kind: 'item' }).item as WithMessage)) : async () => {}
-    const reads = chans.map((r) => { const id = (r as Row & { kind: 'channel' }).channelId, c = get().channels[id]; return { id, back: c?.lastReadSeq ?? 0, seq: Math.max(c?.lastSeq ?? 0, (r as Row & { kind: 'channel' }).latest?.seq ?? 0) } })
-    await Promise.all(reads.map((x) => readTo(x.id, x.seq))); return async () => { await Promise.allSettled(reads.map((x) => readTo(x.id, x.back))); await back() }
+    const reads = chans.filter((r) => !onlyChanged(r)).map((r) => { const id = (r as Row & { kind: 'channel' }).channelId, c = get().channels[id]; return { id, back: c?.lastReadSeq ?? 0, seq: Math.max(c?.lastSeq ?? 0, (r as Row & { kind: 'channel' }).latest?.seq ?? 0) } })
+    await Promise.all([...reads.map((x) => readTo(x.id, x.seq)), ...chans.map((r) => (r.kind === 'channel' && r.edited > 0 ? sawAllEdits(r.channelId) : null))]); return async () => { await Promise.allSettled(reads.map((x) => readTo(x.id, x.back))); await back() }
   })
 }

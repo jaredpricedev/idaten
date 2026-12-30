@@ -217,6 +217,7 @@ func catchUpCount(ctx context.Context, app *core.App, u *core.User, readable []c
 type unreadChannel struct {
 	ChannelID core.ID       `json:"channelId"`
 	Unread    int           `json:"unread"`
+	Edited    int           `json:"edited"`
 	Latest    *core.Message `json:"latest"`
 }
 
@@ -239,8 +240,18 @@ func (s *messages) catchUp(c *core.Ctx) error {
 			want = append(want, p.root)
 		}
 	}
-	msgs, err := queryMsgs(ctx, s.app.DB, `SELECT `+msgCols+` FROM messages m WHERE m.id=ANY($1)`, want)
-	if err != nil {
+	// The messages of the list, and in the same trip the channels where others changed what I had read, newest change first.
+	b := &pgx.Batch{}
+	var msgs []*core.Message
+	b.Queue(`SELECT `+msgCols+` FROM messages m WHERE m.id=ANY($1)`, want).Query(func(rows pgx.Rows) (err error) { msgs, err = collectMsgs(rows); return })
+	var changed []core.ID
+	edited := map[core.ID]int{}
+	var ch core.ID
+	var n int
+	each(b, []any{&ch, &n}, func() error { changed = append(changed, ch); edited[ch] = n; return nil },
+		`SELECT cm.channel_id,x.n FROM channel_members cm JOIN channels c ON c.id=cm.channel_id CROSS JOIN LATERAL (SELECT count(*) n,max(position) p FROM (SELECT e.position FROM `+unseenEdits+` ORDER BY e.position DESC LIMIT 20) q) x
+		WHERE cm.user_id=$1 AND NOT cm.muted AND NOT cm.hidden AND c.archived_at IS NULL AND c.id=ANY($2) AND x.n>0 ORDER BY x.p DESC LIMIT 100`, u.ID, ids)
+	if err := s.app.DB.SendBatch(ctx, b).Close(); err != nil {
 		return err
 	}
 
@@ -249,9 +260,10 @@ func (s *messages) catchUp(c *core.Ctx) error {
 	for _, m := range msgs {
 		addressed[m.ChannelID] = true
 	}
+	// By channel and place as a pair, as in messages.list: a quiet channel must not cost a walk through all the others.
 	latest, err := queryMsgs(ctx, s.app.DB, `SELECT `+msgCols+` FROM channel_members cm JOIN channels c ON c.id=cm.channel_id CROSS JOIN LATERAL
-		(SELECT * FROM messages x WHERE x.channel_id=c.id AND x.seq>cm.last_read_seq AND x.user_id<>cm.user_id AND x.deleted_at IS NULL
-			AND (x.root_id IS NULL OR x.props ? 'broadcast') ORDER BY x.seq DESC LIMIT 1) m
+		(SELECT * FROM messages x WHERE (x.channel_id,x.seq)>(c.id,cm.last_read_seq) AND (x.channel_id,x.seq)<=(c.id,9223372036854775807) AND x.user_id<>cm.user_id AND x.kind<>'system' AND x.deleted_at IS NULL
+			AND (x.root_id IS NULL OR x.props ? 'broadcast') ORDER BY x.channel_id DESC, x.seq DESC LIMIT 1) m
 		WHERE cm.user_id=$1 AND NOT cm.muted AND NOT cm.hidden AND c.archived_at IS NULL AND c.last_seq>cm.last_read_seq AND c.id=ANY($2)
 		ORDER BY m.seq DESC LIMIT 100`, u.ID, ids)
 	if err != nil {
@@ -305,7 +317,14 @@ func (s *messages) catchUp(c *core.Ctx) error {
 	}
 	unread := []unreadChannel{}
 	for _, m := range latest {
-		unread = append(unread, unreadChannel{m.ChannelID, counts[m.ChannelID], m})
+		unread = append(unread, unreadChannel{m.ChannelID, counts[m.ChannelID], edited[m.ChannelID], m})
+		delete(edited, m.ChannelID)
+	}
+	// Then those with only changes. What is new in a channel that has an entry in the list is not counted here either.
+	for _, id := range changed {
+		if n, ok := edited[id]; ok {
+			unread = append(unread, unreadChannel{ChannelID: id, Edited: n})
+		}
 	}
 	users, err := people(ctx, s.app, all)
 	if err != nil {
@@ -367,7 +386,8 @@ func recount(ctx context.Context, tx *core.Tx, user core.ID, channels []core.ID)
 		return nil
 	}
 	rows, err := tx.Query(ctx, `UPDATE channel_members cm SET mention_count=(SELECT count(*) FROM mentions n JOIN messages m ON m.id=n.message_id
-		WHERE n.user_id=$1 AND n.done_at IS NULL AND n.reason<>'thread' AND m.channel_id=cm.channel_id AND n.seq>cm.last_read_seq AND (m.root_id IS NULL OR m.props ? 'broadcast'))
+		WHERE n.user_id=$1 AND n.done_at IS NULL AND n.reason<>'thread' AND m.channel_id=cm.channel_id AND n.seq>cm.last_read_seq AND (m.root_id IS NULL OR m.props ? 'broadcast')
+		AND NOT (cm.muted AND n.reason IN ('channel','here')))
 		FROM channels c WHERE c.id=cm.channel_id AND cm.user_id=$1 AND cm.channel_id=ANY($2) RETURNING cm.channel_id,cm.last_read_seq,cm.mention_count,
 		`+unreadSQL, user, channels)
 	if err != nil {

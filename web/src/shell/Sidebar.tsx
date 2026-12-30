@@ -7,10 +7,12 @@ import { ask, Avatar, keepDialogFocus, Button, cx, Dialog, Field, Flag, Input, M
 import { can, channelTitle, displayName, get, inTeam, useMe, useShared, useStore } from '@/state/store'
 import { openDialog } from '@/state/panel'
 import { useLink } from '@/state/socket'
-import { closeDrawer, currentTeam, foldDefault, go, goChannel, mod, saveSections, sortDefault, switchTeam, useNav, useTeamId } from './nav'
+import { closeDrawer, currentTeam, foldDefault, go, goChannel, mod, saveSections, sawCatchUp, showInCatchUp, sortDefault, switchTeam, useNav, useTeamId } from './nav'
 import { isDirect, isUnread, layoutSelector, moveChannel, moveSection, type LayoutSection } from './sections'
 import { RowMenu, openRowMenu } from './RowMenu'
-import { markChannelRead, setPresence, signOut } from './actions'
+import { applyMutes, markChannelRead, setPresence, signOut } from './actions'
+import { openMute } from './Mute'
+import { flagText, sectionMute, startText } from './mute'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 
@@ -54,15 +56,17 @@ function Top() {
   </>
 }
 
-function View({ to, icon, name, flag, bold, count }: { to: string; icon: ReactNode; name: string; flag?: number; bold?: boolean; count?: number }) {
+function View({ to, icon, name, flag, bold, count, hint }: { to: string; icon: ReactNode; name: string; flag?: number; bold?: boolean; count?: number; hint?: string }) {
   const [loc] = useLocation(); const active = loc === to || (to !== '/catch-up' && loc.startsWith(to + '/'))
-  return <a href={to} className={cx('side-row', (bold || !!flag) && 'unread')} aria-current={active ? 'page' : undefined} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(to) }}>
+  return <a href={to} className={cx('side-row', (bold || !!flag) && 'unread')} aria-current={active ? 'page' : undefined} aria-describedby={hint} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); if (to === '/catch-up') sawCatchUp(); go(to) }}>
     {!!flag && <span className="sh-edge"><Flag count={flag} label={`${flag} waiting on you`} /></span>}<span className="side-icon">{icon}</span><span className="grow truncate">{name}</span>{!!count && <span className="side-count num">{count > 99 ? '99+' : count}</span>}</a>
 }
 function Views() {
   const catchUp = useStore((s) => s.catchUpCount), threads = useStore((s) => s.threadUnread), drafts = useStore((s) => Object.keys(s.drafts).length)
+  const unseen = useStore((s) => !s.me?.prefs.catchUpSeen) && catchUp > 0
   return <div className="side-views">
-    <View to="/catch-up" name="Catch up" icon={<Bell size={17} />} flag={catchUp} /><View to="/threads" name="Threads" icon={<MessagesSquare size={17} />} bold={threads > 0} count={threads} />
+    <div className="side-first"><View to="/catch-up" name="Catch up" icon={<Bell size={17} />} flag={catchUp} hint={unseen ? 'side-start' : undefined} />
+      {unseen && <a id="side-start" className="side-start" href="/catch-up" tabIndex={-1} aria-hidden onClick={(e) => { e.preventDefault(); sawCatchUp(); go('/catch-up') }}>{startText(catchUp)} <span>Start here</span></a>}</div><View to="/threads" name="Threads" icon={<MessagesSquare size={17} />} bold={threads > 0} count={threads} />
     <View to="/saved" name="Saved" icon={<Bookmark size={17} />} /><View to="/drafts" name="Drafts" icon={<FilePenLine size={17} />} count={drafts} /><View to="/work" name="Work" icon={<KanbanSquare size={17} />} />
   </div>
 }
@@ -75,14 +79,16 @@ function Channels() {
   const empty = layout.every((x) => !x.ids.length)
   // One stop for Tab; arrows move inside the list.
   const keys = (e: RK) => {
+    const from = e.target as HTMLElement, item = from.closest('.side-item'), flag = item?.querySelector<HTMLElement>('.side-flag'), row = item?.querySelector<HTMLElement>('[data-row]')
+    if (flag && !e.altKey && !e.ctrlKey && !e.metaKey && (from === flag ? e.key === 'ArrowRight' : from === row && e.key === 'ArrowLeft')) { e.preventDefault(); return (from === flag ? row! : flag).focus() }
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey) return
-    const l = [...box.current!.querySelectorAll<HTMLElement>('[data-stop]')]; const i = l.indexOf((e.target as HTMLElement).closest<HTMLElement>('[data-stop]')!); if (i < 0) return
+    const l = [...box.current!.querySelectorAll<HTMLElement>('[data-stop]')]; const i = l.indexOf(from === flag ? row! : from.closest<HTMLElement>('[data-stop]')!); if (i < 0) return
     e.preventDefault(); (e.key === 'Home' ? l[0] : e.key === 'End' ? l.at(-1)! : l[Math.max(0, Math.min(l.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]).focus()
   }
   const stop = useNav((s) => s.stop); const stops = useMemo(() => new Set(layout.flatMap((x) => ['s:' + x.key, ...x.ids])), [layout]); const tab = stops.has(stop) ? stop : here && stops.has(here) ? here : 's:' + layout[0].key
   useEffect(() => { if (here) box.current?.querySelector(`[data-row="${here}"]`)?.scrollIntoView({ block: 'nearest' }) }, [here])
   return <div ref={box} className="side-list scroll" onKeyDown={keys} onPointerDown={drop.down}
-    onContextMenu={(e) => { const r = (e.target as HTMLElement).closest<HTMLElement>('[data-row]'); if (!r) return; e.preventDefault(); const b = r.getBoundingClientRect(); openRowMenu(r.dataset.row!, e.clientX || b.left + 40, e.clientY || b.bottom) }}>
+    onContextMenu={(e) => { const r = (e.target as HTMLElement).closest('.side-item')?.querySelector<HTMLElement>('[data-row]'); if (!r) return; e.preventDefault(); const b = r.getBoundingClientRect(); openRowMenu(r.dataset.row!, e.clientX || b.left + 40, e.clientY || b.bottom) }}>
     <div className="side-filter"><button className="side-toggle" aria-pressed={ui.unreadOnly} onClick={() => useNav.setState({ unreadOnly: !ui.unreadOnly })}>{ui.unreadOnly ? 'Showing unread only' : 'Unread only'}</button></div>
     {layout.map((x) => <Section key={x.key} s={x} here={here} tab={tab} team={team} quiet={ui.unreadOnly && !x.ids.length} />)}
     {ui.unreadOnly && empty && <p className="side-none">No unread channels.</p>}
@@ -91,7 +97,7 @@ function Channels() {
 }
 
 const Section = memo(function Section({ s, here, tab, team, quiet }: { s: LayoutSection; here: ID | null; tab: string; team: ID | null; quiet: boolean }) {
-  const guest = useStore((s) => !!s.me?.isGuest); if (quiet) return null
+  const guest = useStore((s) => !!s.me?.isGuest); const mute = useStore(useShallow((c) => sectionMute(c.channels, s.all, s.key === 'direct'))); if (quiet) return null
   const fold = () => { if (!s.custom) foldDefault(s.key, !s.folded); else if (team) void saveSections(team, (get().sections[team] ?? []).map((x) => (x.id === s.key ? { ...x, collapsed: !s.folded } : x))) }
   const sort = (v: LayoutSection['sort']) => { if (!s.custom) sortDefault(s.key, v); else if (team) void saveSections(team, (get().sections[team] ?? []).map((x) => (x.id === s.key ? { ...x, sort: v } : x))) }
   return <section className="side-sec" data-sec={s.key} aria-label={s.name}>
@@ -100,6 +106,7 @@ const Section = memo(function Section({ s, here, tab, team, quiet }: { s: Layout
       <Menu align="end" trigger={<button className="icon-btn sm side-more" aria-label={`Options for ${s.name}`}><Ellipsis size={15} /></button>} items={[
         { heading: 'Order' }, { label: 'As I arrange them', hidden: !s.custom, checked: s.sort === 'manual', onSelect: () => sort('manual') }, { label: 'By name', checked: s.sort === 'alpha', onSelect: () => sort('alpha') }, { label: 'Most recent first', checked: s.sort === 'recent', onSelect: () => sort('recent') }, 'sep',
         { label: 'Mark all read', onSelect: () => void markSection(s) },
+        { label: mute?.label ?? '', hidden: !mute, onSelect: () => mute && void (mute.muted ? applyMutes(s.all, []) : applyMutes([], s.all)) }, { label: 'Choose channels to mute', hidden: !team || s.key === 'direct', onSelect: openMute },
         { label: 'Rename section', hidden: !s.custom, onSelect: () => renameSection(s.key) }, { label: 'Move section up', hidden: !s.custom, onSelect: () => team && void saveSections(team, moveSection(get().sections[team] ?? [], s.key, -1)) }, { label: 'Move section down', hidden: !s.custom, onSelect: () => team && void saveSections(team, moveSection(get().sections[team] ?? [], s.key, 1)) },
         { label: 'New section', hidden: !team, onSelect: () => newSection() }, { label: 'Delete section', danger: true, hidden: !s.custom, onSelect: () => void deleteSection(s) }]} /></div>
     {s.ids.map((id) => <Row key={id} id={id} here={here === id} stop={tab === id} />)}
@@ -113,13 +120,13 @@ const Row = memo(function Row({ id, here, stop }: { id: ID; here: boolean; stop:
   if (!c) return null
   const unread = isUnread(c)
   const label = [title, c.kind === 'private' ? 'private channel' : c.kind === 'public' ? 'channel' : user ? user.presence : 'group message', c.mentionCount ? `${c.mentionCount} ${c.mentionCount === 1 ? "mention" : "mentions"}` : unread ? 'unread' : '', c.muted ? 'muted' : '', c.liveCallId ? 'call in progress' : '', draft ? 'draft' : ''].filter(Boolean).join(', ')
-  return <div className="side-item"><a href={'/c/' + id} data-row={id} data-stop draggable={false} tabIndex={stop ? 0 : -1} aria-label={label} aria-current={here ? 'page' : undefined} className={cx('side-row', unread && 'unread', c.muted && 'muted-row')} onFocus={() => useNav.setState({ stop: id })}
+  const waits = c.mentionCount
+  return <div className="side-item"><a id={'row-' + id} href={'/c/' + id} data-row={id} data-stop draggable={false} tabIndex={stop ? 0 : -1} aria-label={label} aria-current={here ? 'page' : undefined} className={cx('side-row', unread && 'unread', c.muted && 'muted-row')} onFocus={() => useNav.setState({ stop: id })}
     onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); if (!useDrag.moved) goChannel(id) }}>
-    {c.mentionCount > 0 && <span className="sh-edge"><Flag count={c.mentionCount} label={`${c.mentionCount} ${c.mentionCount === 1 ? "mention" : "mentions"}`} /></span>}
     <span className="side-icon" aria-hidden>{c.kind === 'dm' ? <Avatar user={user} size={20} presence={user?.kind === 'bot' ? undefined : user?.presence} /> : c.kind === 'group' ? <span className="side-group num">{other!.length}</span> : c.kind === 'private' ? <Lock size={15} /> : <Hash size={16} />}</span>
     <span className="grow truncate">{title}</span>
     {draft && <PencilLine size={14} className="side-mark" aria-hidden />}{c.liveCallId && <Phone size={14} className="side-mark live" aria-hidden />}
-  </a><button className="icon-btn sm side-kebab" tabIndex={-1} aria-label={`Options for ${title}`} onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); openRowMenu(id, b.left, b.bottom + 2) }}><Ellipsis size={15} /></button></div>
+  </a>{waits > 0 && <Tip text={flagText(waits)} side="right"><button type="button" className="side-flag" tabIndex={stop ? 0 : -1} aria-label={flagText(waits)} aria-describedby={'row-' + id} onClick={() => showInCatchUp(id)}><span aria-hidden><Flag count={waits} label="" /></span></button></Tip>}<button className="icon-btn sm side-kebab" tabIndex={-1} aria-label={`Options for ${title}`} onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); openRowMenu(id, b.left, b.bottom + 2) }}><Ellipsis size={15} /></button></div>
 })
 
 function Foot() {

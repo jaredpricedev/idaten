@@ -77,6 +77,116 @@ Compare in constant time, and refuse timestamps more than five minutes old.
 
 Muster refuses URLs that resolve to private, loopback or link-local addresses. To reach a Service in the cluster, list its host or suffix in `MUSTER_ALLOWED_INTERNAL_HOSTS`, for example `.ci.svc.cluster.local`. If your site uses public address ranges internally, list them in `MUSTER_BLOCKED_NETWORKS`, for example `198.51.100.0/24,203.0.113.0/24`.
 
+## What runs where
+
+Work, then What runs where, keeps a record per environment and app: the version, the image digest, the state, since when it is healthy, who looks after it and the decision behind it. **Muster only keeps the record.** It deploys, approves and pauses nothing, and it has no access to your clusters. Something there has to tell it.
+
+A bot in the team (or a team admin) sends the report:
+
+```
+PUT /api/v1/teams/<team id>/running
+{"items":[{"environment":"dev1","app":"GitLab","version":"18.5.0",
+           "digest":"sha256:<64 hex digits>","state":"healthy"}]}
+```
+
+1. `environment`, `app` and `version` (or `versions`, up to 10) are required. 1 to 500 items.
+2. `digest` (or `digests`, up to 10) and `state` may be left out. `state` is `healthy`, `progressing`, `failing` or `unknown`.
+3. Without `state` the state stays as it was. A new version or digest makes it `unknown` until a report says otherwise.
+4. A new version without a digest drops the old digest.
+5. "Healthy since" starts when the version and digest first become healthy. Sending the same again does not move it.
+6. A report that changes nothing updates the time of the last report, at most once a minute. After 24 hours without one, the entry is shown as old.
+
+The owner and the decision are set by people, on the screen or with `PATCH /api/v1/teams/<team id>/running`. `GET` on the same path takes `owner` (a person's id, `me` or `none`), `state` and `q`. History keeps at most 200 changes for each environment and app, for 400 days. Versions have their own share of that, so a state that flaps does not push them out.
+
+An app that has been retired stays on the list, shown as old. A team admin removes it from its panel, or a team admin or bot sends `DELETE /api/v1/teams/<team id>/running?environment=dev1&app=GitLab`. Its history goes with it. If something reports it again, it comes back as new.
+
+### Report from a cluster
+
+This script reads Deployments, StatefulSets, DaemonSets and their pods, and sends one item for each app. It needs `sh`, `kubectl`, `jq` and `curl`. It changes nothing in the cluster.
+
+1. Label each workload you want in the record: `muster-app: GitLab`. Put the label in Git, where the workload is defined. Workloads with the same label are one entry.
+2. Create a [bot](#bots) and a token, and add the bot to the team.
+3. Give whatever runs the script `get` and `list` on deployments, statefulsets, daemonsets and pods.
+4. Set `MUSTER_URL`, `MUSTER_TEAM` (the team id), `MUSTER_TOKEN` and `ENVIRONMENT`, and run it every few minutes, for example from a CronJob.
+
+```sh
+#!/bin/sh
+# Report what one cluster runs to Muster. Reads the cluster only.
+set -eu
+: "${MUSTER_URL:?}" "${MUSTER_TEAM:?}" "${MUSTER_TOKEN:?}" "${ENVIRONMENT:?}"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+kubectl get deployments,statefulsets,daemonsets --all-namespaces -l muster-app -o json >"$tmp/workloads.json"
+kubectl get pods --all-namespaces -o json >"$tmp/pods.json"
+
+cat >"$tmp/report.jq" <<'JQ'
+# The input is the list of workloads and the list of pods.
+.[0].items as $workloads | .[1].items as $pods
+
+# The tag of an image, or null when the image is named by digest alone.
+| def tag: split("@")[0] | split("/") | last | if contains(":") then split(":") | last else null end;
+
+  # The pods a workload selects, without the ones on their way out.
+  def pods_of($w): $pods[]
+    | select(.metadata.namespace == $w.metadata.namespace and .metadata.deletionTimestamp == null)
+    | select(.status.phase != "Succeeded" and .status.phase != "Failed")
+    | select((.metadata.labels // {}) as $has | ($w.spec.selector.matchLabels // {})
+        | length > 0 and (to_entries | all($has[.key] == .value)));
+
+  def state($w):
+    ($w.status // {}) as $s
+    | (if $w.kind == "DaemonSet" then $s.desiredNumberScheduled // 0 else $w.spec.replicas // 1 end) as $want
+    | (if $w.kind == "DaemonSet" then $s.updatedNumberScheduled // 0
+       elif $w.kind == "StatefulSet" and $s.currentRevision == $s.updateRevision then $want
+       else $s.updatedReplicas // 0 end) as $updated
+    | (if $w.kind == "DaemonSet" then $s.numberAvailable // 0 else $s.availableReplicas // 0 end) as $ready
+    | ([pods_of($w) | .status.containerStatuses[]? | .state.waiting.reason // empty
+        | select(IN("CrashLoopBackOff", "ImagePullBackOff", "ErrImagePull", "InvalidImageName", "CreateContainerConfigError"))]
+        | length > 0) as $stuck
+    | ([$s.conditions[]? | select(.type == "Progressing" and .status == "False")] | length > 0) as $gave_up
+    | if $want == 0 then "unknown"
+      elif $stuck or $gave_up then "failing"
+      elif ($s.observedGeneration // 0) >= ($w.metadata.generation // 0) and $updated >= $want and $ready >= $want
+        and ($w.kind != "Deployment" or ($s.replicas // 0) == $want) then "healthy"
+      else "progressing" end;
+
+  [ $workloads[] as $w
+    | $w.spec.template.spec.containers[0] as $main   # the first container is the app; the rest are helpers
+    | ($w.metadata.labels["app.kubernetes.io/version"]) as $label
+    | [pods_of($w)] as $running
+    | { app: $w.metadata.labels["muster-app"],
+        versions: ([$running[] | .spec.containers[] | select(.name == $main.name) | .image | tag // $label // empty] | unique
+                   | if length == 0 then [$main.image | tag // $label // empty] else . end),
+        # The digest the node pulled, which says exactly what runs.
+        digests: ([$running[] | .status.containerStatuses[]? | select(.name == $main.name) | .imageID // ""
+                   | select(test("@sha256:[0-9a-f]{64}$")) | split("@") | last] | unique),
+        state: state($w) } ]
+  | group_by(.app)
+  | { items: [ .[]
+      | (map(.state) - ["unknown"]) as $states
+      | { environment: $env, app: .[0].app,
+          versions: (map(.versions[]) | unique | .[:10]),
+          digests: (map(.digests[]) | unique | .[:10]),
+          state: (if ($states | length) == 0 then "unknown"
+                  elif ($states | index("failing")) then "failing"
+                  elif ($states | index("progressing")) then "progressing"
+                  else "healthy" end) }
+      | select(.versions | length > 0) ] }
+JQ
+jq -cs --arg env "$ENVIRONMENT" -f "$tmp/report.jq" "$tmp/workloads.json" "$tmp/pods.json" >"$tmp/report.json"
+
+if [ "$(jq '.items | length' "$tmp/report.json")" -eq 0 ]; then
+  echo "No workload has the muster-app label." >&2
+  exit 0
+fi
+curl -fsS -X PUT "$MUSTER_URL/api/v1/teams/$MUSTER_TEAM/running" \
+  -H "Authorization: Bearer $MUSTER_TOKEN" -H 'Content-Type: application/json' \
+  --data-binary @"$tmp/report.json"
+```
+
+The version is the image tag. For an image named only by digest it is the `app.kubernetes.io/version` label; without either, the workload is left out. An image that was loaded onto a node without a registry has no registry digest, so none is sent. One report holds up to 500 apps.
+
 ## Slash commands
 
 `/help` lists them. Built in: `away online offline dnd status me shrug topic invite leave mute remind msg call page jira run poll`.

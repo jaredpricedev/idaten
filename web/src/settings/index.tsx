@@ -3,7 +3,7 @@ import { Info, Bell, CircleUser, Copy, KeyRound, Keyboard, LogOut, MonitorSmartp
 import { api, upload, type List } from '@/api/client'
 import type { AccessToken, FileInfo, ID, JiraStatus, Me, Prefs } from '@/api/types'
 import { ask, Avatar, Button, Dialog, Empty, Field, Input, Pill, Select, Switch, toast } from '@/ui'
-import { addUsers, savePrefs, set, useMe, useStore } from '@/state/store'
+import { addUsers, inTeam, savePrefs, set, useMe, useStore } from '@/state/store'
 import { openDialog } from '@/state/panel'
 import { ago, full, stamp } from '@/lib/time'
 import { fail, Load, useLoad } from '@/shell/hooks'
@@ -12,6 +12,9 @@ import { chime, isQuiet } from '@/shell/notify'
 import { copy, signOut } from '@/shell/actions'
 import { KeyList } from '@/shell/Dialogs'
 import { disablePush, enablePush, usePush } from './push'
+import { openMute } from '@/shell/Mute'
+import { currentTeam } from '@/shell/nav'
+import { isDirect } from '@/shell/sections'
 import './settings.css'
 
 const TABS = [['profile', 'Profile', CircleUser], ['appearance', 'Appearance', Palette], ['notifications', 'Notifications', Bell], ['sessions', 'Signed-in devices', MonitorSmartphone], ['tokens', 'Access tokens', KeyRound], ['jira', 'Jira account', SquareCheck], ['keyboard', 'Keyboard', Keyboard], ['about', 'About', Info]] as const
@@ -70,6 +73,7 @@ function Notifications() {
     <Row name="Email" note="For mentions and direct messages you have not read."><Select aria-label="Email" value={p.notifyEmail ?? 'never'} onChange={(e) => save({ notifyEmail: e.target.value as NonNullable<Prefs['notifyEmail']> })}><option value="immediate">Straight away</option><option value="hourly">Once an hour</option><option value="never">Never</option></Select></Row>
     <Row name="Sound" note={<button type="button" className="sh-linkish" onClick={chime}>Play it</button>}><Switch label="Sound" checked={!!p.sound} onChange={(sound) => { if (sound) chime(); save({ sound }) }} /></Row>
     <Field label="Keywords" hint="Separate them with commas. A message with one of these words counts as a mention. Names of systems you own work well.">{(a) => <Input {...a} value={words} onChange={(e) => setWords(e.target.value)} onBlur={() => { if (list.join() !== (p.keywords ?? []).join()) save({ keywords: [...new Set(list)] }) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />}</Field>
+    <Muted />
     <h3>Quiet hours</h3><Row name="Hold notifications at these times" note="They arrive when quiet hours end. A persistent urgent message to you still comes through."><Switch label="Quiet hours" checked={q.enabled} onChange={(enabled) => quiet({ enabled })} /></Row>
     {q.enabled && <div className="sh-quiet"><div className="row"><Field label="From">{(a) => <Input {...a} type="time" value={q.from} onChange={(e) => e.target.value && quiet({ from: e.target.value })} />}</Field><Field label="To">{(a) => <Input {...a} type="time" value={q.to} onChange={(e) => e.target.value && quiet({ to: e.target.value })} />}</Field></div>
       <fieldset className="sh-days"><legend>Starting on</legend>{DAYS.map((d, i) => <label key={d}><input type="checkbox" checked={q.days.includes(i)} onChange={(e) => { const days = e.target.checked ? [...q.days, i].sort() : q.days.filter((x) => x !== i); if (days.length) quiet({ days }); else toast('Pick at least one day, or turn quiet hours off.') }} /><span>{d.slice(0, 3)}</span></label>)}</fieldset>
@@ -80,6 +84,11 @@ function Device() {
   const [st, check] = usePush(); const [busy, setBusy] = useState(''); const run = async (k: string, f: () => Promise<unknown>, said?: string) => { setBusy(k); try { await f(); if (said) toast(said) } catch (e) { fail(e) } finally { setBusy(''); check() } }
   const say: Record<typeof st, string> = { checking: '', unsupported: 'This browser cannot receive push. On an iPhone, add Muster to the Home Screen first.', 'no-server': 'Push is not set up on this server.', blocked: 'This browser is blocking notifications. Allow them in the site settings beside the address.', off: 'Off in this browser.', on: 'On in this browser.' }
   return <div className="sh-device"><span className="grow small">{say[st]}</span>{st === 'on' && <><Button small busy={busy === 'test'} onClick={() => void run('test', () => api.post('/push/test'), 'Test sent. It should appear in a few seconds.')}>Send a test</Button><Button small kind="quiet" busy={busy === 'off'} onClick={() => void run('off', disablePush)}>Turn off</Button></>}{st === 'off' && <Button small busy={busy === 'on'} onClick={() => void run('on', enablePush, 'Push is on in this browser.')}>Turn on push here</Button>}</div>
+}
+function Muted() {
+  const team = currentTeam(); const name = useStore((s) => s.teams[team ?? '']?.name); const n = useStore((s) => Object.values(s.channels).filter((c) => c.muted && !isDirect(c) && inTeam(c, team) && !c.archivedAt).length)
+  if (!name) return null
+  return <Row name="Muted channels" note={n ? `${n} ${n === 1 ? 'channel' : 'channels'} in ${name} ${n === 1 ? 'is' : 'are'} muted.` : `No channel in ${name} is muted.`}><Button onClick={openMute}>Choose channels</Button></Row>
 }
 const KIND: Record<string, string> = { push: 'Push', email: 'Email', persistent: 'Urgent repeat', test: 'Test' }
 function Log() {

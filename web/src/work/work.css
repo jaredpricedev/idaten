@@ -1,11 +1,16 @@
 /* Work: Jira, boards, playbooks, runs. Tokens only. */
 .wk { display: flex; flex-direction: column; min-height: 0; flex: 1; }
-.wk-head { flex-wrap: wrap; row-gap: 0; }
-.wk-head nav { display: flex; gap: var(--s4); align-self: stretch; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.wk-head { flex-wrap: nowrap; row-gap: 0; }
+.wk-head nav { display: flex; flex: 1; gap: var(--s4); align-self: stretch; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.wk-head nav[data-before] { mask-image: linear-gradient(90deg, transparent, #000 28px); }
+.wk-head nav[data-after] { mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+.wk-head nav[data-before][data-after] { mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+.wk-head nav a:focus-visible { outline-offset: -2px; }
 .wk-head nav a { display: flex; align-items: center; padding: 6px 0; color: var(--ink-2); font-size: var(--t-sm); font-weight: 550; border-bottom: 2px solid transparent; white-space: nowrap; }
 .wk-head nav a:hover { color: var(--ink); text-decoration: none; }
 .wk-head nav a[aria-current] { color: var(--ink); border-color: var(--accent); }
-.wk-headend { margin-left: auto; display: flex; gap: var(--s2); align-items: center; }
+.wk-elsewhere { margin: var(--s3) var(--s5) 0; }
+.wk-headend { margin-left: auto; flex: none; display: flex; gap: var(--s2); align-items: center; }
 .wk-headend .input { width: auto; max-width: 160px; min-height: 28px; padding: 2px 8px; font-size: var(--t-sm); }
 
 /* common */
@@ -233,7 +238,8 @@ a.wk-rowmain:hover { text-decoration: none; }
 
 @media (max-width: 1100px) { .wk-runcols { grid-template-columns: minmax(0, 1fr); } .wk-weekcols { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
-  .wk-head nav { order: 3; width: 100%; }
+  .wk-head { flex-wrap: wrap; }
+  .wk-head nav { order: 3; flex: none; width: 100%; }
   .wk-list, .wk-run, .wk-week, .wk-editor { padding-left: var(--s3); padding-right: var(--s3); }
   .wk-wide { padding-left: var(--s3); padding-right: var(--s3); }
   .wk-row { flex-wrap: wrap; padding-top: 4px; padding-bottom: 4px; }
