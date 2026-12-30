@@ -1,20 +1,30 @@
-import { memo } from 'react'
+import { lazy, memo, Suspense } from 'react'
 import { useStore } from '@/state/store'
 import './landscape.css'
 
 // A small, local print for each place. An id survives a rename and always
 // produces the same landscape, including in the Catch up preview.
-type Scene = 'summit' | 'harbour' | 'valley'
+export type Scene = 'summit' | 'harbour' | 'valley'
 function sceneFor(id: string): Scene {
   let seed = 0
   for (const ch of id) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0
   return (['summit', 'harbour', 'valley'] as const)[seed % 3]
 }
 
-export const Landscape = memo(function Landscape({ place, scene }: { place?: string; scene?: Scene }) {
+// Keep the extra artwork and local solar clock out of the default bundle.
+// A failed optional download must not interrupt a conversation.
+const Ultra = lazy(() => import('./UltraLandscape').catch(() => ({ default: Print })))
+export const Landscape = memo(function Landscape({ place, scene, banner }: { place?: string; scene?: Scene; banner?: boolean }) {
   const enabled = useStore((s) => s.me?.prefs.landscapes !== false)
-  if (!enabled) return null
+  const ultra = useStore((s) => !!s.me?.prefs.ultra && !s.me.prefs.incidentMode)
+  if (!enabled || (banner && !ultra)) return null
   const view = scene ?? sceneFor(place ?? '')
+  if (!ultra) return <Print view={view} />
+  const art = <Suspense fallback={<Print view={view} />}><Ultra view={view} /></Suspense>
+  return banner ? <div className="ultra-banner" aria-hidden>{art}</div> : art
+})
+
+function Print({ view }: { view: Scene }) {
   return <svg className="landscape" viewBox="0 0 320 88" aria-hidden="true" focusable="false">
     <g className="sky-light"><circle cx="224" cy="34" r="23" fill="var(--sun)" />
       <path d="M178 31h40m-16 5h24m22-13h25M70 27h20m-44 4h32" stroke="var(--sky)" strokeWidth="2" strokeLinecap="round" /></g>
@@ -25,7 +35,7 @@ export const Landscape = memo(function Landscape({ place, scene }: { place?: str
     {view === 'summit' ? <Summit /> : view === 'harbour' ? <Harbour /> : <Valley />}
     <path className="sky-light" transform={view === 'harbour' ? 'translate(54 0)' : undefined} d="M54 20q6 0 9 4 3-6 10-7m19 4q5-1 8 2 2-4 7-5m-25-7q3 0 5 2 2-3 6-4" fill="none" stroke="var(--near)" strokeWidth="1.8" strokeLinecap="round" />
   </svg>
-})
+}
 
 function Summit() {
   return <>

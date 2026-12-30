@@ -207,6 +207,20 @@ export const PLACES: readonly Place[] = [
     { at: '.wk-savebar', name: 'Save it', say: 'The bar stays in sight while you write.', look: true },
     ...TABS,
   ] },
+  { id: 'replay', name: 'Incident replay', path: '/work/replay', on: is('/work/replay'), say: 'Follow a channel through the incident, from the first alert to the resolution.', spots: [
+    { at: '.shift-head select', name: 'Choose a channel', say: 'Replay shows a snapshot of that channel. Refresh to see later events.', look: true },
+    { at: '.shift-filter select', name: 'Follow one alert', say: 'See who took it and which decisions people marked or ended while it was active.', look: true },
+    { at: '.shift-controls', name: 'Step through events', say: 'Press Play to advance every three seconds. Drag the slider or choose an event to pause there.', look: true, when: 'A timeline appears once the channel has an alert or decision.' },
+    { at: '.shift-player a', name: 'See the conversation', say: 'Go to the original message for context.' },
+    ...TABS,
+  ] },
+  { id: 'handover', name: 'Shift handover', path: '/work/handover', on: is('/work/handover'), say: 'Prepare a note for the next shift in a channel.', spots: [
+    { at: '.shift-head select', name: 'Choose a channel', say: 'Refresh the snapshot to get the latest changes.', look: true },
+    { at: '.shift-filter select', name: 'Set the time range', say: 'The range applies to decisions. Alerts and tasks that are still open carry over.', look: true },
+    { at: '.shift-section label', name: 'Choose what to include', say: 'Clear the tick to leave an item out of the note.', look: true },
+    { at: '.shift-review textarea', name: 'Edit the note', say: 'Check the details, then copy the note before leaving this screen. Nothing is sent automatically.', look: true, when: 'Choose Review handover to see the note.' },
+    ...TABS,
+  ] },
   { id: 'runs', name: 'Runs', path: '/work/runs', on: is('/work/runs'), say: 'Each time a playbook is followed: what is done, what is late and who owns it.', spots: [
     { at: '.wk-list .wk-filters', hug: true, name: 'Show finished runs', say: 'They keep their timeline.', look: true },
     { at: '.wk-list .wk-rowmain', hug: true, name: 'Open a run', say: 'Its tasks, updates and timeline.', when: 'A run is listed here when somebody starts a playbook.' },

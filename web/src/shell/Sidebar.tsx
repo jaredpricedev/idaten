@@ -11,6 +11,8 @@ import { useLink } from '@/state/socket'
 import { closeDrawer, currentTeam, foldDefault, go, goChannel, mod, saveSections, sawCatchUp, showInCatchUp, sortDefault, switchTeam, useNav, useTeamId } from './nav'
 import { showAround, showWalks } from '@/guide/state'
 import { isDirect, isUnread, layoutSelector, moveChannel, moveSection, type LayoutSection } from './sections'
+import { profileName } from './shortcuts'
+import { ParkedMenu, modeItems } from './Modes'
 import { RowMenu, openRowMenu } from './RowMenu'
 import { applyMutes, markChannelRead, setPresence, signOut } from './actions'
 import { openMute } from './Mute'
@@ -29,7 +31,7 @@ export function Sidebar() {
     onTouchStart={(e) => { touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY } }}
     onTouchEnd={(e) => { const t = touch.current, c = e.changedTouches[0]; touch.current = null; if (drawer && t && t.x - c.clientX > 70 && Math.abs(t.y - c.clientY) < 50) closeDrawer() }}
     onKeyDown={(e) => { if (e.key === 'Escape' && drawer && !e.defaultPrevented) closeDrawer() }}>
-    <Top /><Views /><Channels /><Foot /><RowMenu />
+    <Top /><Views /><ParkedMenu /><Channels /><Foot /><RowMenu />
   </nav>
 }
 
@@ -134,10 +136,12 @@ const Row = memo(function Row({ id, here, stop }: { id: ID; here: boolean; stop:
 
 function Foot() {
   const stored = useMe(), live = useLink((s) => s.state === 'live'); const me = live && stored.presence === 'offline' ? { ...stored, presence: 'online' as const } : stored // I am plainly here
+  const status = me.statusText || (me.prefs.focusProfile && me.prefs.focusProfile !== 'available' ? profileName(me.prefs.focusProfile) : '')
   const admin = me.permissions.some((p) => p === '*' || /\.(read|manage)$/.test(p))
   const p = (label: string, value: '' | 'away' | 'dnd', now: string) => ({ label, checked: me.presence === now, onSelect: () => void setPresence(value) })
-  return <div className="side-foot"><Menu side="top" trigger={<button className="side-me" aria-label={`${displayName(me)}, ${me.presence}. Your account`}><Avatar user={me} size={30} presence={me.presence} /><span className="grow"><span className="truncate sh-block">{displayName(me)}</span>{me.statusText && <span className="truncate sh-block small muted">{me.statusText}</span>}</span></button>} items={[
-    { label: me.statusText ? 'Change status' : 'Set a status', icon: <Smile size={16} />, onSelect: () => openDialog({ kind: 'status' }) }, 'sep', p('Available', '', 'online'), p('Away', 'away', 'away'), p('Do not disturb', 'dnd', 'dnd'), 'sep',
+  return <div className="side-foot"><Menu side="top" trigger={<button className="side-me" aria-label={`${displayName(me)}${status ? ' ' + status : ''}, ${me.presence}. Your account`}><Avatar user={me} size={30} presence={me.presence} /><span className="grow"><span className="truncate sh-block">{displayName(me)}</span>{' '}{status && <span className="truncate sh-block small muted">{status}</span>}</span></button>} items={[
+    { label: me.statusText ? 'Change status' : 'Set a status', icon: <Smile size={16} />, onSelect: () => openDialog({ kind: 'status' }) }, 'sep', p('Online', '', 'online'), p('Away', 'away', 'away'), p('Do not disturb', 'dnd', 'dnd'), 'sep',
+    ...modeItems(me.prefs), 'sep',
     { label: 'Settings', icon: <Settings size={16} />, onSelect: () => go('/settings') }, { label: 'Administration', icon: <Shield size={16} />, hidden: !admin, onSelect: () => go('/admin') }, { label: 'Show me around', icon: <CircleQuestionMark size={16} />, shortcut: 'F1', onSelect: () => setTimeout(showAround) }, { label: 'Walkthroughs', icon: <FlaskConical size={16} />, onSelect: () => setTimeout(showWalks) }, { label: 'Keyboard shortcuts', icon: <Keyboard size={16} />, shortcut: mod + '/', onSelect: () => openDialog({ kind: 'shortcuts' }) }, 'sep', { label: 'Sign out', icon: <LogOut size={16} />, onSelect: () => void signOut() }]} />
     <Tip text="Show me around" shortcut="F1"><button className="icon-btn" aria-label="Show me around" onClick={showAround}><CircleQuestionMark size={17} /></button></Tip>
     <Tip text="Settings"><button className="icon-btn" aria-label="Settings" onClick={() => go('/settings')}><Settings size={17} /></button></Tip></div>

@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useSearch } from 'wouter'
 import { create } from 'zustand'
-import { ArrowLeft, Check, CheckCheck, Hash, ListChecks, Lock, MessagesSquare, Milestone, SquareKanban, Undo2, Users } from 'lucide-react'
+import { Bookmark, BookmarkCheck, ArrowLeft, Check, CheckCheck, CircleCheckBig, Hash, ListChecks, Lock, MessagesSquare, Milestone, SquareKanban, Undo2, Users } from 'lucide-react'
 import type { CatchUpItem, Channel, ID } from '@/api/types'
 import { Avatar, Button, cx, IconButton } from '@/ui'
 import { Landscape } from '@/ui/Landscape'
@@ -14,8 +14,10 @@ import { fail, Failed, typing, useLoad, useMedia, Wait } from '@/shell/hooks'
 import { go, sawCatchUp, useNav } from '@/shell/nav'
 import { FirstRun, useFirstRun } from '@/shell/FirstRun'
 import { Changes } from '@/chat/Changed'
+import { toggleSaved } from '@/chat/actions'
+import { FollowUp } from '@/chat/FollowUp'
 import { Context, type Around } from './Context'
-import { acknowledge, arrive, channelOf, clearFrom, currentRows, done, hasMessage, move, onlyChanged, rowsOf, select, undo, useQueue, type Row } from './queue'
+import { acknowledge, arrive, channelOf, clearFrom, currentRows, done, hasMessage, move, onlyChanged, rowsOf, select, undo, useQueue, useReviewed, type Row } from './queue'
 import { plain } from './text'
 
 const UpgradeEmbed = lazy(() => import('@/work').then((m) => ({ default: m.UpgradeEmbed as (p: { id: ID }) => ReactNode })))
@@ -92,7 +94,7 @@ function Shortcuts({ r }: { r: Row }) {
   const doneLabel = r.kind === 'item' ? 'Done' : onlyChanged(r) ? 'Mark seen' : 'Mark read'
   return <div className="cu-keys">
     <span><kbd>J</kbd><kbd>K</kbd> Move</span>
-    <span className="cu-key-open"><kbd>Enter</kbd> Open</span>
+    {item && hasMessage(item) && !!(item.message.rootId || item.message.replyCount) ? <span className="cu-key-open"><kbd>Space</kbd> Peek</span> : <span className="cu-key-open"><kbd>Enter</kbd> Open</span>}
     {canReply && !onlyChanged(r) && <span><kbd>R</kbd> Reply</span>}
     {item?.type === 'ack' ? <span><kbd>A</kbd> Acknowledge</span> : item?.type !== 'upgrade' && <span><kbd>E</kbd> {doneLabel}</span>}
   </div>
@@ -178,16 +180,32 @@ function Entry({ r, on, pick }: { r: Row; on: boolean; pick: () => void }) {
   </li>
 }
 
+function Reviewed() {
+  const history = useReviewed()
+  const channels = useStore((s) => s.channels), user = useStore((s) => s.me?.id)
+  const rows = history.rows.filter((r) => channels[r.channelId]?.role)
+  if (history.user !== user || !rows.length) return null
+  return <details className="cu-reviewed">
+    <summary>Reviewed this session ({rows.length})</summary>
+    {rows.map((row) => <button className="sh-pick" key={row.id} onClick={() => go('/m/' + row.id)}>
+      <Check size={15} aria-hidden />{channelTitle(channels[row.channelId])}
+      <span className="small muted">Open message</span>
+    </button>)}
+  </details>
+}
+
 function Clear({ rest }: { rest: number }) {
   const fresh = useStore((s) => !s.me?.isGuest && Object.values(s.channels).filter((c) => c.teamId).length < 2)
   return <div className="cu-clear">
     {!rest && <Landscape scene="harbour" />}
+    {!rest && <CircleCheckBig className="cu-medal" size={32} aria-hidden />}
     <h2 tabIndex={-1}>Nothing is waiting on you</h2>
     <p className="muted">{rest ? 'There is more to read below when you have time.' : 'You have read everything.'}</p>
     {!rest && <div className="row">
       {fresh ? <><Button onClick={() => openDialog({ kind: 'channel-browse' })}>Browse channels</Button><Button onClick={showAround}>Show me around</Button></>
         : <><Button onClick={() => openDialog({ kind: 'switcher' })}>Find a conversation</Button><Button kind="quiet" onClick={() => go('/saved')}>View saved</Button></>}
     </div>}
+    {!rest && <Reviewed />}
   </div>
 }
 
@@ -195,19 +213,43 @@ function Detail({ r, back, onEscape }: { r: Row; back?: () => void; onEscape: ()
   const d = describe(r); const i = r.kind === 'item' ? r.item : null; const m = i && hasMessage(i) ? i.message : r.kind === 'channel' ? r.latest : null; const ch = r.kind === 'channel' ? r.channelId : i && hasMessage(i) ? i.channel.id : null
   const c = useStore((s) => (ch ? s.channels[ch] : undefined)); const inThread = !!m?.rootId; const kind = c?.kind
   // Put the instructions beside an acknowledgement request without marking the thread read.
-  const [channelContext, setChannelContext] = useState(false)
-  const hasAckThread = i?.type === 'ack' && !inThread && !!m?.replyCount && !!c?.teamId
-  const showThread = hasAckThread && !channelContext
-  const around: Around | null = m && ch ? { channelId: ch, rootId: showThread ? m.id : m.rootId, seq: m.seq, messageId: m.id, replyTo: m.rootId ?? (r.kind === 'channel' || kind === 'dm' || kind === 'group' ? null : m.id) } : null
-  const title = c ? (inThread || showThread ? `Thread in ${channelTitle(c)}` : channelTitle(c)) : d.who
+  const [switched, switchView] = useState(false), [peeking, peek] = useState(false)
+  const live = useStore((s) => m && s.messages[m.id]) ?? m
+  const root = useStore((s) => m?.rootId && s.messages[m.rootId])
+  const canPeek = !!(inThread || (live?.replyCount && c?.teamId))
+  const showThread = canPeek && ((inThread || i?.type === 'ack') !== (switched !== peeking))
+  const canSave = !!live && !live.burnSeconds && !live.burned && !live.deletedAt && live.kind === 'user'
+  const save = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    function hold(e: KeyboardEvent) {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || typing(e) || e.isComposing) return
+      const el = e.target as HTMLElement
+      if (el.closest('.side, .panel, .ctx-list [data-row], a, button:not(.cu-main)')) return
+      if (e.key === ' ' && canPeek) { e.preventDefault(); if (!e.repeat) peek(true) }
+      if (e.key.toLowerCase() === 's' && canSave) { e.preventDefault(); if (!e.repeat) save.current?.click() }
+    }
+    const stop = () => peek(false)
+    const release = (e: KeyboardEvent) => { if (e.key === ' ') stop() }
+    addEventListener('keydown', hold); addEventListener('keyup', release); addEventListener('blur', stop)
+    return () => { removeEventListener('keydown', hold); removeEventListener('keyup', release); removeEventListener('blur', stop) }
+  }, [canPeek, canSave])
+  const around: Around | null = m && ch ? { channelId: ch, rootId: showThread ? m.rootId ?? m.id : null, seq: !showThread && root ? root.seq : m.seq, messageId: !showThread && inThread ? m.rootId : m.id, replyTo: m.rootId ?? (r.kind === 'channel' || kind === 'dm' || kind === 'group' ? null : m.id) } : null
+  const title = c ? (showThread ? `Thread in ${channelTitle(c)}` : channelTitle(c)) : d.who
   return <>
-    <header className="view-head">{back && <IconButton label="Back to the list" onClick={back}><ArrowLeft size={18} /></IconButton>}<h2 className="grow truncate">{kind && !inThread && !showThread && <ChannelIcon kind={kind} size={16} />}{title}</h2>
+    <header className="view-head">{back && <IconButton label="Back to the list" onClick={back}><ArrowLeft size={18} /></IconButton>}<h2 className="grow truncate">{kind && !showThread && <ChannelIcon kind={kind} size={16} />}{title}</h2>
       {c?.teamId && <Landscape place={c.id} />}
-      {hasAckThread && <IconButton label={showThread ? 'Show channel context' : 'Show thread'} side="bottom" onClick={() => setChannelContext(!channelContext)}>
+      {canPeek && <IconButton label={showThread ? 'Show channel context' : 'Show thread'} side="bottom" shortcut="Space" onClick={() => { switchView(!switched); peek(false) }}>
         {showThread ? <Hash size={17} /> : <MessagesSquare size={17} />}
       </IconButton>}
       <Button small kind="quiet" onClick={() => openRow(r)} title="Enter">Open</Button>
       {i?.type !== 'ack' && i?.type !== 'upgrade' && <Button small kind="primary" title="E" onClick={() => void done(r)}><Check size={15} aria-hidden />{onlyChanged(r) ? 'Mark as seen' : r.kind === 'channel' ? 'Mark read' : 'Done'}</Button>}</header>
+    {c?.teamId && <Landscape place={c.id} banner />}
+    {canSave && live && <div className="cu-tools">
+      <FollowUp message={live} />
+      <button ref={save} className="btn quiet sm" type="button" aria-pressed={!!live.saved} title="Save for later (S)" onClick={(e) => void toggleSaved(live, e.currentTarget)}>
+        {live.saved ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}{live.saved ? 'Saved' : 'Save'}
+      </button>
+    </div>}
     {around ? <Context around={around} onEscape={onEscape} onSent={i?.type === 'ack' ? undefined : () => void done(r, 'Replied and cleared.').catch(fail)} />
       : i?.type === 'task' ? <div className="cu-embed"><Suspense fallback={<Wait />}><RunPanel runId={i.runId} /></Suspense></div>
       : i?.type === 'upgrade' ? <div className="cu-embed"><Suspense fallback={<Wait />}><UpgradeEmbed id={i.upgradeId} /></Suspense></div>

@@ -365,7 +365,7 @@ func (s *messages) catchUpDone(c *core.Ctx) error {
 			if _, err := tx.Exec(ctx, `UPDATE saved_messages SET remind_at=reminded_at WHERE user_id=$1 AND remind_at IS NULL AND reminded_at IS NOT NULL AND message_id=ANY($2)`, c.User.ID, in.MessageIDs); err != nil {
 				return err
 			}
-		} else if _, err := tx.Exec(ctx, `UPDATE saved_messages SET remind_at=NULL WHERE user_id=$1 AND remind_at<=now() AND ($2 OR message_id=ANY($3))`, c.User.ID, in.All, in.MessageIDs); err != nil {
+		} else if _, err := tx.Exec(ctx, `UPDATE saved_messages SET remind_at=NULL,reply_target=NULL WHERE user_id=$1 AND remind_at<=now() AND ($2 OR message_id=ANY($3))`, c.User.ID, in.All, in.MessageIDs); err != nil {
 			return err
 		}
 		if err := recount(ctx, tx, c.User.ID, touched); err != nil {

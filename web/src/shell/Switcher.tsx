@@ -76,6 +76,8 @@ export function Switcher({ onClose }: { onClose: () => void }) {
       return [
         ...waiting.map((c) => chan(c, 'Waiting on you')),
         ...previous.slice(0, 7).map((c) => chan(c, 'Recent conversations')),
+        ...actions(all.filter((c) => c.id.startsWith('resume-')).slice(0, 3), 'Parked'),
+        ...actions(all.filter((c) => c.id.startsWith('macro-')).slice(0, 3), 'My macros'),
         ...contextual,
         ...actions(all.slice(0, 9), 'Quick actions'),
       ]

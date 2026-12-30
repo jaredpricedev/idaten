@@ -14,6 +14,7 @@ import { inPractice } from '@/practice/on'
 import { rank } from '@/shell/fuzzy'
 import { go, useNav, useTeamId } from '@/shell/nav'
 import { ChannelIcon, placeName } from './CatchUp'
+import { PinSearch, PinnedSearches } from './PinnedSearch'
 import { useListKeys } from './List'
 import { at as tokenAt, chips, complete, day, OPS, VALUES, without, type Op } from './query'
 
@@ -23,16 +24,18 @@ const remember = (q: string) => inPractice || localStorage.setItem(RECENT, JSON.
 type Tab = 'all' | 'messages' | 'files' | 'pages' | 'people'
 
 export function SearchView() {
-  const q = new URLSearchParams(useSearch()).get('q') ?? ''; const [, nav] = useLocation(); const team = useTeamId(); const many = useStore((s) => Object.values(s.teams).filter((t) => t.role).length > 1); const [here, setHere] = useState(false); const [tab, setTab] = useState<Tab>('all'); const [old, setOld] = useState(recents); const box = useRef<HTMLDivElement>(null); const [busy, setBusy] = useState(false)
-  const run = (v: string) => { v = v.trim(); if (v) { remember(v); setOld(recents()) } nav('/search' + (v ? '?q=' + encodeURIComponent(v) : ''), { replace: !q }) }
-  const get1 = (cursor?: string, signal?: AbortSignal) => api.get<SearchResult>('/search', { q, teamId: here && many ? team : undefined, cursor }, signal).then((r) => { addUsers(r.users); need([...r.messages.map((m) => m.message.userId), ...r.files.map((f) => f.userId)]); return r })
+  const params = new URLSearchParams(useSearch()), q = params.get('q') ?? ''; const [, nav] = useLocation(); const team = useTeamId(); const many = useStore((s) => Object.values(s.teams).filter((t) => t.role).length > 1); const here = !!team && params.get('team') === team;
+  const setHere = (yes: boolean) => { if (yes && team) params.set('team', team); else params.delete('team'); nav('/search?' + params, { replace: true }) }; const [tab, setTab] = useState<Tab>('all'); const [old, setOld] = useState(recents); const box = useRef<HTMLDivElement>(null); const [busy, setBusy] = useState(false)
+  const run = (v: string) => { v = v.trim(); if (v) { remember(v); setOld(recents()) } nav('/search' + (v ? '?q=' + encodeURIComponent(v) + (here ? '&team=' + team : '') : ''), { replace: !q }) }
+  const get1 = (cursor?: string, signal?: AbortSignal) => api.get<SearchResult>('/search', { q, teamId: here ? team : undefined, cursor }, signal).then((r) => { addUsers(r.users); need([...r.messages.map((m) => m.message.userId), ...r.files.map((f) => f.userId)]); return r })
   const l = useLoad((s) => (q ? get1(undefined, s) : Promise.resolve(null)), [q, here, team]); useEffect(() => setTab('all'), [q]); useListKeys(box)
   const more = async () => { setBusy(true); try { const r = await get1(l.data!.nextCursor); l.setData((d) => d && { ...d, nextCursor: r.nextCursor, messages: [...d.messages, ...r.messages.filter((m) => !d.messages.some((x) => x.message.id === m.message.id))] }) } catch (e) { fail(e) } finally { setBusy(false) } }
   const show = (t: Tab) => tab === 'all' || tab === t; const cut = <T,>(x: T[], n: number) => (tab === 'all' ? x.slice(0, n) : x)
   return <><header className="view-head find-head"><h1 className="sr">Search</h1><Box key={q} q={q} run={run} /></header>
+    {q && <PinSearch key={q + ':' + here + ':' + team} q={q} teamId={here ? team : undefined} box={box} reload={l.reload} paged={busy || (l.data?.messages.length ?? 0) > 20} />}
     <div className="view-body scroll" ref={box}>
       {q && chips(q).length > 0 && <div className="find-chips" aria-label="Filters">{chips(q).map((t) => <button key={t.start} className="find-chip" onClick={() => run(without(q, t))} aria-label={`Remove filter ${t.text}`}><span className="muted">{t.op}</span> {t.value}<X size={13} aria-hidden /></button>)}</div>}
-      {!q ? <div className="find-start">{old.length > 0 && <section><h2>Recent searches</h2>{old.map((x) => <div key={x} className="find-old"><button className="sh-pick grow" onClick={() => run(x)}><History size={16} aria-hidden /><span className="truncate">{x}</span></button><button className="icon-btn sm" aria-label={`Forget ${x}`} onClick={() => { localStorage.setItem(RECENT, JSON.stringify(old.filter((y) => y !== x))); setOld(recents()) }}><X size={14} /></button></div>)}</section>}
+      {!q ? <div className="find-start"><PinnedSearches />{old.length > 0 && <section><h2>Recent searches</h2>{old.map((x) => <div key={x} className="find-old"><button className="sh-pick grow" onClick={() => run(x)}><History size={16} aria-hidden /><span className="truncate">{x}</span></button><button className="icon-btn sm" aria-label={`Forget ${x}`} onClick={() => { localStorage.setItem(RECENT, JSON.stringify(old.filter((y) => y !== x))); setOld(recents()) }}><X size={14} /></button></div>)}</section>}
         <section><h2>Narrow it down</h2><dl className="find-help">{OPS.map((o) => <div key={o.op}><dt className="mono">{o.op}:</dt><dd>{o.hint}</dd></div>)}<div><dt className="mono">"exact words"</dt><dd>in this order</dd></div><div><dt className="mono">-word</dt><dd>without this word</dd></div></dl></section></div>
         : <Load from={l} lines={8}>{(d) => { if (!d) return null
           const n = { messages: d.messages.length, files: d.files.length, pages: d.pages.length, people: d.users.filter((u) => isHit(u, q)).length }; const people = d.users.filter((u) => isHit(u, q))

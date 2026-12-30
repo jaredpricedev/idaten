@@ -38,7 +38,7 @@ func (s *messages) readMessage(c *core.Ctx) error {
 		}
 	}
 	// A reminder about this message is what the notification was for, so it is dealt with too.
-	tag, err := s.app.DB.Exec(ctx, `UPDATE saved_messages SET remind_at=NULL WHERE user_id=$1 AND message_id=$2 AND remind_at<=now()`, u.ID, id)
+	tag, err := s.app.DB.Exec(ctx, `UPDATE saved_messages SET remind_at=NULL,reply_target=NULL WHERE user_id=$1 AND message_id=$2 AND remind_at<=now()`, u.ID, id)
 	if err != nil {
 		return err
 	}

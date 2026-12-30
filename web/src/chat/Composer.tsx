@@ -8,15 +8,17 @@ import { EmojiPicker } from '@/lib/emoji'
 import { Markdown, mentionsIn } from '@/lib/markdown'
 import { openDialog, openPanel, type AppDialog } from '@/state/panel'
 import { send as socketSend, useLink } from '@/state/socket'
-import { channelTitle, displayName, draftKey, myTeamIn, saveDrafts, sendMessage, setDraft, useShared, useStore } from '@/state/store'
+import { delaySend, useDelayed } from '@/state/delayed'
+import { get, channelTitle, displayName, draftKey, myTeamIn, saveDrafts, sendMessage, setDraft, useShared, useStore } from '@/state/store'
 import { Button, IconButton, Menu, Popover, Spinner, cx, toast, type MenuEntry } from '@/ui'
 import { FileIcon } from './Files'
 import { AudienceLine } from './Audience'
 import { Editor, teamCommands, type EditorHandle } from './Editor'
-import { When } from './Host'
+import { When } from './When'
 import { NONE, addFiles, clearExtras, dropUp, retryUp, setExtras, useExtras, type Extras } from './compose'
 import { fail, sendTimes, startCall, useMemberCount, whenText } from './actions'
 import { mac } from '@/shell/nav'
+import { nextMorning } from './morning'
 import type { Mark } from './insert'
 
 const MAX = 16000, WARN_ABOVE = 20, LARGE_PASTE = 1000
@@ -53,7 +55,21 @@ export function Composer({ ref, channel, rootId = null, onSent, onUp, autoFocus 
   const name = channelTitle(channel), direct = channel.kind === 'dm' || channel.kind === 'group'
   const reset = () => { clearTimeout(timer.current); late.current = null; setText(''); pushed.current = ''; setDraft(channel.id, rootId, ''); clearExtras(k); setPreview(false); setNote(null); setPastedIn('') }
 
-  const post = () => { void sendMessage({ channelId: channel.id, rootId, body: text.trimEnd(), fileIds: ready.map((f) => f.id), files: ready, priority: x.priority, ackRequested: x.ack, persistent: x.persistent, burnSeconds: x.burn, broadcast: !!rootId && x.broadcast }); reset(); onSent() }
+  const pending = useDelayed((s) => s.queue.some((p) => p.key === k))
+  const post = () => {
+    if (pending || !can) return
+    const me = get().me!
+    keep()
+    delaySend(k, me.id, name, x.priority === 'urgent' ? 0 : me.prefs.undoSendSeconds, () => {
+      if (get().me?.id !== me.id) return
+      if ((get().drafts[k]?.body ?? '') !== (text.trim() ? text : '') || (useExtras.getState()[k] ?? NONE) !== x) {
+        toast('Your draft changed before sending. Review it and send again.')
+        return
+      }
+      void sendMessage({ channelId: channel.id, rootId, body: text.trimEnd(), fileIds: ready.map((f) => f.id), files: ready, priority: x.priority, ackRequested: x.ack, persistent: x.persistent, burnSeconds: x.burn, broadcast: !!rootId && x.broadcast })
+      reset(); onSent()
+    })
+  }
   const submit = async () => {
     if (loading) return setNote({ text: `Waiting for ${loading === 1 ? 'the file' : `${loading} files`} to finish uploading.` }); if (broken) return setNote({ text: 'Remove the file that failed, or try it again.', error: true }); if (over !== null && over < 0) return setNote({ text: `This is ${(-over).toLocaleString()} characters over the limit of 16,000. Shorten it, or attach it as a file.`, error: true })
     if (!can) return
@@ -69,19 +85,27 @@ export function Composer({ ref, channel, rootId = null, onSent, onUp, autoFocus 
   }
   const schedule = async (d: Date) => {
     if (!text.trim() && !ready.length) return; setBusy(true)
-    try { await api.post('/scheduled', { channelId: channel.id, rootId, body: text.trimEnd(), fileIds: ready.map((f) => f.id), priority: x.priority, sendAt: d.toISOString() }); reset(); toast(`This goes out ${whenText(d)}.`, { action: { label: 'See scheduled', run: () => navigate('/drafts') } }) } catch (e) { setNote({ text: (e as Error).message, error: true }) } finally { setBusy(false) }
+    try { await api.post('/scheduled', { channelId: channel.id, rootId, body: text.trimEnd(), fileIds: ready.map((f) => f.id), priority: x.priority, sendAt: d.toISOString() }); reset(); toast(`This goes out ${whenText(d)}.`, { action: { label: 'See scheduled', run: () => navigate('/drafts?tab=scheduled') } }) } catch (e) { setNote({ text: (e as Error).message, error: true }) } finally { setBusy(false) }
   }
   const special = x.ack || x.burn !== null || x.persistent
   const upd = (p: Partial<Extras>) => { setExtras(k, p); ed.current?.focus() }
-  const options: (MenuEntry | 'sep' | { heading: string })[] = [
-    { heading: 'Send later' }, ...sendTimes().map(([l, d]): MenuEntry => ({ label: l, icon: <CalendarClock size={16} />, disabled: !can || special, onSelect: () => void schedule(d) })), { label: 'Choose a time', icon: <CalendarClock size={16} />, disabled: !can || special, onSelect: () => setTimeout(() => setWhen(true)) }, 'sep',
+  const peer = useStore((s) => channel.kind === 'dm' ? s.users[channel.memberIds.find((i) => i !== s.me?.id) ?? ''] : undefined)
+  const localMorning = (): MenuEntry[] => {
+    if (peer?.kind !== 'person') return []
+    const morning = nextMorning(peer.timezone)
+    if (!morning) return []
+    const day = new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: peer.timezone, timeZoneName: 'short' }).format(morning)
+    return [{ label: `9 AM for ${displayName(peer)} · ${day}`, icon: <CalendarClock size={16} />, disabled: !can || special, onSelect: () => void schedule(morning) }]
+  }
+  const options = (): (MenuEntry | 'sep' | { heading: string })[] => [
+    { heading: 'Send later' }, ...localMorning(), ...sendTimes().map(([l, d]): MenuEntry => ({ label: l, icon: <CalendarClock size={16} />, disabled: !can || special, onSelect: () => void schedule(d) })), { label: 'Choose a time', icon: <CalendarClock size={16} />, disabled: !can || special, onSelect: () => setTimeout(() => setWhen(true)) }, 'sep',
     { heading: 'This message' }, { label: 'Important', icon: <TriangleAlert size={16} />, checked: x.priority === 'important', onSelect: () => upd({ priority: x.priority === 'important' ? '' : 'important', persistent: false }) }, { label: 'Urgent', icon: <Siren size={16} />, checked: x.priority === 'urgent', onSelect: () => upd({ priority: x.priority === 'urgent' ? '' : 'urgent', persistent: false }) },
     { label: 'Ask for acknowledgement', icon: <Check size={16} />, checked: x.ack, disabled: x.persistent, onSelect: () => upd({ ack: !x.ack }) }, { label: 'Repeat until acknowledged', icon: <RotateCcw size={16} />, checked: x.persistent, onSelect: () => upd(x.persistent ? { persistent: false } : { persistent: true, priority: 'urgent', ack: true }) },
     ...(settings?.allowBurnOnRead ? ['sep' as const, { heading: 'Burn after reading' }, ...BURNS.map(([l, n]): MenuEntry => ({ label: l, icon: <Flame size={16} />, checked: x.burn === n, onSelect: () => upd({ burn: x.burn === n ? null : n }) }))] : []),
   ]
   const tags: [string, ReactNode, Partial<Extras>][] = [...(x.priority ? [[x.priority === 'urgent' ? 'Urgent' : 'Important', x.priority === 'urgent' ? <Siren size={14} /> : <TriangleAlert size={14} />, { priority: '', persistent: false }] as [string, ReactNode, Partial<Extras>]] : []), ...(x.persistent ? [['Repeats until acknowledged', <RotateCcw size={14} />, { persistent: false }] as [string, ReactNode, Partial<Extras>]] : x.ack ? [['Asks for acknowledgement', <Check size={14} />, { ack: false }] as [string, ReactNode, Partial<Extras>]] : []), ...(x.burn ? [[`Burns ${BURNS.find((b) => b[1] === x.burn)?.[0]} after reading`, <Flame size={14} />, { burn: null }] as [string, ReactNode, Partial<Extras>]] : [])]
 
-  return <div className="cmp">
+  return <div className="cmp" inert={pending}>
     {note && <div className={cx('cmp-note', note.error && 'error')} role={note.error ? 'alert' : 'status'}><div className="grow scroll">{!note.error && !note.plain && <div className="muted small">Only you can see this</div>}<Markdown text={note.text} /></div>{note.plain && <Button small onClick={post}>Send as a message</Button>}<button type="button" className="icon-btn sm" aria-label="Dismiss" onClick={() => setNote(null)}><X size={15} /></button></div>}
     <WideWarning text={text} channel={channel} />
     <AudienceLine channel={channel} rootId={rootId} firm={firm} />

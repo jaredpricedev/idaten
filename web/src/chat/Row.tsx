@@ -128,7 +128,7 @@ function Toolbar({ m }: { m: Message }) {
     {!thread && recent.map((e) => <button key={e} {...slot('emoji-' + e)} type="button" className="icon-btn sm bar-em" aria-label={`React with ${e.replaceAll('_', ' ')}`} title={`:${e}:`} onClick={() => toggleReaction(m.id, e)}><Emoji name={e} size={16} /></button>)}
     <IconButton {...slot('react')} small label="React" shortcut="E" onClick={(e) => host.pick(m.id, e.currentTarget)}><SmilePlus size={17} /></IconButton>
     {!thread && <IconButton {...slot('reply')} small label="Reply in thread" shortcut="R" onClick={() => openThread(m)}><MessageSquareReply size={17} /></IconButton>}
-    <IconButton {...slot('save')} small label={m.saved ? 'Remove from saved' : 'Save for later'} shortcut="S" aria-pressed={m.saved} onClick={() => void toggleSaved(m)}><Bookmark size={17} fill={m.saved ? 'currentColor' : 'none'} /></IconButton>
+    <IconButton {...slot('save')} small label={m.saved ? 'Remove from saved' : 'Save for later'} shortcut="S" aria-pressed={m.saved} onClick={(e) => void toggleSaved(m, e.currentTarget)}><Bookmark size={17} fill={m.saved ? 'currentColor' : 'none'} /></IconButton>
     <IconButton {...slot('more')} small label="More" aria-haspopup="menu" onClick={(e) => host.menu(m.id, e.currentTarget)}><Ellipsis size={17} /></IconButton>
   </div>
 }

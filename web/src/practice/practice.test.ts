@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CatchUp, Message, MessagePage, RunDetail, Upgrade, UpgradeBoard } from '@/api/types'
+import type { CatchUp, Message, MessagePage, RunDetail, Saved, Upgrade, UpgradeBoard } from '@/api/types'
 import { on } from '@/state/socket'
 import { CHANNELS, SAID, TEAM, WORK } from './ids'
 import { MADE_UP, isMadeUp } from './on'
@@ -37,6 +37,23 @@ describe('what a person does there', () => {
     const s = fresh(), waits = async () => (await ask<CatchUp>(s, 'GET', '/catch-up')).items.some((i) => 'message' in i && i.message.id === SAID.dm)
     expect(await waits()).toBe(true); await ask(s, 'POST', '/catch-up/done', { messageIds: [SAID.dm] }); expect(await waits()).toBe(false)
     await ask(s, 'POST', '/catch-up/done', { messageIds: [SAID.dm], undo: true }); expect(await waits()).toBe(true)
+  })
+  it('keeps the bookmark after a reply and reminds only about unanswered messages', async () => {
+    const s = fresh(), waiting = async () => (await ask<{ items: Saved[] }>(s, 'GET', '/saved', undefined, { followUps: 'true' })).items
+    const due = async () => (await ask<CatchUp>(s, 'GET', '/catch-up')).items.flatMap((i) => i.type === 'reminder' ? [i.message.id] : [])
+    const remindAt = new Date(Date.now() + 60000).toISOString()
+    for (const id of [SAID.dm, SAID.runners]) await ask(s, 'PUT', `/messages/${id}/saved`, { remindAt, ifNoReply: true })
+    expect(await waiting()).toHaveLength(2)
+    await ask(s, 'POST', '/practice/reply', { id: SAID.dm })
+    expect((await waiting()).map((x) => x.message.id)).toEqual([SAID.runners])
+    expect((await ask<{ items: Saved[] }>(s, 'GET', '/saved')).items.find((x) => x.message.id === SAID.dm)?.remindAt).toBeNull()
+    vi.advanceTimersByTime(60000)
+    expect(await waiting()).toHaveLength(0)
+    expect(await due()).toEqual([SAID.runners])
+    await ask(s, 'POST', '/catch-up/done', { messageIds: [SAID.runners] })
+    expect(await due()).toEqual([])
+    await ask(s, 'POST', '/catch-up/done', { messageIds: [SAID.runners], undo: true })
+    expect(await due()).toEqual([SAID.runners])
   })
   it('settles a question, and its thread says so', async () => {
     const s = fresh(); await ask(s, 'PUT', `/messages/${SAID.answer}/mark`, { kind: 'answer' })

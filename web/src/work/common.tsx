@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactElement, typ
 import { api, Failure, type List } from '@/api/client'
 import { copyText } from '@/lib/markdown'
 import type { ID, Team, User } from '@/api/types'
-import { on } from '@/state/socket'
+export { useReloadOn } from '@/state/useReloadOn'
 import { addUsers, displayName, need, useShared, useStore } from '@/state/store'
 import { Avatar, Button, Popover, Skeleton, Spinner, cx, toast } from '@/ui'
 import './work.css'
@@ -29,16 +29,6 @@ export function useLoad<T>(key: string | null, fn: () => Promise<T>): Loaded<T> 
   const set = useCallback((f: T | ((old: T) => T)) => setS((o) => (o.data === undefined && typeof f === 'function' ? o : { ...o, data: typeof f === 'function' ? (f as (old: T) => T)(o.data as T) : f })), [])
   const current = s.key === key
   return { data: current ? s.data : undefined, error: current ? s.error : undefined, loading: s.loading, slow, reload, set }
-}
-/** Reload when any of these events arrive (several in a burst count once). */
-export function useReloadOn(types: string[], reload: () => unknown, match?: (d: any) => boolean) {
-  const f = useRef({ reload, match }); f.current = { reload, match }
-  useEffect(() => {
-    let t = 0
-    const go = (d: any) => { if (f.current.match && !f.current.match(d)) return; clearTimeout(t); t = window.setTimeout(() => void f.current.reload(), 250) }
-    const off = [...types.map((x) => on(x, go)), on('hello', (d: { resumed: boolean }) => { if (!d.resumed) void f.current.reload() })]
-    return () => { clearTimeout(t); off.forEach((u) => u()) }
-  }, [types.join()]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 export function ErrorBox({ error, retry, children }: { error: unknown; retry?: () => void; children?: ReactNode }) {

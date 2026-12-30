@@ -4,6 +4,7 @@ import { api } from '@/api/client'
 import type { Board, Card, CatchUp, CatchUpItem, ID, Message, MyChannel } from '@/api/types'
 import { get, refreshCatchUp, sawAllEdits, set } from '@/state/store'
 import { toast } from '@/ui'
+import { confirmationTone } from '@/shell/notify'
 import { fail } from '@/shell/hooks'
 
 export type Row = { key: string; sig: string } & ({ kind: 'item'; item: CatchUpItem } | { kind: 'channel'; channelId: ID; unread: number; edited: number; latest: Message | null })
@@ -20,6 +21,20 @@ const chSig = (c: { channelId: ID; latest: Message | null }) => `c${c.channelId}
 
 interface Undo { label: string; keys: string[]; run: () => Promise<unknown> }
 export const useQueue = create<{ at: string | null; gone: Record<string, number>; undo: Undo[]; clearedAt: number }>(() => ({ at: null, gone: {}, undo: [], clearedAt: 0 }))
+interface Reviewed { channelId: ID; id: ID; key: string }
+export const useReviewed = create<{ user?: ID; rows: Reviewed[] }>(() => ({ rows: [] }))
+function reviewed(rows: Row[]) {
+  const user = get().me?.id
+  const links = rows.flatMap((r) => {
+    const m = r.kind === 'channel' ? r.latest : hasMessage(r.item) ? r.item.message : null
+    return m && !m.burnSeconds && !m.burned && !m.deletedAt ? [{ channelId: m.channelId, id: m.id, key: r.key }] : []
+  })
+  useReviewed.setState((s) => {
+    const all = links.concat(user === s.user ? s.rows : [])
+    return { user, rows: all.filter((r, i) => all.findIndex((x) => x.id === r.id) === i).slice(0, 12) }
+  })
+  confirmationTone()
+}
 const HOLD = 10000 // how long a cleared entry stays hidden while the server's list may still name it
 
 export function rowsOf(c: CatchUp | null, gone: Record<string, number>, channels: Record<ID, MyChannel>, now = Date.now()): Row[] {
@@ -56,7 +71,7 @@ const count = () => set({ catchUpCount: currentRows().filter((r) => r.kind === '
 /** Runs the server side of a clear; on failure the entries come back. */
 async function commit(rows: Row[], label: string, work: () => Promise<() => Promise<unknown>>) {
   hide(rows); const keys = rows.map((r) => r.key)
-  try { const back = await work(); const u: Undo = { label, keys, run: async () => { unhide(rows); try { await back() } catch (e) { hide(rows); throw e } await refreshCatchUp() } }
+  try { const back = await work(); reviewed(rows); const u: Undo = { label, keys, run: async () => { unhide(rows); try { await back(); useReviewed.setState((s) => ({ rows: s.rows.filter((r) => !keys.includes(r.key)) })) } catch (e) { hide(rows); throw e } await refreshCatchUp() } }
     useQueue.setState((s) => ({ undo: [...s.undo.slice(-19), u] })); if (rows.length > 1 || label.startsWith('Replied')) toast(label, { action: { label: 'Undo', run: () => void undo(u) }, ms: 6000 })
   } catch (e) { unhide(rows); fail(e) }
 }
@@ -89,7 +104,7 @@ export async function done(r: Row, label?: string) {
 }
 export async function acknowledge(r: Row) {
   if (r.kind !== 'item' || r.item.type !== 'ack') return; const m = r.item.message; hide([r])
-  try { await api.post(`/messages/${m.id}/ack`); await clearMessages([r.item]).catch(() => {}); toast('Acknowledged.', { success: true }) } catch (e) { unhide([r]); fail(e) }
+  try { await api.post(`/messages/${m.id}/ack`); await clearMessages([r.item]).catch(() => {}); reviewed([r]); toast('Acknowledged.', { success: true }) } catch (e) { unhide([r]); fail(e) }
 }
 /** Everything from this entry down that can be cleared by reading it. Acknowledgements, tasks and cards stay. */
 export async function clearFrom(key: string | null) {

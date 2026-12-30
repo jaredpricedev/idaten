@@ -15,7 +15,7 @@ import { useLastMine } from './Receipts'
 import { MessageItem } from './Row'
 import { settle, useIncoming, useScroller } from './scroller'
 
-type Target = { to: 'end' | 'new' } | { to: 'message'; id: ID }
+type Target = { to: 'end' | 'new' } | { to: 'message'; id: ID; offset?: number }
 export interface TimelineHandle { sent(): void; ids(): ID[]; show(id: ID): void }
 const NEAR = 1400
 const JOIN = new Set(['join', 'leave', 'added', 'removed'])
@@ -60,19 +60,19 @@ export function Timeline({ ref, channel, focus, focused, editing }: { ref?: Ref<
   const rowOf = (id: ID) => s.body.current?.querySelector<HTMLElement>(`[data-mid="${id}"]`)
   const apply = () => {
     const g = target.current; if (!g || !state.current.ready || !state.current.t.loaded) return false
-    if (g.to === 'message') { const el = rowOf(g.id); if (!el) return false; target.current = null; s.toRow(el, 0.35); delete el.dataset.lit; void el.offsetWidth; el.dataset.lit = ''; setTimeout(() => delete el.dataset.lit, 2600); return true }
+    if (g.to === 'message') { const el = rowOf(g.id); if (!el) return false; target.current = null; if (g.offset !== undefined) s.resume(el, g.offset); else s.toRow(el, 0.35); delete el.dataset.lit; void el.offsetWidth; el.dataset.lit = ''; setTimeout(() => delete el.dataset.lit, 2600); return true }
     target.current = null; const line = g.to === 'new' && state.current.firstNew ? rowOf(state.current.firstNew) : null; if (line) s.toRow(line, 0.12); else s.toEnd(); return true
   }
   const goEnd = useCallback(() => { target.current = { to: 'end' }; if (state.current.t.hasNewer) void load(ch).then(() => apply()); else apply() }, [ch]) // eslint-disable-line react-hooks/exhaustive-deps
   const goNew = async () => { const { firstNew } = state.current; target.current = { to: 'new' }; if (!firstNew) await load(ch, Math.max(1, newSeq)); requestAnimationFrame(() => apply()) }
-  const goTo = async (want: string, keys = false) => {
+  const goTo = async (want: string, keys = false, offset?: number) => {
     let inThread = false
     try {
       let seq = /^\d+$/.test(want) ? Number(want) : 0, id = seq ? '' : want
       if (id) { const m = get().messages[id] ?? (await api.get<Message>('/messages/' + id)); if (!get().messages[id]) putMessages([m]); if (m.rootId) { inThread = true; openThread(m, m.id, keys); if (!m.props.broadcast) { id = m.rootId; if (!get().messages[id]) putMessages([await api.get<Message>('/messages/' + id)]) } } seq = get().messages[id].seq }
       await idle(ch); const find = () => { const { timelines, messages } = get(); return timelines[ch]?.ids.find((i) => (id ? i === id : messages[i]?.seq === seq)) }
       if (!get().timelines[ch]?.loaded || !find()) await load(ch, seq)
-      const near = () => { const { timelines, messages } = get(); return timelines[ch]?.ids.find((i) => messages[i]?.seq >= seq) }, hit = find() ?? (id ? undefined : near()); if (cancelled.current) return; if (hit) target.current = { to: 'message', id: hit }; else target.current ??= { to: 'end' }
+      const near = () => { const { timelines, messages } = get(); return timelines[ch]?.ids.find((i) => messages[i]?.seq >= seq) }, hit = find() ?? (id ? undefined : near()); if (cancelled.current) return; if (hit) target.current = { to: 'message', id: hit, offset }; else target.current ??= { to: 'end' }
     } catch (e) { fail((e as { status?: number }).status === 404 ? new Error('That message was deleted, or you do not have access to it.') : e); if (!get().timelines[ch]?.loaded) await load(ch); target.current ??= { to: state.current.firstNew ? 'new' : 'end' } }
     setReady(true); const to = target.current?.to === 'message' ? target.current.id : null; requestAnimationFrame(() => { apply(); if (keys && to && !inThread) focusRow(rowOf(to)) }); focused()
   }
@@ -87,7 +87,11 @@ export function Timeline({ ref, channel, focus, focused, editing }: { ref?: Ref<
     })()
     return () => { cancelled.current = true }
   }, [ch]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (focus) void goTo(focus) }, [focus]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!focus) return
+    const offset = new URLSearchParams(location.search).get('offset')
+    void goTo(focus, false, offset && Number.isFinite(+offset) ? +offset : undefined)
+  }, [focus]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useLayoutEffect(() => { if (!apply()) s.hold(); else moved(); settle(s.body.current); read() }, [ids, ready, firstNew, t.hasNewer]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { moved() }, [t.loading, moved])

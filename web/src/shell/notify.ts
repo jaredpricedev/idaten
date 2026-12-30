@@ -1,7 +1,7 @@
 // Desktop notifications, sound, and the count in the tab title and icon.
 import { navigate } from 'wouter/use-browser-location'
 import { api } from '@/api/client'
-import type { ID, Message, User } from '@/api/types'
+import type { FocusProfile, ID, Message, User } from '@/api/types'
 import { addUsers, channelTitle, displayName, get, useStore } from '@/state/store'
 import { usePanel } from '@/state/panel'
 import { on } from '@/state/socket'
@@ -62,10 +62,20 @@ async function show(title: string, body: string, tag: string, open: () => void, 
   try { const n = new Notification(title, o); n.onclick = () => { n.close(); window.focus(); open() } } catch { /* some mobile browsers only allow the service worker */ }
 }
 
+type Notice = Pick<Message, 'priority' | 'persistent' | 'ackRequested' | 'props'>
+const urgent = (m: Notice) => m.priority === 'urgent' || m.persistent || m.props?.alert?.state === 'firing'
+// Deep Work filters existing alerts. On Call can additionally surface channel traffic that was not directed at me.
+export const acceptsNotification = (profile: FocusProfile | undefined, m: Notice) => profile !== 'deep' || urgent(m) || m.ackRequested
+export const extraOnCall = (profile: FocusProfile | undefined, m: Notice, muted: boolean) => profile === 'on-call' && !muted && urgent(m)
+export function confirmationTone() {
+  const me = get().me, p = me?.prefs
+  if (p?.ultra && p.ultraSounds && !p.incidentMode && p.focusProfile !== 'deep' && me?.presence !== 'dnd' && !isQuiet(p.quietHours) && !document.hidden) chime()
+}
 async function announce(m: Message, reason: string) {
   if (inPractice) return
   const s = get(), me = s.me, c = s.channels[m.channelId]; if (!me || m.userId === me.id) return
   const p = me.prefs; const pressing = m.priority === 'urgent' || m.persistent
+  if (!acceptsNotification(p.focusProfile, m)) return
   if (!(await claim(m.id, looking(m.channelId, m.rootId)))) return
   if (c?.muted && !pressing) return
   if (c?.notify === 'none' || (p.notifyDesktop ?? 'mentions') === 'none' || me.presence === 'dnd' || isQuiet(p.quietHours)) return
@@ -103,7 +113,7 @@ export function startNotifications() {
     on('message.new', ({ message: m, mentions }: { message: Message; mentions?: ID[] }) => {
       early.set(m.id, m); if (early.size > 50) early.delete(early.keys().next().value!)
       const s = get(), c = s.channels[m.channelId]; if (!c || m.rootId || m.kind === 'system') return
-      const level = c.notify === 'default' ? (s.me?.prefs.notifyDesktop ?? 'mentions') : c.notify; if (level === 'all') void announce(m, mentions?.includes(s.me!.id) ? 'direct' : 'all')
+      const level = c.notify === 'default' ? (s.me?.prefs.notifyDesktop ?? 'mentions') : c.notify; if (level === 'all' || extraOnCall(s.me?.prefs.focusProfile, m, c.muted)) void announce(m, mentions?.includes(s.me!.id) ? 'direct' : 'all')
     }),
     on('mention', async (d: { messageId: ID; reason: string }) => { if (d.reason === 'thread') countThreads(); try { void announce(early.get(d.messageId) ?? get().messages[d.messageId] ?? (await api.get<Message>('/messages/' + d.messageId)), d.reason) } catch { /* removed already, or no access any more */ } }),
     on('reminder', (d: { message: Message }) => void announceReminder(d.message)),

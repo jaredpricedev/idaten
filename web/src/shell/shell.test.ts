@@ -15,6 +15,14 @@ const src = (list: MyChannel[], sections: SidebarSection[] = []) => ({ channels:
 const ui = { unreadOnly: false, folded: {}, sort: {} }
 
 describe('sidebar layout', () => {
+  it('keeps a parked channel in its section while hiding it from the list until resumed', () => {
+    const f = layoutSelector('t', ui), state = src([ch('a'), ch('b')], [sec('ops', ['a', 'b'])])
+    expect(f(state)[0].ids).toEqual(['a', 'b'])
+    const parked = { ...state, me: { id: 'me', prefs: { parked: [{ channelId: 'a' }] } } as never }
+    expect(f(parked)[0]).toMatchObject({ ids: ['b'], all: ['a', 'b'] })
+    expect(f({ ...parked, viewing: 'a' })[0].ids).toEqual(['a', 'b'])
+    expect(f(state)[0].ids).toEqual(['a', 'b'])
+  })
   it('shows each channel once, and only channels of this team plus conversations', () => {
     const l = buildLayout(src([ch('a'), ch('b'), ch('x', { teamId: 'other' }), ch('d', { kind: 'dm', teamId: null })], [sec('s1', ['b', 'gone']), sec('s2', ['b'], { position: 1 })]), 't', ui)
     expect(l.map((s) => [s.key, s.ids])).toEqual([['s1', ['b']], ['s2', []], ['channels', ['a']], ['direct', ['d']]])

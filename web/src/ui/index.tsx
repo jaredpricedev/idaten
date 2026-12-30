@@ -62,9 +62,10 @@ export function Dialog({ open, onClose, title, children, footer, width, onSubmit
 /** Made when it is opened, not with the button: the room beside it may have changed since. */
 const Opened = ({ children }: { children: () => ReactElement }) => children()
 export interface MenuEntry { label: string; icon?: ReactNode; onSelect?: () => void; danger?: boolean; disabled?: boolean; shortcut?: string; checked?: boolean; hidden?: boolean }
-export function Menu({ trigger, items, align = 'start', side }: { trigger: ReactElement; items: (MenuEntry | 'sep' | { heading: string })[]; align?: 'start' | 'end'; side?: 'top' | 'bottom' | 'right' }) {
+type MenuItems = (MenuEntry | 'sep' | { heading: string })[]
+export function Menu({ trigger, items, align = 'start', side }: { trigger: ReactElement; items: MenuItems | (() => MenuItems); align?: 'start' | 'end'; side?: 'top' | 'bottom' | 'right' }) {
   return <M.Root modal={false}><M.Trigger asChild>{trigger}</M.Trigger><M.Portal><Opened>{() => <M.Content className="menu" align={align} side={side} sideOffset={4} collisionPadding={edge()} onCloseAutoFocus={keepDialogFocus}>
-    {items.map((i, n) => i === 'sep' ? <M.Separator key={n} className="menu-sep" /> : 'heading' in i ? <M.Label key={n} className="menu-label">{i.heading}</M.Label> : i.hidden ? null :
+    {(typeof items === 'function' ? items() : items).map((i, n) => i === 'sep' ? <M.Separator key={n} className="menu-sep" /> : 'heading' in i ? <M.Label key={n} className="menu-label">{i.heading}</M.Label> : i.hidden ? null :
       <M.Item key={n} className={cx('menu-item', i.danger && 'danger')} disabled={i.disabled} onSelect={i.onSelect}>{i.icon}<span className="grow">{i.label}</span>{i.checked && <span aria-label="selected">✓</span>}{i.shortcut && <kbd>{i.shortcut}</kbd>}</M.Item>)}
   </M.Content>}</Opened></M.Portal></M.Root>
 }

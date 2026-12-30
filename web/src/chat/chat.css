@@ -35,7 +35,7 @@
 .item[data-hot] > .msg, .msg:focus-visible { background: var(--hover); } /* waiting on me */ .msg.owed { box-shadow: inset 3px 0 0 var(--flag); }
 .msg-gutter { display: flex; justify-content: flex-end; user-select: none; } .msg-face { padding: 0; border: 0; background: none; height: 36px; margin-top: 2px; } .same .msg-gutter .msg-time { visibility: hidden; padding-top: 3px; font-size: var(--t-xs); } .item[data-hot] .same .msg-gutter .msg-time { visibility: visible; }
 .msg-main { min-width: 0; } .msg-main > * + * { margin-top: 5px; } .msg-main > .msg-head + * { margin-top: 0; }
-.msg-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 7px; line-height: 20px; user-select: none; } .msg-name { padding: 0; border: 0; background: none; font-weight: 650; } .msg-name:hover { text-decoration: underline; }
+.msg-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 7px; line-height: 20px; user-select: none; } .msg-name { min-height: 24px; padding: 2px 0; margin-block: -2px; border: 0; background: none; font-weight: 650; } .msg-name:hover { text-decoration: underline; }
 .msg-time { color: var(--ink-3); font-size: var(--t-xs); cursor: default; } .msg-time:hover { text-decoration: none; } .sending { opacity: 0; animation: show 0s .8s forwards; } @keyframes show { to { opacity: 1; } }
 .msg-tag { padding: 0 5px; border: 1px solid var(--line-strong); border-radius: 3px; color: var(--ink-2); font-size: 11px; line-height: 15px; }
 .msg-mark, .msg-prio { display: inline-flex; align-items: center; gap: 3px; align-self: center; color: var(--ink-2); font-size: var(--t-xs); } .msg-prio { font-weight: 650; } .msg-prio.urgent { color: var(--danger); } .msg-prio.important { color: var(--warn); }

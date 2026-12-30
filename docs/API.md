@@ -55,8 +55,8 @@ Times are RFC 3339 UTC. PATCH changes only the fields sent.
 | `GET /messages/{id}` · `PATCH /messages/{id}` `{body}` · `DELETE /messages/{id}` · `GET /messages/{id}/revisions` (author or channel admin) |
 | `GET /messages/{id}/thread?after=<seq>&limit` → `MessagePage & {thread: ThreadSummary}` |
 | `PUT\|DELETE /messages/{id}/reactions/{emoji}` · `PUT\|DELETE /messages/{id}/pin` · `POST /messages/{id}/ack` · `POST /messages/{id}/reveal` → `Message` with body |
-| `POST /messages/{id}/forward` `{channelId, comment}` · `PUT\|DELETE /messages/{id}/saved` `{remindAt}` |
-| `GET /channels/{id}/pins` → items `Message` · `GET /saved` → items `Saved` |
+| `POST /messages/{id}/forward` `{channelId, comment}` · `PUT\|DELETE /messages/{id}/saved` `{remindAt, ifNoReply?}` | With `ifNoReply: true`, a new thread reply from someone else before a future `remindAt` cancels the reminder and keeps the bookmark. On top-level one-to-one DMs, a new inline message from the recipient also counts. |
+| `GET /channels/{id}/pins` → items `Message` · `GET /saved?followUps=true&cursor` → items `Saved` | Omit `followUps` for all saved messages. Set it to `true` to return only pending conditional reminders (`ifNoReply: true`). |
 | `GET /threads?filter=unread\|all&cursor` → items `ThreadSummary` · `PUT /messages/{id}/follow` `{following}` · `POST /messages/{id}/thread/read` `{seq}` |
 | `POST /messages/{id}/read` | from the message id alone, as a notification's "Mark read" does: reads the channel up to it, or the thread if it is a reply only in the thread. Never moves a read position back; leaves an owed acknowledgement owed. Emits what reading in the app emits |
 | `GET /catch-up` → `CatchUp` · `POST /catch-up/done` `{messageIds}` or `{all:true}`; `{messageIds, undo:true}` puts back what the call that cleared them cleared |
@@ -146,6 +146,7 @@ Calls.
 | `POST /ai/summarize` `{channelId,sinceSeq}` or `{rootId}` → `{text, messageIds}` · `POST /ai/rewrite` `{text,instruction}` · `POST /ai/ask` `{question,channelId}` → `{text, sources: ID[]}` (only what the caller can read) |
 | `PUT /messages/{id}/alert/owner` `{userId, expect}` → `AlertState` | take (`userId` = me), hand over, or let go (`userId` null). `expect` is who the caller believes has it (null: nobody); a mismatch is 409 naming the owner, with `fields.owner`. Needs posting rights in the channel; not guests |
 | `GET /messages/{id}/alert` → `AlertHistory` · `GET /channels/{id}/alerts?state=open\|taken\|resolved` → `AlertList` | `open` is firing with no owner. `firing` and `unowned` count the whole channel; items are the newest 50 |
+| `GET /channels/{id}/shift` → `{at,alerts,changes,decisions,work,names,limited}` | One read-only snapshot for Incident replay and Shift handover. Requires channel read access. Includes up to 100 firing and 100 resolved alerts, their latest 500 ownership changes, 100 recent channel decisions and 100 open run tasks and local board cards combined. Cards also require membership of the board’s team. `limited` flags truncation. No draft or copy is sent to the server. |
 | `GET\|PUT\|DELETE /channels/{id}/rota` → `RotaView` (`PUT` takes a `Rota`) · `POST /channels/{id}/rota/swaps` `{userId,startsAt,endsAt}` · `DELETE /channels/{id}/rota/swaps/{swapId}` | changes need channel management; audited |
 | `POST /push` `{endpoint,keys:{p256dh,auth}}` · `DELETE /push` `{endpoint}` · `POST /push/test` · `GET /notifications/log` items `{at,kind,messageId,outcome}` — tells a person why they were or were not notified |
 

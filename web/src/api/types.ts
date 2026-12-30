@@ -15,7 +15,14 @@ export interface Me extends User {
   authSource: 'oidc' | 'local' | 'bot' | 'import'
   jiraLinked: boolean
 }
+export type FocusProfile = 'available' | 'deep' | 'on-call'
+export interface Parked { channelId: ID; messageId?: ID; offset?: number; rootId?: ID; replyId?: ID; replyOffset?: number }
+export interface PinnedQuery { q: string; teamId?: ID }
+export interface Macro { name: string; actions: string[] }
 export interface Prefs {
+  ultra?: boolean; ultraPaused?: boolean; ultraSounds?: boolean; incidentMode?: boolean
+  focusProfile?: FocusProfile; undoSendSeconds?: number
+  parked?: Parked[]; pinnedQueries?: PinnedQuery[]; macros?: Macro[]
   theme?: 'light' | 'dark' | 'system'; density?: 'comfortable' | 'compact'; clock24?: boolean; landscapes?: boolean
   notifyDesktop?: 'all' | 'mentions' | 'none'; notifyEmail?: 'immediate' | 'hourly' | 'never'; notifyPush?: 'all' | 'mentions' | 'none'
   keywords?: string[]; sound?: boolean; enterSends?: boolean; threadFollowOnReply?: boolean
@@ -102,7 +109,7 @@ export interface Marked { message: Message; root: Message | null }
 export interface ChannelTeam { id: ID; name: string; home: boolean; members: number; teamSize: number; canEnd: boolean }
 export interface Draft { channelId: ID; rootId: ID | null; body: string; props: Record<string, unknown>; updatedAt: Time }
 export interface Scheduled { id: ID; channelId: ID; rootId: ID | null; body: string; fileIds: ID[]; priority: string; sendAt: Time; error: string }
-export interface Saved { message: Message; channel: { id: ID; name: string; kind: Channel['kind'] }; remindAt: Time | null }
+export interface Saved { ifNoReply?: boolean; message: Message; channel: { id: ID; name: string; kind: Channel['kind'] }; remindAt: Time | null }
 
 /** Catch up: one list of everything waiting on me, most pressing first. */
 export interface CatchUp {

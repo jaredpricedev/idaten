@@ -13,13 +13,13 @@ from playwright.sync_api import expect, sync_playwright
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:5173").rstrip("/")
 
 
-def practice(browser, phone=False):
+def practice(browser, phone=False, undo=0):
     page = browser.new_page(
         viewport={"width": 360 if phone else 1360, "height": 820},
         has_touch=phone, is_mobile=phone, reduced_motion="reduce" if phone else "no-preference",
     )
     entry = {"me": {"displayName": "Sam Hill", "username": "sam", "timezone": "UTC",
-                    "prefs": {"theme": "dark" if phone else "light"}},
+                    "prefs": {"theme": "dark" if phone else "light", "undoSendSeconds": undo}},
              "settings": None, "back": "/", "walk": None}
     page.set_default_timeout(5000)
     page.add_init_script(f"sessionStorage.setItem('idaten.practice', JSON.stringify({json.dumps(entry)}))")
@@ -78,6 +78,41 @@ def desktop(browser):
     page.context.close()
 
 
+def messaging(browser):
+    page = practice(browser, undo=10)
+
+    def click(label):
+        page.get_by_role("button", name=label, exact=True).first.click()
+
+    click("Remind me if no reply")
+    click("Set follow-up")
+    click("See follow-ups")
+    expect(page.locator(".sh-list")).to_contain_text("If no reply by")
+    click("Set a reminder")
+    page.get_by_role("menuitem", name="Simulate reply").click()
+    expect(page.get_by_text("No pending follow-ups")).to_be_visible()
+    page.get_by_role("tab", name="All saved").click()
+    expect(page.locator(".sh-list")).to_contain_text("ingress controller")
+
+    page.get_by_role("link", name="Theo Marsh").click()
+    box = page.locator(".cmp textarea")
+    box.fill("Ready when you are")
+    box.press("Enter")
+    click("Undo send")
+    expect(box).to_be_focused()
+    expect(box).to_have_value("Ready when you are")
+    expect(page.locator(".msg").filter(has_text="Ready when you are")).to_have_count(0)
+    box.press("Enter")
+    click("Send now")
+    expect(page.locator(".msg").filter(has_text="Ready when you are")).to_have_count(1)
+    box.fill("The next run")
+    click("Send options")
+    page.get_by_role("menuitem", name="9 AM for Theo Marsh").click()
+    click("See scheduled")
+    expect(page.locator(".sh-list")).to_contain_text("The next run")
+    page.context.close()
+
+
 def mobile(browser):
     page = practice(browser, phone=True)
     first = page.locator(".cu-main").first
@@ -96,6 +131,7 @@ if __name__ == "__main__":
     with sync_playwright() as playwright:
         chromium = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM"))
         desktop(chromium)
+        messaging(chromium)
         mobile(chromium)
         chromium.close()
     print("Practice UI checks passed")

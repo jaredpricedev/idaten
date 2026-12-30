@@ -8,6 +8,7 @@ import { openPanel, usePanel } from '@/state/panel'
 import { on } from '@/state/socket'
 import { addUsers, deleteMessage, get, markUnread, putMessages, react, saveMessage, set, type LocalMessage } from '@/state/store'
 import { ask, toast } from '@/ui'
+import { bookmarkFrom } from '@/ui/UltraMotion'
 
 export const fail = (e: unknown) => toast((e as Error)?.message || 'That did not work. Try again.', { error: true })
 export const patchMessage = (id: ID, p: Partial<LocalMessage>) => set((s) => (s.messages[id] ? { messages: { ...s.messages, [id]: { ...s.messages[id], ...p } } } : {}))
@@ -28,7 +29,10 @@ export function canEdit(m: Message) {
 export const canDelete = (m: Message, c?: MyChannel) => !m.deletedAt && !isWaiting(m) && !c?.archivedAt && (isMine(m) || !!c?.canManage)
 
 export const toggleReaction = (id: ID, emoji: string) => { const m = get().messages[id]; if (m) react(m, emoji).catch(fail) }
-export async function toggleSaved(m: Message) { try { await saveMessage(m, !m.saved); toast(m.saved ? 'Removed from saved.' : 'Saved for later.') } catch (e) { fail(e) } }
+export async function toggleSaved(m: Message, source?: HTMLElement) {
+  const fly = m.saved ? undefined : bookmarkFrom(m.id, source)
+  try { await saveMessage(m, !m.saved); fly?.(); toast(m.saved ? 'Removed from saved.' : 'Saved for later.') } catch (e) { fail(e) }
+}
 export async function remind(m: Message, at: Date) { try { await saveMessage(m, true, at.toISOString()); toast(`Reminder set for ${whenText(at)}.`) } catch (e) { fail(e) } }
 export async function togglePin(m: Message) {
   const on = !m.pinnedAt; patchMessage(m.id, { pinnedAt: on ? new Date().toISOString() : null })

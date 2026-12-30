@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Info, Bell, CircleUser, Copy, KeyRound, Keyboard, LogOut, MonitorSmartphone, Palette, SquareCheck, Upload } from 'lucide-react'
+import { PROFILES } from '@/shell/shortcuts'
+import { Macros } from './Macros'
+import { Workflow, Info, Bell, CircleUser, Copy, KeyRound, Keyboard, LogOut, MonitorSmartphone, Palette, SquareCheck, Upload } from 'lucide-react'
 import { api, upload, type List } from '@/api/client'
 import type { AccessToken, FileInfo, ID, JiraStatus, Me, Prefs } from '@/api/types'
 import { ask, Avatar, Button, Dialog, Empty, Field, Input, Pill, Select, Switch, toast } from '@/ui'
@@ -17,13 +19,13 @@ import { currentTeam } from '@/shell/nav'
 import { isDirect } from '@/shell/sections'
 import './settings.css'
 
-const TABS = [['profile', 'Profile', CircleUser], ['appearance', 'Appearance', Palette], ['notifications', 'Notifications', Bell], ['sessions', 'Signed-in devices', MonitorSmartphone], ['tokens', 'Access tokens', KeyRound], ['jira', 'Jira account', SquareCheck], ['keyboard', 'Keyboard', Keyboard], ['about', 'About', Info]] as const
+const TABS = [['profile', 'Profile', CircleUser], ['appearance', 'Appearance', Palette], ['notifications', 'Notifications', Bell], ['sessions', 'Signed-in devices', MonitorSmartphone], ['tokens', 'Access tokens', KeyRound], ['jira', 'Jira account', SquareCheck], ['macros', 'Command macros', Workflow], ['keyboard', 'Keyboard', Keyboard], ['about', 'About', Info]] as const
 export function SettingsView({ tab = 'profile' }: { tab?: string }) {
   const jira = useStore((s) => !!s.settings?.jiraEnabled), guest = useStore((s) => !!s.me?.isGuest); const list = TABS.filter(([k]) => (k !== 'jira' || jira) && (k !== 'tokens' || !guest)); const cur = list.find(([k]) => k === tab); const nav = useRef<HTMLElement>(null)
   useEffect(() => { nav.current?.querySelector('[aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' }) }, [tab])
   return <><header className="view-head"><h1 className="grow">Settings</h1><Button small kind="quiet" onClick={() => void signOut()}><LogOut size={15} aria-hidden />Sign out</Button></header>
     <div className="set"><nav ref={nav} className="set-nav" aria-label="Settings">{list.map(([k, n, I]) => <a key={k} href={'/settings/' + k} aria-current={k === cur?.[0] ? 'page' : undefined} onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); go('/settings/' + k) }}><I size={17} aria-hidden />{n}</a>)}</nav>
-      <div className="set-body scroll" key={cur?.[0]}>{!cur ? <Empty title="There is no such setting">Pick one from the list.</Empty> : <div className="set-page"><h2>{cur[1]}</h2>{cur[0] === 'profile' && <Profile />}{cur[0] === 'appearance' && <Appearance />}{cur[0] === 'notifications' && <Notifications />}{cur[0] === 'sessions' && <Sessions />}{cur[0] === 'tokens' && <Tokens />}{cur[0] === 'jira' && <Jira />}{cur[0] === 'about' && <About />}{cur[0] === 'keyboard' && <KeyList />}</div>}</div></div></>
+      <div className="set-body scroll" key={cur?.[0]}>{!cur ? <Empty title="There is no such setting">Pick one from the list.</Empty> : <div className="set-page"><h2>{cur[1]}</h2>{cur[0] === 'profile' && <Profile />}{cur[0] === 'appearance' && <Appearance />}{cur[0] === 'notifications' && <Notifications />}{cur[0] === 'sessions' && <Sessions />}{cur[0] === 'tokens' && <Tokens />}{cur[0] === 'jira' && <Jira />}{cur[0] === 'about' && <About />}{cur[0] === 'macros' && <Macros />}{cur[0] === 'keyboard' && <KeyList />}</div>}</div></div></>
 }
 const save = (p: Prefs) => void savePrefs(p).catch(fail)
 function Row({ name, note, children }: { name: string; note?: ReactNode; children: ReactNode }) { return <div className="set-row"><span className="grow"><b>{name}</b>{note && <span className="small muted sh-block">{note}</span>}</span>{children}</div> }
@@ -54,8 +56,14 @@ function Appearance() {
   const p = useMe().prefs
   return <div className="sh-form"><Row name="Theme"><Choice name="Theme" value={p.theme ?? 'system'} items={[['system', 'Same as device'], ['light', 'Light'], ['dark', 'Dark']]} onChange={(theme) => save({ theme })} /></Row>
     <Row name="Density" note="Compact fits more channels and messages on the screen."><Choice name="Density" value={p.density ?? 'comfortable'} items={[['comfortable', 'Comfortable'], ['compact', 'Compact']]} onChange={(density) => save({ density })} /></Row>
+    <Row name="Ultra mode" note="Bring landscapes, reactions and transitions to life. Explore the map of a thread from its header."><Switch label="Ultra mode" checked={!!p.ultra} onChange={(ultra) => save({ ultra })} /></Row>
+    {p.ultra && <>
+      <Row name="Pause animations" note="Reduced motion on your device and Incident mode also pause Ultra motion."><Switch label="Pause animations" checked={!!p.ultraPaused} onChange={(ultraPaused) => save({ ultraPaused })} /></Row>
+      <Row name="Confirmation sounds" note="A short tone when you finish a Catch up item. Silent during quiet hours, Deep Work and Incident mode."><Switch label="Confirmation sounds" checked={!!p.ultraSounds} onChange={(ultraSounds) => save({ ultraSounds })} /></Row>
+    </>}
     <Row name="Landscape illustrations" note="Show scenery for teams, channels and empty lists."><Switch label="Landscape illustrations" checked={p.landscapes !== false} onChange={(landscapes) => save({ landscapes })} /></Row>
     <Row name="Clock"><Choice name="Clock" value={p.clock24 ? '24' : '12'} items={[['12', '2:30 PM'], ['24', '14:30']]} onChange={(v) => save({ clock24: v === '24' })} /></Row><h3>Messages</h3>
+    <Row name="Undo send" note="Hold ordinary messages before sending. Urgent posts, scheduled posts and slash commands skip this delay."><Select aria-label="Undo send" value={p.undoSendSeconds ?? 0} onChange={(e) => save({ undoSendSeconds: Number(e.target.value) })}>{[0, 5, 10, 15, 30].map((v) => <option key={v} value={v}>{v ? v + ' seconds' : 'Off'}</option>)}</Select></Row>
     <Row name="Enter sends the message" note="When off, Enter starts a new line and Ctrl+Enter sends."><Switch label="Enter sends the message" checked={p.enterSends !== false} onChange={(enterSends) => save({ enterSends })} /></Row>
     <Row name="Follow threads I reply in"><Switch label="Follow threads I reply in" checked={p.threadFollowOnReply !== false} onChange={(threadFollowOnReply) => save({ threadFollowOnReply })} /></Row>
     <Row name="Show who joins and leaves"><Switch label="Show who joins and leaves" checked={p.showJoinMessages !== false} onChange={(showJoinMessages) => save({ showJoinMessages })} /></Row></div>
@@ -68,6 +76,8 @@ function Notifications() {
   const quiet = (x: Partial<typeof q>) => save({ quietHours: { ...q, ...x } })
   return <div className="sh-form">
     {perm !== 'granted' && (p.notifyDesktop ?? 'mentions') !== 'none' && <div className="sh-note"><p>{perm === 'denied' ? 'This browser is blocking notifications for Idaten. Allow them in the site settings beside the address.' : 'This browser has not been allowed to show notifications yet.'}</p>{perm === 'default' && <Button small kind="primary" onClick={() => void Notification.requestPermission().then(setPerm)}>Allow notifications</Button>}</div>}
+    <Row name="Focus profile" note={PROFILES.find(([v]) => v === (p.focusProfile ?? 'available'))?.[2]}><Select aria-label="Focus profile" value={p.focusProfile ?? 'available'} onChange={(e) => save({ focusProfile: e.target.value as Prefs['focusProfile'] })}>{PROFILES.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</Select></Row>
+    <p className="muted small">Focus profiles affect open tabs. Your notification permissions, muted channels, quiet hours, push and email settings stay in place.</p>
     <Row name="On this device" note="While Idaten is open in a tab."><Select aria-label="On this device" value={p.notifyDesktop ?? 'mentions'} onChange={(e) => save({ notifyDesktop: e.target.value as Level })}>{LEVELS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</Select></Row>
     <Row name="Push" note="When you are not using Idaten. Turn it on for each browser or phone below."><Select aria-label="Push" value={p.notifyPush ?? 'mentions'} onChange={(e) => save({ notifyPush: e.target.value as Level })}>{LEVELS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</Select></Row>
     <Device />

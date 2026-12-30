@@ -230,6 +230,11 @@ func (s *messages) move(c *core.Ctx) error {
 			pinned_at=CASE WHEN channel_id=$2 THEN pinned_at END, pinned_by=CASE WHEN channel_id=$2 THEN pinned_by END WHERE id=ANY($1)`, all, dst.Channel.ID, regroup, head, origin); err != nil {
 			return err
 		}
+		// A pending follow-up stays with its message even after a split or merge.
+		if _, err := tx.Exec(ctx, `UPDATE saved_messages s SET reply_target=COALESCE(m.root_id,CASE WHEN $2 THEN m.channel_id ELSE m.id END)
+			FROM messages m WHERE s.message_id=m.id AND m.id=ANY($1) AND s.reply_target IS NOT NULL`, all, dst.Channel.Kind == "dm"); err != nil {
+			return err
+		}
 		if !same {
 			for _, sql := range []string{
 				`UPDATE files SET channel_id=$2 WHERE message_id=ANY($1)`,

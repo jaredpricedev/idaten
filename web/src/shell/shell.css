@@ -158,3 +158,24 @@
 @container (height < 54px) { .side-scene .landscape { display: none; } }
 .view-head > .landscape { width: 146px; align-self: end; margin: 0 var(--s3) -6px; clip-path: polygon(0 100%, 13% 55%, 16% 0, 86% 0, 90% 62%, 100% 100%); }
 @media (max-width: 760px), (forced-colors: active) { .view-head > .landscape { display: none; } }
+
+.side-parked { flex: none; margin: 0 8px 4px 0; width: calc(100% - 8px); }
+.side-parked .side-count { margin-left: auto; }
+.incident-strip { display: flex; align-items: center; gap: var(--s2); padding: 4px 12px; color: var(--danger); background: var(--danger-soft); border-bottom: 1px solid var(--line); font-size: var(--t-sm); }
+.incident-strip b { white-space: nowrap; }
+.incident-strip .incident-catch { margin-left: auto; }
+.incident-strip button { color: var(--ink); }
+[data-incident='on'] .landscape { display: none !important; }
+[data-incident='on'] .cu-row:has(.cu-urgent) { box-shadow: inset 3px 0 var(--danger); }
+[data-incident='on'] .msg:has(.alert-bar) { background-color: var(--accent-soft); }
+@media (max-width: 690px) {
+  .incident-alerts span span { display: none; }
+}
+@media (max-width: 540px) {
+  .incident-strip { padding: 3px 6px; gap: 2px; }
+  .incident-strip .btn { padding: 4px 6px; }
+  .incident-strip > svg, .incident-strip .btn svg, .incident-strip .incident-catch { display: none; }
+  .incident-strip b { margin-right: auto; }
+  .incident-strip:has(.incident-alerts) b { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .incident-strip .incident-alerts { margin-right: auto; }
+}

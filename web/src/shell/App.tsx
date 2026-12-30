@@ -1,6 +1,7 @@
 import { Component, lazy, Suspense, useEffect, useRef, type ComponentType, type ReactNode } from 'react'
 import { Route, Router, Switch, Redirect, useLocation } from 'wouter'
 import { Bell, CircleUser, KanbanSquare, List, MessagesSquare } from 'lucide-react'
+import { DelayedSends } from '@/chat/DelayedSends'
 import { AskHost, Button, Empty, Flag, Skeleton, TipProvider, Toasts } from '@/ui'
 import { api } from '@/api/client'
 import type { Me } from '@/api/types'
@@ -17,6 +18,7 @@ import { Dialogs } from './Dialogs'
 import { SignIn, Terms } from './SignIn'
 import { PHONE, useMedia, Wait } from './hooks'
 import { closeDrawer, currentTeam, go, openDrawer, step, switchTeam, useNav, visited } from './nav'
+import { IncidentBar } from './Modes'
 import { startNotifications } from './notify'
 import { recover } from './recover'
 import './shell.css'
@@ -45,14 +47,19 @@ const Walk = part(() => import('@/guide/Walk'), 'Walk')
 const PracticeBar = part(() => import('@/practice/Bar'), 'PracticeBar')
 
 export function App() {
-  const phase = useStore((s) => s.phase), error = useStore((s) => s.error), me = useStore((s) => s.me), theme = useStore((s) => s.me?.prefs.theme), density = useStore((s) => s.me?.prefs.density)
-  useEffect(() => { applyPrefs(); const m = matchMedia('(prefers-color-scheme: dark)'); m.addEventListener('change', applyPrefs); return () => m.removeEventListener('change', applyPrefs) }, [theme, density])
+  const phase = useStore((s) => s.phase), error = useStore((s) => s.error), me = useStore((s) => s.me)
+  useEffect(() => {
+    applyPrefs()
+    const media = [matchMedia('(prefers-color-scheme: dark)'), matchMedia('(prefers-reduced-motion: reduce)')]
+    media.forEach((m) => m.addEventListener('change', applyPrefs))
+    return () => media.forEach((m) => m.removeEventListener('change', applyPrefs))
+  }, [me?.prefs])
   return <TipProvider>
     <Marked>{phase === 'loading' ? <div className="boot"><Wait lines={8} /></div>
       : phase === 'failed' ? <Empty title="Idaten could not start" action={<Button kind="primary" onClick={() => { useStore.setState({ phase: 'loading' }); void start() }}>Try again</Button>}>{error}</Empty>
       : phase === 'signed-out' ? <SignIn />
       : me?.termsRequired ? <Terms terms={me.termsRequired} /> : <Workspace />}</Marked>
-    <Toasts /><AskHost />
+    <Toasts /><AskHost /><DelayedSends />
   </TipProvider>
 }
 
@@ -60,7 +67,7 @@ function Workspace() {
   const panel = usePanel((s) => s.panel), link = useLink((s) => s.state); const phone = useMedia(PHONE), guide = useGuide((s) => s.on), example = useGuide((s) => s.example)
   useEffect(startNotifications, []); useShortcuts(); useZone(); usePhoneHistory(phone)
   return <Router><div className="app" data-panel={panel ? '' : undefined}>
-    <div className="sh-notices">{inPractice && <Suspense><PracticeBar /></Suspense>}<Banners />{link === 'offline' && <div className="sh-offline" role="status">Reconnecting. Messages you send now go out when the connection is back.</div>}</div>
+    <div className="sh-notices">{inPractice && <Suspense><PracticeBar /></Suspense>}<Banners /><IncidentBar />{link === 'offline' && <div className="sh-offline" role="status">Reconnecting. Messages you send now go out when the connection is back.</div>}</div>
     <Sidebar /><Track />
     <main className="main" id="main" tabIndex={-1}><Safe><Suspense key={example} fallback={<Wait />}><Switch>
       <Route path="/"><Redirect to="/catch-up" replace state={{ landed: true }} /></Route>
@@ -72,7 +79,7 @@ function Workspace() {
       <Route><Empty title="There is nothing at this address">Pick a channel on the left, or check the link.</Empty></Route>
     </Switch></Suspense></Safe></main>
     {panel && <aside className="panel" aria-label="Details" onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); openPanel(null) } }}><Safe key={JSON.stringify(panel)}><Suspense fallback={<Skeleton />}>
-      {panel.kind === 'thread' && <ThreadPanel key={panel.rootId} rootId={panel.rootId} focusId={panel.focusId} />}{panel.kind === 'channel' && <ChannelPanel key={panel.channelId} channelId={panel.channelId} tab={panel.tab} />}{panel.kind === 'user' && <UserPanel key={panel.userId} userId={panel.userId} />}{panel.kind === 'jira' && <JiraPanel key={panel.key} issueKey={panel.key} />}{panel.kind === 'run' && <RunPanel key={panel.runId} runId={panel.runId} />}{panel.kind === 'running' && <RunningPanel key={panel.environment + panel.app + panel.teamId} teamId={panel.teamId} environment={panel.environment} app={panel.app} />}
+      {panel.kind === 'thread' && <ThreadPanel key={panel.rootId} rootId={panel.rootId} focusId={panel.focusId} offset={panel.offset} />}{panel.kind === 'channel' && <ChannelPanel key={panel.channelId} channelId={panel.channelId} tab={panel.tab} />}{panel.kind === 'user' && <UserPanel key={panel.userId} userId={panel.userId} />}{panel.kind === 'jira' && <JiraPanel key={panel.key} issueKey={panel.key} />}{panel.kind === 'run' && <RunPanel key={panel.runId} runId={panel.runId} />}{panel.kind === 'running' && <RunningPanel key={panel.environment + panel.app + panel.teamId} teamId={panel.teamId} environment={panel.environment} app={panel.app} />}
     </Suspense></Safe></aside>}
     {phone && <BottomBar />}
     <Suspense><Safe quiet><CallDock /></Safe></Suspense><Dialogs /><SectionName /><MuteDialog />{guide && <Suspense><Safe quiet><Guide /></Safe></Suspense>}{practice?.walk && !guide && <Suspense><Safe quiet><Walk /></Safe></Suspense>}

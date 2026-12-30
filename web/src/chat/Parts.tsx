@@ -4,6 +4,7 @@ import { Component, Suspense, lazy, useEffect, useState, type ComponentType, typ
 import { api, Failure } from '@/api/client'
 import type { Attachment, ChannelMember, Message, MessageProps } from '@/api/types'
 import { Emoji } from '@/lib/emoji'
+import { useReactionRipple } from '@/ui/UltraMotion'
 import { Markdown, appPath, plainText } from '@/lib/markdown'
 import { clock, full, stamp } from '@/lib/time'
 import { allReplies, newReplies } from '@/state/changes'
@@ -77,8 +78,9 @@ export function Previews({ list }: { list: NonNullable<MessageProps['previews']>
 const nameList = (l: string[]) => (l.length < 2 ? l[0] : l.slice(0, -1).join(', ') + ' and ' + l.at(-1))
 export function Reactions({ m, pick }: { m: Message; pick: (el: HTMLElement) => void }) {
   const me = useMe().id
+  const group = useReactionRipple(m.reactions)
   if (!m.reactions.length) return null
-  return <div className="reacts" role="group" aria-label="Reactions">{m.reactions.map((r) => { const mine = r.userIds.includes(me)
+  return <div ref={group} className="reacts" role="group" aria-label="Reactions">{m.reactions.map((r) => { const mine = r.userIds.includes(me)
     return <Tip key={r.emoji} text={<Who ids={r.userIds} emoji={r.emoji} />}><button type="button" className="react" aria-pressed={mine} aria-label={`${r.emoji.replaceAll('_', ' ')}, ${r.userIds.length}${mine ? ', including you' : ''}`} onClick={() => toggleReaction(m.id, r.emoji)}><Emoji name={r.emoji} size={16} /><span className="num" aria-hidden>{r.userIds.length}</span></button></Tip> })}
     <button type="button" className="react add" aria-label="Add a reaction" onClick={(e) => pick(e.currentTarget)}><SmilePlus size={16} aria-hidden /></button></div>
 }
