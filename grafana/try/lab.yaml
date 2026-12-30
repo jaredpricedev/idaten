@@ -1,0 +1,93 @@
+# Grafana with the trial plugin, on k3s. The plugin lies in /opt/quirk-quirk-app on every node that may run Grafana.
+# First: kubectl create namespace graf, and a secret "trial" there with the keys admin (Grafana's admin password) and
+# key (32 random bytes in base64).
+apiVersion: v1
+kind: Service
+metadata: {name: grafana, namespace: graf}
+spec: {selector: {app: grafana}, ports: [{port: 3000}]}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: grafana, namespace: graf}
+spec:
+  tls: [{hosts: [grafana.test]}]
+  rules: [{host: grafana.test, http: {paths: [{path: /, pathType: Prefix, backend: {service: {name: grafana, port: {number: 3000}}}}]}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: pg, namespace: graf}
+spec: {selector: {app: pg}, ports: [{port: 5432}]}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: pg-init, namespace: graf}
+data: {grafana.sql: "CREATE DATABASE grafana;"}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: pg, namespace: graf}
+spec:
+  selector: {matchLabels: {app: pg}}
+  template:
+    metadata: {labels: {app: pg}}
+    spec:
+      containers:
+      - name: pg
+        image: postgres:16-alpine
+        env: [{name: POSTGRES_USER, value: idaten}, {name: POSTGRES_DB, value: idaten}, {name: POSTGRES_HOST_AUTH_METHOD, value: trust}]
+        readinessProbe: {exec: {command: [pg_isready, -U, idaten]}, periodSeconds: 3}
+        volumeMounts: [{name: init, mountPath: /docker-entrypoint-initdb.d}]
+      volumes: [{name: init, configMap: {name: pg-init}}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: app, namespace: graf}
+data:
+  app.yaml: |
+    apiVersion: 1
+    apps:
+    - type: quirk-quirk-app
+      org_id: 1
+      disabled: false
+      jsonData:
+        idaten:
+          PUBLIC_URL: https://grafana.test/a/quirk-quirk-app/chat
+          STORAGE_PATH: /files
+          DATABASE_MAX_CONNS: "10"
+      secureJsonData:
+        idatenDatabaseUrl: $IDATEN_DB
+        idatenEncryptionKey: $IDATEN_KEY
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: grafana, namespace: graf}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: grafana}}
+  template:
+    metadata: {labels: {app: grafana}}
+    spec:
+      nodeSelector: {kubernetes.io/hostname: node-02}
+      containers:
+      - name: grafana
+        image: grafana/grafana:13.2.4
+        env:
+        - {name: GF_SERVER_ROOT_URL, value: "https://grafana.test/"}
+        - {name: GF_DATABASE_URL, value: "postgres://idaten@pg:5432/grafana?sslmode=disable"}
+        - {name: GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS, value: quirk-quirk-app}
+        - {name: GF_PLUGINS_PREINSTALL_DISABLED, value: "true"}
+        - {name: GF_ANALYTICS_REPORTING_ENABLED, value: "false"}
+        - {name: GF_SECURITY_ADMIN_PASSWORD, valueFrom: {secretKeyRef: {name: trial, key: admin}}}
+        - {name: IDATEN_DB, value: "postgres://idaten@pg:5432/idaten?sslmode=disable"}
+        - {name: IDATEN_KEY, valueFrom: {secretKeyRef: {name: trial, key: key}}}
+        ports: [{containerPort: 3000}]
+        readinessProbe: {httpGet: {path: /api/health, port: 3000}, periodSeconds: 3}
+        resources: {limits: {memory: 1Gi}}
+        volumeMounts:
+        - {name: plugin, mountPath: /var/lib/grafana/plugins/quirk-quirk-app, readOnly: true}
+        - {name: app, mountPath: /etc/grafana/provisioning/plugins}
+        - {name: files, mountPath: /files}
+      volumes:
+      - {name: plugin, hostPath: {path: /opt/quirk-quirk-app}}
+      - {name: app, configMap: {name: app}}
+      - {name: files, emptyDir: {}}
