@@ -1,0 +1,6 @@
+{
+  "name": "chat-shell",
+  "private": true,
+  "scripts": { "build": "esbuild module.tsx --bundle --format=cjs --jsx=transform --external:react --external:react-dom --external:@grafana/data --external:@grafana/runtime --external:@grafana/ui --loader:.json=json --outfile=out.js && node wrap.mjs" },
+  "devDependencies": { "esbuild": "^0.27.0" }
+}
