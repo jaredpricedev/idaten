@@ -1,0 +1,3 @@
+FROM python:3.12-alpine
+RUN pip install --no-cache-dir websocket-client==1.8.0
+COPY dana.py keeper.py /app/

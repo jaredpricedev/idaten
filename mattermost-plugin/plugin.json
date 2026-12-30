@@ -1,0 +1,18 @@
+{
+  "id": "com.jaredpricedev.upgrades",
+  "name": "Upgrades and tickets",
+  "description": "Tracks upgrade paths from ticket to production and shows whose turn it is, with Jira tickets in the same side panel.",
+  "homepage_url": "https://github.com/jaredpricedev/muster/tree/main/mattermost-plugin",
+  "support_url": "https://github.com/jaredpricedev/muster/issues",
+  "version": "0.1.0",
+  "min_server_version": "10.11.0",
+  "server": {"executables": {"linux-amd64": "server/dist/plugin-linux-amd64", "linux-arm64": "server/dist/plugin-linux-arm64"}},
+  "webapp": {"bundle_path": "webapp/dist/main.js"},
+  "settings_schema": {
+    "header": "Upgrade paths work without Jira. Set both fields to turn on tickets.",
+    "settings": [
+      {"key": "JiraURL", "display_name": "Jira address", "type": "text", "help_text": "Such as https://jira.example.mil. Leave it empty to run without Jira.", "placeholder": "https://jira.example.mil"},
+      {"key": "EncryptionKey", "display_name": "Encryption key", "type": "generated", "secret": true, "help_text": "Protects the Jira tokens that people link. Choose Regenerate once. A new key means everybody links their account again."}
+    ]
+  }
+}
