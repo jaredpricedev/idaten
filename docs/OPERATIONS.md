@@ -64,6 +64,24 @@ helm -n idaten test idaten
 
 If a setting is missing, misspelled or does not fit the cluster, Helm lists every problem at once and installs nothing. If a secret is missing, the notes after the install say which key, with the command to add it; the pods wait for it and then start. With Flux, start from `deploy/flux/release.yaml`.
 
+**Coming from the chart called muster.** The chart names its objects after itself, so an upgrade in place would start with an empty database. Helm therefore refuses it and changes nothing. The database and the files outlive the old release, and the new one takes them over. People cannot sign in between steps 2 and 4. In the example the old release is `chat` in the namespace `chat`.
+
+1. Make a backup of the database, and check that it can be read.
+2. Remove the old release: `helm -n chat uninstall chat --wait`. Helm lists what it kept: the CloudNativePG cluster `chat-muster-db`, and the claim `chat-muster-files` if files are on a volume.
+3. In `values.yaml`, point at what was kept, and leave out `cnpg`:
+
+   ```yaml
+   database: {existingSecret: chat-muster-db-app}               # written by CloudNativePG
+   networkPolicy: {databaseSelector: {cnpg.io/cluster: chat-muster-db}}
+   storage: {driver: disk, disk: {existingClaim: chat-muster-files}}   # only if files are on a volume
+   secret: {existingSecret: muster}                             # the secret you made; its keys keep their names
+   ```
+
+4. Install under the same release name: `helm -n chat upgrade --install chat … -f values.yaml`.
+5. Sign in and open an old message with a file.
+
+From now on the database cluster is yours to look after: change its size, version and backups on the object itself. A trial (`trial.enabled`) keeps nothing when it is removed, so copy its database out first if you need it.
+
 **A smaller image.** `--build-arg RUNTIME_IMAGE=scratch` leaves out the operating system: half the size, and nothing in it for a scanner to report but Idaten itself. It needs the `/tmp` that the chart provides, and has no shell for `kubectl exec`; `kubectl exec … -- idaten` still works.
 
 ## Behavior worth knowing

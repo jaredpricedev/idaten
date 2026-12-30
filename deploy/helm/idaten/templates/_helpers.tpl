@@ -5,6 +5,11 @@ Values that came with a later chart are read as (.Values.x).y, so that --reuse-v
 {{- define "idaten.prepare" -}}
 {{- $v := .Values -}}
 {{- $trial := ($v.trial).enabled -}}
+{{- /* The chart used to be called muster and named its objects after itself. In place, this one would start with an empty database and no files. */ -}}
+{{- $old := (contains "muster" .Release.Name | ternary .Release.Name (printf "%s-muster" .Release.Name)) | trunc 53 | trimSuffix "-" -}}
+{{- if eq "muster" (dig "metadata" "labels" "app.kubernetes.io/name" "" (lookup "apps/v1" "Deployment" .Release.Namespace $old)) -}}
+{{- fail (printf "\n\nThis release was installed under the chart's old name, muster. Upgrading it in place would start with an empty database and no files, so nothing was changed.\nThe way across is in docs/OPERATIONS.md, under \"Coming from the chart called muster\".\n") -}}
+{{- end -}}
 {{- $_ := set $v "publicUrl" ($v.publicUrl | trimSuffix "/") -}}
 {{- if $trial -}}
 {{- $name := include "idaten.name" . -}}
