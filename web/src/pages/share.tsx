@@ -1,3 +1,4 @@
+import { address } from '@/lib/host'
 import { useState } from 'react'
 import { api } from '@/api/client'
 import type { Page } from '@/api/types'
@@ -14,7 +15,7 @@ export function ShareDialog({ page, onClose }: { page: Page; onClose: () => void
   const [busy, setBusy] = useState(false)
   const share = async () => {
     setBusy(true)
-    const link = `[${page.title.replace(/[[\]]/g, '')}](${location.origin}${pagePath(page)})`
+    const link = `[${page.title.replace(/[[\]]/g, '')}](${address(pagePath(page))})`
     try {
       await api.post(`/channels/${to}/messages`, { body: note.trim() ? `${note.trim()}\n${link}` : link, clientId: crypto.randomUUID() })
       toast('Page shared'); onClose()

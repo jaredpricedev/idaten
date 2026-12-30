@@ -1,10 +1,11 @@
 // The live connection. It resumes from the last event id, so a dropped link or a server restart loses nothing.
+import { API, host } from '@/lib/host'
 import { create } from 'zustand'
 import { inPractice } from '@/practice/on'
 type Handler = (d: any, id?: number) => void
 const handlers = new Map<string, Set<Handler>>()
 export const useLink = create<{ state: 'connecting' | 'live' | 'offline'; since: number; connId: string }>(() => ({ state: 'connecting', since: 0, connId: '' }))
-let ws: WebSocket | null = null, last = 0, tries = 0, timer = 0, stopped = true, lastSeen = 0, refetch: () => Promise<number> = async () => 0
+let ws: Pick<WebSocket, 'readyState' | 'send' | 'close' | 'onmessage' | 'onclose'> | null = null, last = 0, tries = 0, timer = 0, stopped = true, lastSeen = 0, refetch: () => Promise<number> = async () => 0
 
 /** Subscribe to an event type; returns the unsubscribe function. */
 export function on(type: string, h: Handler) { let s = handlers.get(type); if (!s) handlers.set(type, (s = new Set())); s.add(h); return () => { s.delete(h) } }
@@ -15,8 +16,8 @@ export function disconnect() { stopped = true; clearTimeout(timer); ws?.close();
 
 function open() {
   clearTimeout(timer); if (stopped) return
-  const s = new WebSocket(location.origin.replace(/^http/, 'ws') + '/api/v1/ws?since=' + last); ws = s
-  s.onmessage = async (m) => {
+  const s = host ? host.live(last) : new WebSocket(location.origin.replace(/^http/, 'ws') + API + '/ws?since=' + last); ws = s
+  s.onmessage = async (m: MessageEvent) => {
     lastSeen = Date.now()
     const f = JSON.parse(m.data) as { id?: number; t: string; d: any }
     if (f.id) { if (f.id <= last) return; last = f.id }
@@ -25,7 +26,7 @@ function open() {
     if (f.t === 'drain') { clearTimeout(timer); timer = window.setTimeout(swap, f.d.delayMs); return }
     emit(f.t, f.d, f.id)
   }
-  s.onclose = (e) => { if (ws !== s) return; ws = null; if (e.code === 4401) { emit('signed-out', null); return } retry() }
+  s.onclose = (e: CloseEvent) => { if (ws !== s) return; ws = null; if (e.code === 4401) { emit('signed-out', null); return } retry() }
 }
 async function gap() { try { last = Math.max(last, await refetch()) } catch { retry() } }
 /** Planned restart: move over quietly, without showing "offline". */

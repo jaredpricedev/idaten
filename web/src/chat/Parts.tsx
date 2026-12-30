@@ -1,4 +1,5 @@
 // The pieces under a message's text.
+import { API } from '@/lib/host'
 import { Check, CircleCheck, CornerUpRight, Eye, Flame, Phone, SmilePlus, Stamp, ListChecks, Milestone } from 'lucide-react'
 import { Component, Suspense, lazy, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { api, Failure } from '@/api/client'
@@ -66,7 +67,7 @@ export function Attachments({ list }: { list: Attachment[] }) {
       {a.title && <div className="att-title"><Go href={a.title_link}>{a.title}</Go></div>}
       {a.text ? <Markdown text={a.text} /> : !a.title && !a.fields?.length && a.fallback ? <p>{a.fallback}</p> : null}
       {!!a.fields?.length && <dl className="att-fields">{a.fields.map((f, n) => <div key={n} className={cx(!f.short && 'wide')}><dt>{f.title}</dt><dd><Markdown text={String(f.value ?? '')} /></dd></div>)}</dl>}
-      {a.image_url && (appPath(a.image_url) || a.image_url.startsWith('/api/v1/') ? <img className="att-img" src={a.image_url} alt={a.title || a.fallback || 'Attached picture'} loading="lazy" /> : <a href={/^https?:/.test(a.image_url) ? a.image_url : undefined} target="_blank" rel="noopener noreferrer">Open picture</a>)}
+      {a.image_url && (appPath(a.image_url) || a.image_url.startsWith(API + '/') ? <img className="att-img" src={a.image_url} alt={a.title || a.fallback || 'Attached picture'} loading="lazy" /> : <a href={/^https?:/.test(a.image_url) ? a.image_url : undefined} target="_blank" rel="noopener noreferrer">Open picture</a>)}
       {a.footer && <div className="att-foot">{!a.title && a.title_link ? <Go href={a.title_link}>{a.footer}</Go> : a.footer}</div>}
     </div></div>)}</div>
 }

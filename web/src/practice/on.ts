@@ -1,6 +1,7 @@
 // The practice space: the same interface over a team that is made up. While it is on, nothing is asked of the server and
 // nothing is sent to it; `server.ts` answers in its place, in this tab only. A reload is what turns it on and off, so
 // that nothing of one side is left in the other.
+import { visit } from '@/lib/host'
 import type { Me, PublicSettings } from '@/api/types'
 
 export interface Entry { me: Pick<Me, 'username' | 'displayName' | 'title' | 'timezone' | 'prefs'>; settings: PublicSettings | null; back: string; walk: string | null; around?: boolean }
@@ -13,8 +14,8 @@ export const inPractice = !!practice
 export const MADE_UP = '00000000-0000-7000-8000-'
 export const isMadeUp = (id: string | null | undefined) => !!id?.startsWith(MADE_UP)
 
-export function enter(e: Entry, path: string) { sessionStorage.setItem(KEY, JSON.stringify(e)); location.assign(path) }
-export function leave() { const back = read()?.back || '/'; sessionStorage.removeItem(KEY); location.assign(back) }
+export function enter(e: Entry, path: string) { sessionStorage.setItem(KEY, JSON.stringify(e)); visit(path) }
+export function leave() { const back = read()?.back || '/'; sessionStorage.removeItem(KEY); visit(back) }
 /** What the entry says from the next reload on, such as the walkthrough that starts then. */
 export function next(p: Partial<Entry>, path: string) { const e = read(); if (e) enter({ ...e, ...p }, path) }
 

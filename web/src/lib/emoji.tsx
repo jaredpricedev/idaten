@@ -1,4 +1,5 @@
 // Emoji by shortcode: built-in names (Slack, Mattermost and GitHub sets) plus the site's own pictures.
+import { API } from '@/lib/host'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import github from 'emojibase-data/en/shortcodes/github.json'
 import iamcal from 'emojibase-data/en/shortcodes/iamcal.json'
@@ -28,7 +29,7 @@ export const renderEmoji = (name: string) => emojiChar(name) ?? `:${name}:`
 export function Emoji({ name, size = 18 }: { name: string; size?: number }) {
   const custom = useStore((s) => s.emoji[name]); const c = custom ? undefined : emojiChar(name)
   if (c) return <span className="emoji" role="img" aria-label={name} style={{ fontSize: size, width: size * 1.25 }}>{c}</span>
-  return custom ? <img className="emoji-img" src={`/api/v1/emoji/${encodeURIComponent(name)}?v=${custom}`} alt={`:${name}:`} style={{ width: size * 1.2, height: size * 1.2 }} /> : <span className="emoji-text">:{name}:</span>
+  return custom ? <img className="emoji-img" src={`${API}/emoji/${encodeURIComponent(name)}?v=${custom}`} alt={`:${name}:`} style={{ width: size * 1.2, height: size * 1.2 }} /> : <span className="emoji-text">:{name}:</span>
 }
 
 const RECENT = 'idaten.emoji.recent', TONE = 'idaten.emoji.tone'

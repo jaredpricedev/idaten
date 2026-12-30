@@ -1,5 +1,6 @@
 // Upgrade paths: where each version is on its way through the environments, and whose turn it is. Idaten writes down what
 // people agreed and what it can read. It approves, pauses and deploys nothing.
+import { address } from '@/lib/host'
 import { CalendarDays, ChevronLeft, Copy, ExternalLink, MoreHorizontal, Settings2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'wouter'
@@ -112,7 +113,7 @@ function UpgradeCard({ u, board, now, single, apply }: { u: Upgrade; board: Upgr
       {u.ticket && <Ticket name={u.ticket.key} title={u.ticket.title} status={u.ticket.status} />}
       {Object.entries(u.stageTickets).map(([s, t]) => <span key={s} className="small">{flow.stages.find((x) => x.id === s)?.name ?? s}: <Ticket name={t} outside /></span>)}
       <span className="up-end">{mine && <Flag label="Your turn" />}
-        <IconButton label="Copy as text" small onClick={() => void copy(brief(u, now, `${location.origin}/work/upgrades/${u.id}`))}><Copy size={16} /></IconButton>
+        <IconButton label="Copy as text" small onClick={() => void copy(brief(u, now, `${address('/work/upgrades/' + u.id)}`))}><Copy size={16} /></IconButton>
         <Menu align="end" trigger={<button type="button" className="icon-btn sm" aria-label="More"><MoreHorizontal size={17} /></button>} items={[
           { label: 'Change the path', onSelect: () => setPath(true), disabled: !!u.ended }, ...(u.messageId ? [{ label: 'Open its thread', onSelect: () => openPanel({ kind: 'thread' as const, rootId: u.messageId! }) }] : []),
           ...(u.ended ? [{ label: 'Open it again', onSelect: () => void send('reopen') }] : ['sep' as const, { label: 'Stop tracking', danger: true, onSelect: () => void stop() }])]} /></span>

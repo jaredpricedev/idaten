@@ -1,3 +1,4 @@
+import { API } from '@/lib/host'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Archive, CircleCheck, Download, Ellipsis, FileText, Link2, LogOut, Pencil, PinOff, Stamp, UserPlus, X } from 'lucide-react'
 import { api, type List } from '@/api/client'
@@ -49,7 +50,7 @@ function About({ c, joined }: { c: MyChannel; joined: boolean }) {
       {c.retentionDays !== null && <Fact name="Kept for">{c.retentionDays} days</Fact>}<Fact name="Created">{dayTime(c.createdAt)}{by && ` by ${displayName(by)}`}</Fact></dl>}
     <ReceiptSwitch c={c} joined={joined} />
     <div className="panel-acts">{c.canManage && !direct && <Button onClick={() => setEdit(true)}><Pencil size={15} />Edit channel</Button>}<Button onClick={() => void copyLink('/c/' + c.id)}><Link2 size={15} />Copy link</Button>
-      {c.canManage && !direct && <a className="btn" href={`/api/v1/channels/${c.id}/export?format=csv`} download><Download size={15} />Export messages</a>}
+      {c.canManage && !direct && <a className="btn" href={`${API}/channels/${c.id}/export?format=csv`} download><Download size={15} />Export messages</a>}
       {joined && !direct && <Button onClick={() => void leaveChannel(c.id).then((ok) => { if (ok) { openPanel(null); if (location.pathname.startsWith('/c/' + c.id)) go('/catch-up') } })}><LogOut size={15} />Leave</Button>}{c.canManage && !direct && c.slug !== 'general' && <Button kind="danger" onClick={() => void archive()}><Archive size={15} />{c.archivedAt ? 'Unarchive' : 'Archive'}</Button>}</div></div>
 }
 function EditChannel({ c, done }: { c: MyChannel; done: () => void }) {
@@ -115,14 +116,14 @@ function Settled({ x: { message: m, root } }: { x: Marked }) {
   return <div className={'sh-list-main sh-settled' + (k.ended ? ' past' : '')}><button className="sh-line" onClick={() => go('/m/' + m.id)}>{k.kind === 'answer' ? <CircleCheck size={15} aria-hidden /> : <Stamp size={15} aria-hidden />}<b className="truncate">{k.kind === 'answer' ? 'Answer' : k.ended ? 'Earlier decision' : 'Decision'} from {m.props.overrideName || displayName(u)}</b><time className="num">{stamp(m.createdAt)}</time></button>
     {asked && <p className="sh-asked truncate">{k.kind === 'answer' ? 'To' : 'In'} “<Suspense>{asked.split('\n')[0]}</Suspense>”</p>}<Suspense fallback={m.body}><Markdown text={m.body} compact /></Suspense>{k.ended && <p className="small muted">No longer stands since {stamp(k.ended)}.</p>}</div>
 }
-function Pinned({ m }: { m: Message }) { const u = useUser(m.userId); return <div className="sh-list-main"><button className="sh-line" onClick={() => go('/m/' + m.id)}><b className="truncate">{m.props?.overrideName || displayName(u)}</b><time className="num">{stamp(m.createdAt)}</time></button><Suspense fallback={m.body}><Markdown text={m.body} compact /></Suspense>{m.files.map((f) => <a key={f.id} className="small" href={'/api/v1/files/' + f.id} download={f.name}>{f.name}</a>)}</div> }
+function Pinned({ m }: { m: Message }) { const u = useUser(m.userId); return <div className="sh-list-main"><button className="sh-line" onClick={() => go('/m/' + m.id)}><b className="truncate">{m.props?.overrideName || displayName(u)}</b><time className="num">{stamp(m.createdAt)}</time></button><Suspense fallback={m.body}><Markdown text={m.body} compact /></Suspense>{m.files.map((f) => <a key={f.id} className="small" href={API + '/files/' + f.id} download={f.name}>{f.name}</a>)}</div> }
 
 interface ChannelFile { file: FileInfo; messageId: ID; userId: ID; createdAt: string }
 function FilesTab({ c }: { c: MyChannel }) {
   const [q, setQ] = useState(''); const dq = useDebounced(q.trim(), 150); const page = async (cursor?: string, s?: AbortSignal) => { const r = await api.get<List<ChannelFile>>(`/channels/${c.id}/files`, { q: dq, cursor }, s); need(r.items.map((f) => f.userId)); return r }; const l = useLoad((s) => page(undefined, s), [c.id, dq])
   return <div className="panel-pad"><Input type="search" aria-label="Find a file" placeholder="Find a file by name" value={q} onChange={(e) => setQ(e.target.value)} /><Load from={l}>{(d) => d.items.length ? <ul className="sh-list sh-tight">{d.items.map((f) => <FileRow key={f.file.id} f={f} />)}{d.nextCursor && <li className="sh-list-more"><Button onClick={() => page(d.nextCursor).then((r) => l.setData((x) => x && { ...r, items: [...x.items, ...r.items] })).catch(fail)}>Show more</Button></li>}</ul> : <p className="side-none">{dq ? `No file matches “${dq}”.` : 'Files shared in this channel are listed here.'}</p>}</Load></div>
 }
-function FileRow({ f }: { f: ChannelFile }) { const u = useUser(f.userId); return <li className="sh-list-row"><span className="cu-face">{f.file.hasThumb ? <img className="find-thumb" src={`/api/v1/files/${f.file.id}/thumb`} alt="" loading="lazy" /> : <FileText size={19} aria-hidden />}</span><button className="sh-list-main" title="Show the message" onClick={() => go('/m/' + f.messageId)}><b className="truncate">{f.file.name}</b><span className="small muted num">{bytes(f.file.size)} from {displayName(u)}, {stamp(f.createdAt)}</span></button><a className="icon-btn sm" aria-label={`Download ${f.file.name}`} href={'/api/v1/files/' + f.file.id} download={f.file.name}><Download size={16} /></a></li> }
+function FileRow({ f }: { f: ChannelFile }) { const u = useUser(f.userId); return <li className="sh-list-row"><span className="cu-face">{f.file.hasThumb ? <img className="find-thumb" src={`${API}/files/${f.file.id}/thumb`} alt="" loading="lazy" /> : <FileText size={19} aria-hidden />}</span><button className="sh-list-main" title="Show the message" onClick={() => go('/m/' + f.messageId)}><b className="truncate">{f.file.name}</b><span className="small muted num">{bytes(f.file.size)} from {displayName(u)}, {stamp(f.createdAt)}</span></button><a className="icon-btn sm" aria-label={`Download ${f.file.name}`} href={API + '/files/' + f.file.id} download={f.file.name}><Download size={16} /></a></li> }
 
 function Notify({ c }: { c: MyChannel }) {
   const def = useStore((s) => s.me?.prefs.notifyDesktop ?? 'mentions')

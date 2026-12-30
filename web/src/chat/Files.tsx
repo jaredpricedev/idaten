@@ -1,4 +1,5 @@
 // Files on a message: pictures with a viewer, players, text and PDF previews, and plain rows for the rest.
+import { API } from '@/lib/host'
 import * as D from '@radix-ui/react-dialog'
 import { ChevronLeft, ChevronRight, Download, ExternalLink, File, FileArchive, FileCode, FileText, X } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
@@ -7,7 +8,7 @@ import { bytes } from '@/lib/bytes'
 import { Markdown } from '@/lib/markdown'
 import { Button, Spinner, cx, focusBack } from '@/ui'
 
-export const fileUrl = (f: Pick<FileInfo, 'id'>) => '/api/v1/files/' + f.id
+export const fileUrl = (f: Pick<FileInfo, 'id'>) => API + '/files/' + f.id
 const TEXT = /\.(txt|log|md|csv|tsv|json|ya?ml|toml|ini|conf|cfg|env|sh|bash|go|py|js|ts|tsx|jsx|rs|java|c|h|cpp|rb|sql|xml|html|css|diff|patch|tf|hcl|rego|properties|service|dockerfile|crt|pem|csr)$/i
 export const kindOf = (f: FileInfo): 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'other' =>
   /^image\/(png|jpe?g|gif|webp|avif)$/.test(f.mime) ? 'image' : f.mime.startsWith('video/') ? 'video' : f.mime.startsWith('audio/') ? 'audio' : f.mime === 'application/pdf' ? 'pdf' : f.mime.startsWith('text/') || /json|yaml|toml/.test(f.mime) || TEXT.test(f.name) || /^(dockerfile|makefile)$/i.test(f.name) ? 'text' : 'other'

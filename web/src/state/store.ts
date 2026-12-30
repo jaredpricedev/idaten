@@ -1,5 +1,6 @@
 // All shared client state. Components read with useStore(selector) and change things through the functions below,
 // so socket events and local actions meet in one place.
+import { API, host } from '@/lib/host'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { api, Failure, setSignedOut } from '@/api/client'
@@ -72,7 +73,7 @@ export async function start() {
     })
   } catch (e) { if ((e as Failure).status === 401) set({ phase: 'signed-out' }); else set({ phase: 'failed', error: (e as Error).message }) }
 }
-export async function signOut() { if (inPractice) return leave(); const r = await api.post<{ redirect: string }>('/auth/logout'); disconnect(); sessionStorage.setItem('idaten.signed-out', '1'); location.assign(r?.redirect || '/') }
+export async function signOut() { if (inPractice) return leave(); if (host) return host.leave(); const r = await api.post<{ redirect: string }>('/auth/logout'); disconnect(); sessionStorage.setItem('idaten.signed-out', '1'); location.assign(r?.redirect || '/') }
 
 // ───── people
 const wanted = new Set<ID>(); let wantTimer = 0
@@ -87,7 +88,7 @@ const samePerson = (a: User, b: User) => (Object.keys(b) as (keyof User)[]).ever
 export const addUsers = (l: User[]) => { const { users } = get(); const news = l.filter((u) => { const o = users[u.id]; return !o || !samePerson(o, u) }); if (news.length) set((s) => ({ users: { ...s.users, ...byId(news) } })) }
 export async function savePrefs(p: Prefs) { const old = get().me!; set({ me: { ...old, prefs: { ...old.prefs, ...p } } }); applyPrefs(); try { await api.patch('/me', { prefs: p }) } catch (e) { set({ me: old }); applyPrefs(); throw e } }
 export function applyPrefs() {
-  const p = get().me?.prefs ?? {}; const dark = p.theme === 'dark' || ((p.theme ?? 'system') === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+  const p = get().me?.prefs ?? {}; const dark = p.theme === 'dark' || ((p.theme ?? 'system') === 'system' && (host ? host.dark() : matchMedia('(prefers-color-scheme: dark)').matches))
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'; document.documentElement.dataset.density = p.density ?? 'comfortable'
 }
 
@@ -325,7 +326,7 @@ export function saveDrafts(leaving = false) {
   if (leaving === true && inPractice) return
   for (const [k, { channelId, rootId }] of [...unsaved]) {
     const now = () => get().drafts[k]?.body ?? ''; let body = now()
-    if (leaving === true) { void fetch('/api/v1/drafts', { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channelId, rootId, body, props: {} }) }).catch(() => {}); continue }
+    if (leaving === true) { void fetch(API + '/drafts', { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channelId, rootId, body, props: {} }) }).catch(() => {}); continue }
     // One at a time, so an old text can never land after a newer one.
     draftQueue = draftQueue.then(() => { if (!unsaved.has(k)) return; body = now(); return api.put('/drafts', { channelId, rootId, body, props: {} }) }).then(() => { if (now() === body) unsaved.delete(k) }, (e: Failure) => { if (e.status >= 400 && e.status < 500 && e.status !== 429) unsaved.delete(k) })
   }

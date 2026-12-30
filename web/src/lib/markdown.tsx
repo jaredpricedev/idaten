@@ -1,4 +1,5 @@
 // The only path from user-written text to HTML. markdown-it runs with raw HTML off, and DOMPurify checks its output again.
+import { API, host } from '@/lib/host'
 import DOMPurify, { type Config } from 'dompurify'
 import MarkdownIt from 'markdown-it'
 import { memo, useEffect, useMemo, type KeyboardEvent, type MouseEvent } from 'react'
@@ -54,7 +55,7 @@ md.core.ruler.push('names', (st) => {
       const put = (upTo: number, html: string, len: number) => { if (upTo > from) { const x = new st.Token('text', '', 0); x.content = c.slice(from, upTo); out.push(x) } const h = new st.Token('name', '', 0); h.content = html;  out.push(h); from = upTo + len }
       for (let i = 0; i < c.length; i++) {
         const ch = c[i]
-        if (ch === ':') { COLON.lastIndex = i; const m = COLON.exec(c); if (!m) continue; const u = emojiChar(m[1]), pic = s.emoji[m[1]]; if (pic || u) { put(i, pic ? `<img class="emoji-img md-emoji" src="/api/v1/emoji/${encodeURIComponent(m[1])}?v=${pic}" alt=":${m[1]}:" title=":${m[1]}:">` : `<span class="emoji" role="img" aria-label="${m[1]}" title=":${m[1]}:" data-emoji="${m[1]}">${u}</span>`, m[0].length); i = from - 1 } }
+        if (ch === ':') { COLON.lastIndex = i; const m = COLON.exec(c); if (!m) continue; const u = emojiChar(m[1]), pic = s.emoji[m[1]]; if (pic || u) { put(i, pic ? `<img class="emoji-img md-emoji" src={API + "/emoji/${encodeURIComponent(m[1])}?v=${pic}"} alt=":${m[1]}:" title=":${m[1]}:">` : `<span class="emoji" role="img" aria-label="${m[1]}" title=":${m[1]}:" data-emoji="${m[1]}">${u}</span>`, m[0].length); i = from - 1 } }
         else if (link) continue
         else if (ch === '@' && before(c, i)) { AT.lastIndex = i; const m = AT.exec(c); const r = m && match(m[1], s); if (r) { put(i, `<span class="md-at${r[1].me ? ' me' : ''}" data-at="${esc(r[0])}"${r[1].kind === 'user' ? ' role="button" tabindex="0"' : ''} title="@${esc(r[0])}">@${esc(r[1].label)}</span>`, r[0].length + 1); i = from - 1 } }
         else if (ch === '~' && before(c, i)) { TILDE.lastIndex = i; const m = TILDE.exec(c); const k = m && channelBySlug(m[1], s); if (k) { put(i, `<a class="md-ch" href="/c/${k.id}" data-ch="${esc(k.slug)}">~${esc(k.name)}</a>`, m[0].length); i = from - 1 } }
@@ -78,7 +79,7 @@ const here = () => (typeof location === 'undefined' ? 'http://localhost' : locat
 const parsed = (href: string) => { try { return new URL(href, here()) } catch { return null } }
 const local = (href: string) => parsed(href)?.origin === here()
 /** The path inside the app for a link to this site, or null. */
-export function appPath(href: string) { const u = parsed(href); return u && u.origin === here() && !/^\/(api|hooks|auth)(\/|$)/.test(u.pathname) ? u.pathname + u.search + u.hash : null }
+export function appPath(href: string) { const u = parsed(href); if (!u || u.origin !== here()) return null; const at = host && u.pathname.startsWith(host.base + '/') ? u.pathname.slice(host.base.length) : u.pathname; return /^\/(api|hooks|auth)(\/|$)/.test(at) || (host && at === u.pathname && href.startsWith('http')) ? null : at + u.search + u.hash }
 
 // ───── sanitiser
 const TAGS = ['a', 'b', 'blockquote', 'br', 'code', 'del', 'div', 'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'img', 'li', 'mark', 'ol', 'p', 'pre', 's', 'span', 'strong', 'sub', 'sup', 'table', 'tbody', 'td', 'th', 'thead', 'tr', 'u', 'ul']

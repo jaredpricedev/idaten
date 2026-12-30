@@ -1,4 +1,5 @@
 // Shared controls. Use these rather than new ones; they carry focus, labels and keyboard behaviour.
+import { API } from '@/lib/host'
 import * as D from '@radix-ui/react-dialog'
 import * as M from '@radix-ui/react-dropdown-menu'
 import * as P from '@radix-ui/react-popover'
@@ -76,7 +77,7 @@ const HUES = ['#0b6b7d', '#7a4fa3', '#a8483f', '#2f6db3', '#4d7a2c', '#a3591b', 
 export function Avatar({ user, size = 36, presence, src }: { user?: Pick<User, 'id' | 'username' | 'displayName' | 'avatarFileId'> | null; size?: number; presence?: Presence; src?: string }) {
   const [bad, setBad] = useState(false)
   const name = user?.displayName || user?.username || '?'
-  const url = src ?? (user?.avatarFileId ? `/api/v1/users/${user.id}/avatar?v=${user.avatarFileId}` : '')
+  const url = src ?? (user?.avatarFileId ? `${API}/users/${user.id}/avatar?v=${user.avatarFileId}` : '')
   useEffect(() => setBad(false), [url])
   let h = 0x811c9dc5; for (const c of user?.id ?? name) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193); h = (h ^ (h >>> 16)) >>> 0 // ids share a long prefix, so mix it all
   const words = name.trim().split(/[\s._-]+/); const initials = ((words[0]?.[0] ?? '') + (words.length > 1 ? words.at(-1)![0] : '')).toUpperCase()

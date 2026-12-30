@@ -1,3 +1,4 @@
+import { reload } from '@/lib/host'
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { api } from '@/api/client'
@@ -28,6 +29,6 @@ export function Banners() {
   if (!show && !fresh) return null
   return <div className="sh-banners">
     {show && <div className={'sh-banner ' + b.tone} role={b.tone === 'critical' ? 'alert' : 'status'}><span>{b.text}</span>{b.dismissible && <button className="icon-btn sm" aria-label="Dismiss this notice" onClick={() => { localStorage.setItem(CLOSED, b.text); setClosed(b.text) }}><X size={16} /></button>}</div>}
-    {fresh && <div className="sh-banner new" role="status"><span>A new version is ready. Drafts are kept.</span><button className="sh-banner-act" onClick={() => location.reload()}>Reload</button>{!stale && <button className="icon-btn sm" aria-label="Not now" onClick={() => setLater(version)}><X size={16} /></button>}</div>}
+    {fresh && <div className="sh-banner new" role="status"><span>A new version is ready. Drafts are kept.</span><button className="sh-banner-act" onClick={() => reload()}>Reload</button>{!stale && <button className="icon-btn sm" aria-label="Not now" onClick={() => setLater(version)}><X size={16} /></button>}</div>}
   </div>
 }

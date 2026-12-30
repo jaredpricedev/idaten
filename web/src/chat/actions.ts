@@ -1,4 +1,5 @@
 // What a person does to messages and channels from the chat screen.
+import { address } from '@/lib/host'
 import { create } from 'zustand'
 import { api } from '@/api/client'
 import type { ID, Message, MyChannel, User } from '@/api/types'
@@ -15,7 +16,7 @@ export const patchMessage = (id: ID, p: Partial<LocalMessage>) => set((s) => (s.
 /** Start the channel's call, or join the one that is running. The call dock owns everything after this. */
 export async function startCall(channelId: ID) { try { const { joinCall } = await import('@/calls'); await joinCall(channelId) } catch (e) { fail(e) } }
 
-export const permalink = (id: ID) => `${location.origin}/m/${id}`
+export const permalink = (id: ID) => `${address('/m/' + id)}`
 export async function copyLink(id: ID) { if (await copyText(permalink(id))) toast('Link copied.') }
 export async function copyBody(m: Message) { if (await copyText(m.body)) toast('Text copied.') }
 

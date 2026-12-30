@@ -1,4 +1,5 @@
 // Things a person does to channels and to their own status, from any menu.
+import { address } from '@/lib/host'
 import { api } from '@/api/client'
 import type { ID, MyChannel, User } from '@/api/types'
 import { ask, toast } from '@/ui'
@@ -24,7 +25,7 @@ export async function leaveChannel(id: ID) {
   } catch (e) { fail(e) }
 }
 export async function copy(text: string, said: string) { try { await navigator.clipboard.writeText(text); toast(said) } catch { toast('The browser did not allow copying. Copy the address from the address bar.', { error: true }) } }
-export const copyLink = (path: string) => copy(location.origin + path, 'Link copied.')
+export const copyLink = (path: string) => copy(address(path), 'Link copied.')
 export async function setStatus(p: { manualStatus?: '' | 'away' | 'dnd' | 'offline'; emoji: string; text: string; until: string | null }) {
   const me = get().me!; const old = { presence: me.presence, statusEmoji: me.statusEmoji, statusText: me.statusText, statusUntil: me.statusUntil }
   const now = { ...(p.manualStatus !== undefined ? { presence: (p.manualStatus || 'online') as User['presence'] } : {}), statusEmoji: p.emoji, statusText: p.text, statusUntil: p.until }

@@ -1,3 +1,4 @@
+import { address } from '@/lib/host'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { BookOpen, Columns2, History as HistoryIcon, Link2, ListTree, PencilLine, Share2, SmilePlus } from 'lucide-react'
 import { api } from '@/api/client'
@@ -77,7 +78,7 @@ function Open({ sync, page, canEdit, onPatch }: { sync: PageSync; page: Page; ca
       if (shown !== 'write') root.current?.querySelectorAll('.pg-read :is(h1,h2,h3,h4,h5,h6)')[i]?.scrollIntoView({ block: 'start' })
     })
   }
-  const copyLink = () => navigator.clipboard.writeText(location.origin + pagePath(page)).then(() => toast('Link copied'), () => toast('The browser blocked copying. Copy the address bar instead.', { error: true }))
+  const copyLink = () => navigator.clipboard.writeText(address(pagePath(page))).then(() => toast('Link copied'), () => toast('The browser blocked copying. Copy the address bar instead.', { error: true }))
   const task = (pos: number, done: boolean) => { if (sync.text.toString().length > pos) sync.doc.transact(() => { sync.text.delete(pos, 1); sync.text.insert(pos, done ? 'x' : ' ') }) }
 
   if (st.phase === 'loading') return <Skeleton />

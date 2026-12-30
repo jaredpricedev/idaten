@@ -1,4 +1,5 @@
 // One app in one environment, beside the screen: what runs, since when, who looks after it, why, and what happened.
+import { address } from '@/lib/host'
 import { Copy, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'wouter'
@@ -120,6 +121,6 @@ function Choose({ teamId, current, onClose, save }: { teamId: ID; current: ID | 
         <span className="truncate">{m.message.body.split('\n').find((x) => x.trim())?.replace(/^[#>*\- ]+/, '').replaceAll('**', '') || 'A message with no text'}</span>
         <small className="muted">{m.channel.name}, {stamp(m.message.createdAt)}{m.message.id === current && ', linked now'}</small></button></li>)}</ul>
       : <p className="muted small">No decisions in this team’s channels yet. Mark a message as a decision from its menu, then link it here.</p>}</Loading>
-    <Field label="Or paste the address of a decision" error={err}>{(a) => <Input {...a} placeholder={`${location.origin}/m/…`} value={text} onChange={(e) => { setText(e.target.value); setErr('') }} />}</Field>
+    <Field label="Or paste the address of a decision" error={err}>{(a) => <Input {...a} placeholder={`${address('/m/…')}`} value={text} onChange={(e) => { setText(e.target.value); setErr('') }} />}</Field>
   </Dialog>
 }

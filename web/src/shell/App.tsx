@@ -1,3 +1,4 @@
+import { reload } from '@/lib/host'
 import { Component, lazy, Suspense, useEffect, useRef, type ComponentType, type ReactNode } from 'react'
 import { Route, Router, Switch, Redirect, useLocation } from 'wouter'
 import { Bell, CircleUser, KanbanSquare, List, MessagesSquare } from 'lucide-react'
@@ -103,7 +104,7 @@ class Safe extends Component<{ children: ReactNode; quiet?: boolean }, { error: 
   render() {
     const e = this.state.error; if (!e) return this.props.children; if (this.props.quiet) return null
     const old = /dynamically imported|module script|preload CSS|Failed to fetch/i.test(e.message); if (old && recover()) return <Wait />
-    return <Empty title={old ? 'This part needs a reload' : 'This part stopped working'} action={<Button kind="primary" onClick={() => location.reload()}>Reload</Button>}>{old ? 'A newer version was installed, or the connection dropped while it was loading.' : 'Your messages are safe. Reload to continue. If it happens again, tell an administrator what you were doing.'}</Empty>
+    return <Empty title={old ? 'This part needs a reload' : 'This part stopped working'} action={<Button kind="primary" onClick={() => reload()}>Reload</Button>}>{old ? 'A newer version was installed, or the connection dropped while it was loading.' : 'Your messages are safe. Reload to continue. If it happens again, tell an administrator what you were doing.'}</Empty>
   }
 }
 

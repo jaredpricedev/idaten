@@ -1,3 +1,4 @@
+import { host } from '@/lib/host'
 import { createRoot } from 'react-dom/client'
 import './styles/base.css'
 import { App } from './shell/App'
@@ -8,4 +9,4 @@ here().catch(() => {})
 const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1500)); idle(() => { void Promise.all([chat(), catchUp()]).catch(() => {}) }, { timeout: 5000 })
 createRoot(document.getElementById('root')!).render(<App />)
 void start()
-if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('/sw.js').catch(() => {})
+if (!host && 'serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('/sw.js').catch(() => {})
