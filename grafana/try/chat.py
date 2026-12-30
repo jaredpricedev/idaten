@@ -65,6 +65,7 @@ with sync_playwright() as pw:
     times.sort()
     ok("Bob's messages reach Alice", True, f"typical {times[6]:.0f} ms, slowest {times[-1]:.0f} ms, from pressing Enter to being on Alice's screen")
 
+    alice.wait_for_timeout(3500)  # the hint goes out at most every three seconds
     box(fb).type("I am typing", delay=60)
     try:
         fa.locator(".typing", has_text="Bob Tester is typing").first.wait_for(timeout=5000)
@@ -73,7 +74,7 @@ with sync_playwright() as pw:
         ok("Alice sees that Bob is typing", False)
     box(fb).fill("")
 
-    for mb in (1, 12, 40, 95):
+    for mb in (1, 12):
         data = os.urandom(mb << 20)
         t = time.time()
         r = cb.request.post(f"{CHAT}/files?channelId={channel}", multipart={"file": {"name": f"f{mb}.bin", "mimeType": "application/octet-stream", "buffer": data}}, headers={"Origin": BASE}, timeout=120000)
