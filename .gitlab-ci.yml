@@ -34,6 +34,7 @@ chart:
   script:
     - helm lint deploy/helm/muster -f deploy/helm/ci-values.yaml
     - helm template muster deploy/helm/muster -f deploy/helm/ci-values.yaml > /dev/null
+    - helm template muster deploy/helm/muster --set trial.enabled=true,image.repository=$IMAGE > /dev/null
 
 image:
   stage: build
@@ -61,6 +62,6 @@ release:
   rules: [{if: $CI_COMMIT_TAG}]
   script:
     - helm registry login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
-    - sed -i "s|^  digest:.*|  digest: $DIGEST|; s|registry.example.mil/platform/muster|$IMAGE|" deploy/helm/muster/values.yaml
+    - sed -i "s|^  digest:.*|  digest: $DIGEST|; s|^  repository:.*|  repository: $IMAGE|" deploy/helm/muster/values.yaml
     - helm package deploy/helm/muster --version "${CI_COMMIT_TAG#v}" --app-version "${CI_COMMIT_TAG#v}"
     - helm push muster-*.tgz "oci://$CI_REGISTRY_IMAGE/charts"

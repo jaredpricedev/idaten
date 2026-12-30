@@ -6,11 +6,13 @@ import (
 	"crypto/fips140"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -35,7 +37,8 @@ const usage = `muster <command>
   serve        run the server (default)
   migrate      apply database migrations and exit
   healthcheck  exit 0 when the local server is ready
-  admin        create or repair a break-glass admin: muster admin <username> <email> (password on stdin)
+  admin        create or repair a break-glass admin: muster admin [-first] <username> <email>
+               password on stdin or in MUSTER_ADMIN_PASSWORD; with -first, only when nobody is admin yet
   import       load a Mattermost bulk export: muster import <file.jsonl|file.zip>
   vapid        print a new key pair for browser push
   version      print version and FIPS status`
@@ -102,7 +105,10 @@ func run(cmd string) error {
 
 	if cmd == "migrate" {
 		for i := 0; ; i++ { // the database may still be starting
-			if err = pool.Ping(ctx); err == nil {
+			pctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			err = pool.Ping(pctx)
+			cancel()
+			if err == nil {
 				break
 			}
 			if i == 30 || ctx.Err() != nil {
@@ -135,7 +141,11 @@ func run(cmd string) error {
 
 	switch cmd {
 	case "admin":
-		return auth.CreateAdmin(ctx, app, os.Args[2:], os.Stdin)
+		var password io.Reader = os.Stdin
+		if p := os.Getenv("MUSTER_ADMIN_PASSWORD"); p != "" {
+			password = strings.NewReader(p)
+		}
+		return auth.CreateAdmin(ctx, app, os.Args[2:], password)
 	case "import":
 		return admin.ImportMattermost(ctx, app, os.Args[2:])
 	}

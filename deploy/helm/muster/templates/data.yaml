@@ -1,3 +1,4 @@
+{{- include "muster.prepare" . -}}
 {{- $name := include "muster.name" . -}}
 {{- if .Values.vault.enabled }}
 apiVersion: secrets.hashicorp.com/v1beta1
@@ -31,6 +32,7 @@ spec:
   imageName: {{ . }}
   {{- end }}
   primaryUpdateStrategy: unsupervised
+  smartShutdownTimeout: 10   # a primary that is told to stop waits this long for clients to leave; Muster reconnects by itself (default 180 s)
   bootstrap:
     initdb:
       database: muster

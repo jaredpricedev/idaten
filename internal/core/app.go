@@ -27,6 +27,7 @@ type App struct {
 	DB       *pgxpool.Pool
 	Log      *slog.Logger
 	Mux      *http.ServeMux
+	Routes   []string // every pattern given to Handle, so that a test can try them all
 	Blobs    Blobs
 	Metrics  *Metrics
 	Messages Messages // set by chat

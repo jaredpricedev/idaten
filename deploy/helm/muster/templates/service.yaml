@@ -1,3 +1,4 @@
+{{- include "muster.prepare" . -}}
 {{- $name := include "muster.name" . -}}
 apiVersion: v1
 kind: Service
@@ -70,7 +71,9 @@ kind: PersistentVolumeClaim
 metadata:
   name: {{ include "muster.pvc" . }}
   labels: {{- include "muster.labels" . | nindent 4 }}
+  {{- if not (.Values.trial).enabled }}
   annotations: {helm.sh/resource-policy: keep}
+  {{- end }}
 spec:
   accessModes: {{- toYaml .Values.storage.disk.accessModes | nindent 4 }}
   resources: {requests: {storage: {{ .Values.storage.disk.size }}}}

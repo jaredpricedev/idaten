@@ -34,6 +34,12 @@ func msgDest(m *core.Message) []any {
 	return []any{&m.ID, &m.Seq, &m.ChannelID, &m.UserID, &m.RootID, &m.Kind, &m.Body, &m.Props, &m.Priority, &m.AckRequested, &m.Persistent, &m.BurnSeconds, &m.ExpiresAt, &m.ClientID, &m.PinnedAt, &m.ReplyCount, &m.LastReplyAt, &m.EditedAt, &m.DeletedAt, &m.CreatedAt}
 }
 
+// oneBy joins the one message a row refers to, as m. OFFSET 0 keeps PostgreSQL from turning it into a plain join, for
+// which it may choose to walk through every message on the server, and does so mostly in the first calls of a connection.
+func oneBy(id string) string {
+	return ` CROSS JOIN LATERAL (SELECT * FROM messages WHERE id=` + id + ` OFFSET 0) m `
+}
+
 // queryMsgs runs a query whose select list starts with msgCols. The result is raw: hydrate it before showing it.
 func queryMsgs(ctx context.Context, q msgQuerier, sql string, args ...any) ([]*core.Message, error) {
 	rows, err := q.Query(ctx, sql, args...)

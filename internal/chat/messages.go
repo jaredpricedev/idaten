@@ -593,7 +593,7 @@ func (s *messages) saved(c *core.Ctx) error {
 		before = t
 	}
 	limit := max(1, c.QueryInt("limit", 50, 200))
-	rows, err := s.app.DB.Query(ctx, `SELECT `+msgCols+`,s.remind_at,s.created_at FROM saved_messages s JOIN messages m ON m.id=s.message_id
+	rows, err := s.app.DB.Query(ctx, `SELECT `+msgCols+`,s.remind_at,s.created_at FROM saved_messages s`+oneBy("s.message_id")+`
 		WHERE s.user_id=$1 AND s.created_at<$2 AND m.channel_id=ANY($3) AND m.deleted_at IS NULL ORDER BY s.created_at DESC LIMIT $4`, c.User.ID, before, ids, limit+1)
 	if err != nil {
 		return err

@@ -97,6 +97,12 @@ If writing an audit entry fails, the action still completes. The failure is logg
 
 The chart has a value for the common ones, including `tokenRequiresLoginWithin`, `sessionIdle` and `blockedNetworks`. Set the rest through `extraEnv`.
 
+## How it is checked
+
+- **Every route, every kind of outsider.** `cmd/muster/intruder_test.go` calls each registered route with the ids of somebody else's private things, as a guest, a teammate, another team's admin, the system admin and nobody at all. Nothing private may come back and nothing may change. A second test names those things inside requests about one's own channel. A new route is covered as soon as it exists.
+- **In the pipeline:** race detector and tests on real PostgreSQL, then Trivy on the image; a fixable high or critical finding stops the release.
+- **By hand, on 29 December 2026,** against the running server: requests and sockets from other sites, sign-in guessing, hostile file types, names and pictures, script in every text field shown in a real browser, malformed and oversized requests, held-open connections, and webhooks, commands, previews and push aimed at internal addresses. Also govulncheck, staticcheck, gosec, gitleaks and npm audit. The same hands wrote the code and the attacks, so this does not replace an independent penetration test.
+
 ## Known limitations
 
 - **No end-to-end encryption.** The server, the database and their administrators can read everything, including direct messages.

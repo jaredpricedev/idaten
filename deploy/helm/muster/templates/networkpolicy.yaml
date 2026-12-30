@@ -1,3 +1,4 @@
+{{- include "muster.prepare" . -}}
 {{- if .Values.networkPolicy.enabled }}
 {{- $np := .Values.networkPolicy -}}
 {{- if eq $np.flavor "cilium" }}

@@ -1,0 +1,27 @@
+{{- include "muster.prepare" . -}}
+# helm test: asks a running pod whether it is ready, which covers the database, its migrations and the event listener.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "muster.name" . }}-test
+  labels:
+    app.kubernetes.io/name: muster-test
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: ready
+      image: {{ include "muster.image" . }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      args: [healthcheck]
+      env: [{name: MUSTER_OPS_LISTEN, value: "{{ include "muster.name" . }}-ops:9090"}]
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+      resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 64Mi}}

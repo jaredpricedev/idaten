@@ -466,6 +466,32 @@ func TestLocalAccountsAndTokens(t *testing.T) {
 	}
 }
 
+// An install runs "admin -first" at every start. It must make the first admin once and never touch an account after that.
+func TestFirstAdminIsMadeOnce(t *testing.T) {
+	e, _ := setup(t)
+	ctx := context.Background()
+	hash := func(name string) (h string) {
+		e.App.DB.QueryRow(ctx, `SELECT password_hash FROM users WHERE username=$1`, name).Scan(&h)
+		return
+	}
+	first := func(name, pw string) {
+		t.Helper()
+		if err := CreateAdmin(ctx, e.App, []string{"-first", name, name + "@example.test"}, strings.NewReader(pw)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first("boss", "the first long password")
+	before := hash("boss")
+	if before == "" {
+		t.Fatal("no admin was made")
+	}
+	first("boss", "a second long password")
+	first("other", "a third long password")
+	if hash("boss") != before || hash("other") != "" {
+		t.Fatal("a later start changed the admin")
+	}
+}
+
 func TestTermsAndRevokeUser(t *testing.T) {
 	e, p := setup(t)
 	p.claims["s1"] = map[string]any{"preferred_username": "ann"}

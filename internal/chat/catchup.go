@@ -145,14 +145,13 @@ func (s *messages) pendingItems(ctx context.Context, u *core.User, ids []core.ID
 			g.tier, g.reason = tier, reason
 		}
 		return nil
-	}, `SELECT m.id,m.root_id,m.channel_id,n.reason,m.created_at,c.kind IN ('dm','group'),m.priority='urgent' FROM mentions n
-		JOIN messages m ON m.id=n.message_id JOIN channels c ON c.id=m.channel_id
+	}, `SELECT m.id,m.root_id,m.channel_id,n.reason,m.created_at,c.kind IN ('dm','group'),m.priority='urgent' FROM mentions n`+oneBy("n.message_id")+`JOIN channels c ON c.id=m.channel_id
 		WHERE n.user_id=$1 AND n.done_at IS NULL AND m.deleted_at IS NULL AND m.channel_id=ANY($2) AND NOT m.props ?| array['taskId','upgradeId'] ORDER BY n.seq DESC LIMIT 500`, u.ID, ids)
 
 	each(b, []any{&mid, &at}, func() error {
 		out = append(out, pending{tier: tierReminder * 2, at: at, kind: "reminder", msg: mid})
 		return nil
-	}, `SELECT m.id,s.remind_at FROM saved_messages s JOIN messages m ON m.id=s.message_id
+	}, `SELECT m.id,s.remind_at FROM saved_messages s`+oneBy("s.message_id")+`
 		WHERE s.user_id=$1 AND s.remind_at<=now() AND m.deleted_at IS NULL AND m.channel_id=ANY($2) ORDER BY s.remind_at DESC LIMIT 100`, u.ID, ids)
 
 	task := taskItem{Type: "task"}

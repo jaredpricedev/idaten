@@ -118,6 +118,10 @@ func receive(c *core.Ctx, limit int64, t *timing) (*upload, map[string]string, e
 			break
 		}
 		if err != nil {
+			var mb *http.MaxBytesError
+			if !errors.As(err, &mb) && !errors.Is(err, io.ErrUnexpectedEOF) {
+				err = core.BadRequest("The upload is not valid multipart/form-data.") // what the sender wrote, not a fault of ours
+			}
 			return fail(err)
 		}
 		switch {

@@ -160,6 +160,7 @@ func (a *App) Handle(pattern string, h func(*Ctx) error, opts ...Opt) {
 	for _, o := range opts {
 		o(&rt)
 	}
+	a.Routes = append(a.Routes, pattern)
 	a.Mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		c := &Ctx{App: a, W: w, R: r}
 		start := time.Now()
