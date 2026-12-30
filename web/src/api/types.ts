@@ -16,7 +16,7 @@ export interface Me extends User {
   jiraLinked: boolean
 }
 export interface Prefs {
-  theme?: 'light' | 'dark' | 'system'; density?: 'comfortable' | 'compact'; clock24?: boolean
+  theme?: 'light' | 'dark' | 'system'; density?: 'comfortable' | 'compact'; clock24?: boolean; landscapes?: boolean
   notifyDesktop?: 'all' | 'mentions' | 'none'; notifyEmail?: 'immediate' | 'hourly' | 'never'; notifyPush?: 'all' | 'mentions' | 'none'
   keywords?: string[]; sound?: boolean; enterSends?: boolean; threadFollowOnReply?: boolean
   quietHours?: { enabled: boolean; from: string; to: string; days: number[] } // "22:00", 0 = Sunday

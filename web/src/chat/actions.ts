@@ -46,8 +46,14 @@ export async function remove(m: Message) {
   try { await deleteMessage(m.id) } catch (e) { fail(e) }
 }
 export async function acknowledge(m: Message) {
-  const me = get().me!.id; patchMessage(m.id, { acks: [...m.acks, { userId: me, at: new Date().toISOString() }] })
-  try { await api.post(`/messages/${m.id}/ack`) } catch (e) { patchMessage(m.id, { acks: get().messages[m.id]?.acks.filter((a) => a.userId !== me) ?? [] }); fail(e) }
+  const me = get().me!.id
+  try {
+    await api.post(`/messages/${m.id}/ack`)
+    // The socket may already have supplied the server's timestamp and other readers' acknowledgements.
+    const acks = get().messages[m.id]?.acks
+    if (acks && !acks.some((a) => a.userId === me)) patchMessage(m.id, { acks: [...acks, { userId: me, at: new Date().toISOString() }] })
+    toast('Acknowledged.', { success: true })
+  } catch (e) { fail(e) }
 }
 
 /** Channels marked unread by hand stay unread until the person leaves them. */

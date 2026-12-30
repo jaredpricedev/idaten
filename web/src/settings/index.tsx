@@ -54,6 +54,7 @@ function Appearance() {
   const p = useMe().prefs
   return <div className="sh-form"><Row name="Theme"><Choice name="Theme" value={p.theme ?? 'system'} items={[['system', 'Same as device'], ['light', 'Light'], ['dark', 'Dark']]} onChange={(theme) => save({ theme })} /></Row>
     <Row name="Density" note="Compact fits more channels and messages on the screen."><Choice name="Density" value={p.density ?? 'comfortable'} items={[['comfortable', 'Comfortable'], ['compact', 'Compact']]} onChange={(density) => save({ density })} /></Row>
+    <Row name="Landscape illustrations" note="Show scenery for teams, channels and empty lists."><Switch label="Landscape illustrations" checked={p.landscapes !== false} onChange={(landscapes) => save({ landscapes })} /></Row>
     <Row name="Clock"><Choice name="Clock" value={p.clock24 ? '24' : '12'} items={[['12', '2:30 PM'], ['24', '14:30']]} onChange={(v) => save({ clock24: v === '24' })} /></Row><h3>Messages</h3>
     <Row name="Enter sends the message" note="When off, Enter starts a new line and Ctrl+Enter sends."><Switch label="Enter sends the message" checked={p.enterSends !== false} onChange={(enterSends) => save({ enterSends })} /></Row>
     <Row name="Follow threads I reply in"><Switch label="Follow threads I reply in" checked={p.threadFollowOnReply !== false} onChange={(threadFollowOnReply) => save({ threadFollowOnReply })} /></Row>

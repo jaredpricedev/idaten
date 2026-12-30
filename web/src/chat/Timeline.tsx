@@ -13,7 +13,7 @@ import { ChangedBar, useEdits } from './Changed'
 import { Intro } from './Intro'
 import { useLastMine } from './Receipts'
 import { MessageItem } from './Row'
-import { settle, useScroller } from './scroller'
+import { settle, useIncoming, useScroller } from './scroller'
 
 type Target = { to: 'end' | 'new' } | { to: 'message'; id: ID }
 export interface TimelineHandle { sent(): void; ids(): ID[]; show(id: ID): void }
@@ -56,6 +56,7 @@ export function Timeline({ ref, channel, focus, focused, editing }: { ref?: Ref<
   }, [ch, read]) // eslint-disable-line react-hooks/exhaustive-deps
   const s = useScroller(() => !state.current.t.hasNewer, moved)
 
+  useIncoming(s.body, ready && t.loaded && !t.hasNewer ? ids : null)
   const rowOf = (id: ID) => s.body.current?.querySelector<HTMLElement>(`[data-mid="${id}"]`)
   const apply = () => {
     const g = target.current; if (!g || !state.current.ready || !state.current.t.loaded) return false

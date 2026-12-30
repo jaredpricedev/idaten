@@ -54,3 +54,20 @@ export function settle(body: HTMLElement | null) {
     rows.forEach((r, i) => { if (tall[i]) r.style.containIntrinsicBlockSize = `auto ${tall[i]}px`; r.dataset.settled = '' })
   }))
 }
+
+/** Only a single new arrival at the live end. Opening a timeline, paging
+ * through history or replacing a local id with its receipt stays still. */
+export function useIncoming(body: RefObject<HTMLElement | null>, ids: string[] | null) {
+  const previous = useRef<string[] | null>(null)
+  useLayoutEffect(() => {
+    const old = previous.current
+    previous.current = ids
+    if (!ids || !old || ids.length !== old.length + 1 || ids.at(-2) !== old.at(-1)) return
+    const tail = body.current?.lastElementChild
+    const row = tail?.classList.contains('host') ? tail.lastElementChild : tail
+    if (row instanceof HTMLElement && row.dataset.mid === ids.at(-1)) {
+      row.dataset.arrived = ''
+      setTimeout(() => delete row.dataset.arrived, 200)
+    }
+  }, [body, ids])
+}

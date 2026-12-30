@@ -17,7 +17,7 @@ import { useLastMine, useReceipts } from './Receipts'
 import { MessageItem } from './Row'
 import { keyOf, useSlow } from './Timeline'
 import { arrival, canEdit, fail, onShowNew } from './actions'
-import { settle, useScroller } from './scroller'
+import { settle, useIncoming, useScroller } from './scroller'
 
 const PINNED = 58 // how much of the list the question covers once it is out of view
 /** New starts after what I have read. In a thread I do not follow, only the channel knows what that is. */
@@ -55,6 +55,7 @@ export function ThreadPanel({ rootId, focusId }: { rootId: ID; focusId?: ID }) {
   }, [rootId, read]) // eslint-disable-line react-hooks/exhaustive-deps
   const s = useScroller(() => true, moved)
   useEffect(() => { addEventListener('focus', read); return () => removeEventListener('focus', read) }, [read])
+  useIncoming(s.body, t.loaded ? ids : null)
   const row = (id: ID) => s.body.current?.querySelector<HTMLElement>(`[data-mid="${id}"]`)
   /** Brings a reply up, clear of the question that lies over the top of the list. */
   const show = (el: HTMLElement) => { s.toRow(el, 0.3); const b = s.box.current!, short = PINNED + 8 - (el.getBoundingClientRect().top - b.getBoundingClientRect().top); if (short > 0 && b.scrollTop > 0) { b.scrollTop -= short; s.note(); moved() } }

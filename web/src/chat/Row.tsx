@@ -1,6 +1,6 @@
 // One message, in the channel or in a thread.
 import { Bookmark, CornerDownRight, Ellipsis, MessageSquareReply, Pin, Siren, SmilePlus, TriangleAlert } from 'lucide-react'
-import { createContext, memo, useContext, useRef, useState, type FocusEvent, type PointerEvent } from 'react'
+import { createContext, memo, useContext, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react'
 import type { ID, Message } from '@/api/types'
 import { Emoji, recentEmoji } from '@/lib/emoji'
 import { Markdown, plainText } from '@/lib/markdown'
@@ -16,7 +16,7 @@ import { EditBox } from './EditBox'
 import { useSeen } from './Changed'
 import { isWaiting, openReplies, openThread, toggleReaction, toggleSaved } from './actions'
 
-export interface Host { place: 'channel' | 'thread'; pick(id: ID, el: HTMLElement): void; edit(id: ID | null): void; menu(id: ID, el: HTMLElement): void }
+export interface Host { place: 'channel' | 'thread'; touchMenu: boolean; pick(id: ID, el: HTMLElement): void; edit(id: ID | null): void; menu(id: ID, el: HTMLElement): void }
 export const HostCtx = createContext<Host>(null!)
 
 const GAP = 5 * 60000
@@ -39,7 +39,7 @@ function Time({ m, short }: { m: LocalMessage; short?: boolean }) {
 const dayAndMonth = new Intl.DateTimeFormat([], { month: 'long', day: 'numeric' })
 export function DayLine({ at }: { at: string }) { const n = daysAgo(at); return <div className="day" role="separator" aria-label={dayName(at)}><span>{dayName(at)}{n < 2 && n >= 0 && <span className="day-date"> {dayAndMonth.format(new Date(at))}</span>}</span></div> }
 
-export const MessageItem = memo(function MessageItem({ id, prev, isNew, editing, reads }: { id: ID; prev?: ID; isNew?: boolean; editing?: boolean; reads?: boolean }) {
+export const MessageItem = memo(function MessageItem({ id, prev, isNew, editing, reads, highlight }: { id: ID; prev?: ID; isNew?: boolean; editing?: boolean; reads?: boolean; highlight?: boolean }) {
   const m = useStore((s) => s.messages[id]), host = useContext(HostCtx)
   const code = useStore((s) => codeOf(prev ? s.messages[prev] : undefined, s.messages[id]))
   const [hot, setHot] = useState(false)
@@ -47,10 +47,10 @@ export const MessageItem = memo(function MessageItem({ id, prev, isNew, editing,
   const day = host.place === 'channel' && !!(code & 2), same = !!(code & 1) && !isNew
   const over = (e: PointerEvent) => { if (e.pointerType === 'mouse' && !e.buttons && document.getSelection()?.isCollapsed !== false) setHot(true) }
   const blur = (e: FocusEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setHot(false) }
-  return <div className="item" data-mid={id} data-hot={hot ? '' : undefined} onPointerEnter={over} onPointerMove={hot ? undefined : over} onPointerLeave={(e) => { if (!e.currentTarget.querySelector(':focus-visible')) setHot(false) }} onFocus={() => { if (!hot && document.activeElement?.matches(':focus-visible')) setHot(true) }} onBlur={blur}>
+  return <div className="item" data-mid={id} data-focus={highlight ? '' : undefined} data-hot={hot ? '' : undefined} onPointerEnter={over} onPointerMove={hot ? undefined : over} onPointerLeave={(e) => { if (!e.currentTarget.querySelector(':focus-visible')) setHot(false) }} onFocus={() => { if (!hot && document.activeElement?.matches(':focus-visible')) setHot(true) }} onBlur={blur}>
     {day && <DayLine at={m.createdAt} />}
     {isNew && <div className="newline" role="separator" aria-label="New messages"><span>New</span></div>}
-    {quiet(m) ? <SystemRow m={m} /> : <Row m={m} same={same} reads={!!reads} editing={!!editing} hot={hot && !editing && !isWaiting(m) && !m.deletedAt} />}
+    {quiet(m) ? <SystemRow m={m} /> : <Row m={m} same={same} reads={!!reads} editing={!!editing} hot={hot} />}
   </div>
 })
 
@@ -59,6 +59,7 @@ function SystemRow({ m }: { m: Message }) { return <div className="msg sys" role
 function Row({ m, same, reads, editing, hot }: { m: LocalMessage; same: boolean; reads: boolean; editing: boolean; hot: boolean }) {
   const host = useContext(HostCtx), user = useStore((s) => s.users[m.userId]), owed = useOwed(m)
   const name = m.props.overrideName || displayName(user), gone = !!m.deletedAt || !!m.props.dataRemoved
+  const actionable = !editing && !isWaiting(m) && !gone
   const person = () => openPanel({ kind: 'user', userId: m.userId })
   return <article className={cx('msg', same && 'same', m.pending && 'pending', m.failed && 'failed', m.pinnedAt && 'pinned', owed && 'owed')} tabIndex={-1} data-row aria-label={`${name}, ${clock(m.createdAt)}`}>
     <div className="msg-gutter">{same ? <Time m={m} short /> : <button type="button" className="msg-face" onClick={person} tabIndex={-1} aria-hidden><Avatar {...faceOf(m, user)} size={36} /></button>}</div>
@@ -87,7 +88,8 @@ function Row({ m, same, reads, editing, hot }: { m: LocalMessage; same: boolean;
       {reads && !m.pending && !m.failed && <ReadBy m={m} thread={host.place === 'thread'} />}
       {m.failed && <div className="msg-failed" role="alert"><span>Not sent. {m.failed}</span><Button small onClick={() => retrySend(m.id)}>Try again</Button><Button small kind="quiet" onClick={() => discardFailed(m.id)}>Discard</Button></div>}
     </div>
-    {hot && <Toolbar m={m} />}
+    {actionable && host.touchMenu && <button type="button" className="icon-btn msg-menu" aria-label="Message actions" aria-haspopup="menu" onClick={(e) => host.menu(m.id, e.currentTarget)}><Ellipsis size={19} aria-hidden /></button>}
+    {actionable && !host.touchMenu && hot && <Toolbar m={m} />}
   </article>
 }
 
@@ -110,11 +112,23 @@ function Context({ m }: { m: Message }) {
 }
 function Toolbar({ m }: { m: Message }) {
   const host = useContext(HostCtx); const [recent] = useState(() => recentEmoji(3)); const thread = host.place === 'thread'
-  return <div className="bar-hot" role="toolbar" aria-label="Message actions">
-    {!thread && recent.map((e) => <button key={e} type="button" className="icon-btn sm bar-em" aria-label={`React with ${e.replaceAll('_', ' ')}`} title={`:${e}:`} onClick={() => toggleReaction(m.id, e)}><Emoji name={e} size={16} /></button>)}
-    <IconButton small label="React" shortcut="E" onClick={(e) => host.pick(m.id, e.currentTarget)}><SmilePlus size={17} /></IconButton>
-    {!thread && <IconButton small label="Reply in thread" shortcut="R" onClick={() => openThread(m)}><MessageSquareReply size={17} /></IconButton>}
-    <IconButton small label={m.saved ? 'Remove from saved' : 'Save for later'} shortcut="S" aria-pressed={m.saved} onClick={() => void toggleSaved(m)}><Bookmark size={17} fill={m.saved ? 'currentColor' : 'none'} /></IconButton>
-    <IconButton small label="More" aria-haspopup="menu" onClick={(e) => host.menu(m.id, e.currentTarget)}><Ellipsis size={17} /></IconButton>
+  // One tab stop. Skip recent reactions when a narrow pane hides them.
+  const [active, setActive] = useState('react')
+  const slot = (key: string) => ({ tabIndex: key === active ? 0 : -1, onFocus: () => setActive(key) })
+  const keys = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || !['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Escape'].includes(e.key)) return
+    e.preventDefault(); e.stopPropagation()
+    if (e.key === 'Escape') { e.currentTarget.closest<HTMLElement>('[data-row]')?.focus({ preventScroll: true }); return }
+    const buttons = Array.from(e.currentTarget.querySelectorAll('button')).filter((b) => b.offsetWidth)
+    const at = buttons.indexOf(e.target as HTMLButtonElement)
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 : at + (e.key === 'ArrowRight' ? 1 : -1)
+    buttons[(next + buttons.length) % buttons.length]?.focus()
+  }
+  return <div className="bar-hot" role="toolbar" aria-label="Message actions" onKeyDown={keys}>
+    {!thread && recent.map((e) => <button key={e} {...slot('emoji-' + e)} type="button" className="icon-btn sm bar-em" aria-label={`React with ${e.replaceAll('_', ' ')}`} title={`:${e}:`} onClick={() => toggleReaction(m.id, e)}><Emoji name={e} size={16} /></button>)}
+    <IconButton {...slot('react')} small label="React" shortcut="E" onClick={(e) => host.pick(m.id, e.currentTarget)}><SmilePlus size={17} /></IconButton>
+    {!thread && <IconButton {...slot('reply')} small label="Reply in thread" shortcut="R" onClick={() => openThread(m)}><MessageSquareReply size={17} /></IconButton>}
+    <IconButton {...slot('save')} small label={m.saved ? 'Remove from saved' : 'Save for later'} shortcut="S" aria-pressed={m.saved} onClick={() => void toggleSaved(m)}><Bookmark size={17} fill={m.saved ? 'currentColor' : 'none'} /></IconButton>
+    <IconButton {...slot('more')} small label="More" aria-haspopup="menu" onClick={(e) => host.menu(m.id, e.currentTarget)}><Ellipsis size={17} /></IconButton>
   </div>
 }

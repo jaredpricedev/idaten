@@ -30,7 +30,7 @@ const k = (name: string, keys: string, say = ''): More => ({ name, say, keys, on
 export const SIDEBAR: readonly Spot[] = [
   { at: '.side-team', name: 'Switch team', say: 'Move between the teams you are in. Each has channels of its own.', more: [x('Join or create a team', '', undefined, 'member')] },
   { at: '.side-top [aria-label="New"]', name: 'Start something new', say: 'One menu for whatever you want to begin.', more: [x('Message', 'To one person or several'), x('Section', 'To group channels in this list'), x('Channel', 'For a service, a project or a duty', undefined, 'member'), x('Run', 'Follow a playbook, for an incident or an upgrade', undefined, 'member')] },
-  { at: '.side-search', name: 'Find anything', say: `Type part of a name to jump to a channel, a person, a page or a command. ${mod}K opens it from anywhere.` },
+  { at: '.side-search', name: 'Find anything', say: `Press ${mod}K from anywhere. Type part of a name, or start with # for channels, @ for people or > for actions.` },
   { at: '.side-views', name: 'Go to your own lists', say: 'These collect what is yours from every channel.', look: true, more: [
     x('Catch up', 'What waits for you'), x('Threads', 'Replies in threads you follow'), x('Saved', 'Messages you kept, with reminders'), x('Drafts and scheduled', 'What you have not sent yet'), x('Work', 'Jira, boards, upgrades and playbooks')] },
   { at: '.side-toggle', name: 'Show only unread channels', say: 'Hides the channels you have read. Press it again to see them all.' },
@@ -96,7 +96,7 @@ export const PLACES: readonly Place[] = [
     { at: '.cu-left .view-head .btn[title^="Shift+E"]', name: 'Clear the whole list', say: 'Undo brings it back.', look: true },
     { at: '.cu-sub', name: 'Read the quieter channels', say: 'These have unread messages, and none of them is meant for you in particular. Mark all read clears them together.', look: true },
     { at: '.ctx-list', name: 'Read what was said around it', say: 'You can react, reply in a thread and save from here, just as in the channel.', look: true },
-    { at: '.ctx-reply .ctx-box', act: '.ctx-reply textarea', name: 'Answer from here', say: 'Sending the reply also takes the entry off the list.', more: [k('Go to the reply box', 'R')] },
+    { at: '.ctx-reply .ctx-box', act: '.ctx-reply textarea', name: 'Answer from here', say: 'Replying clears the entry unless the sender asked for an acknowledgement.', more: [k('Go to the reply box', 'R')] },
     { at: '.cu-right .view-head .btn', name: 'Go to the channel', say: 'Opens the message where it was written.' },
   ] },
   { id: 'channel', name: 'A channel', on: (p) => /^\/c\/[^/]+$/.test(p), say: 'Where a group talks. The buttons at the top are about the channel, the ones at the bottom about what you write.', spots: [

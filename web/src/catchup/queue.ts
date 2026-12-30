@@ -89,7 +89,7 @@ export async function done(r: Row, label?: string) {
 }
 export async function acknowledge(r: Row) {
   if (r.kind !== 'item' || r.item.type !== 'ack') return; const m = r.item.message; hide([r])
-  try { await api.post(`/messages/${m.id}/ack`); await clearMessages([r.item]).catch(() => {}); toast('Acknowledged.') } catch (e) { unhide([r]); fail(e) }
+  try { await api.post(`/messages/${m.id}/ack`); await clearMessages([r.item]).catch(() => {}); toast('Acknowledged.', { success: true }) } catch (e) { unhide([r]); fail(e) }
 }
 /** Everything from this entry down that can be cleared by reading it. Acknowledgements, tasks and cards stay. */
 export async function clearFrom(key: string | null) {

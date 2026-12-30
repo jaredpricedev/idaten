@@ -11,6 +11,7 @@ import { clock, dayName } from '@/lib/time'
 import { openDialog } from '@/state/panel'
 import { displayName, followThread, get, myTeamIn, useStore, type LocalMessage } from '@/state/store'
 import { Button, Dialog, Field, Input, Spinner, toast, edge } from '@/ui'
+import { useMedia } from '@/shell/hooks'
 import { HostCtx, type Host } from './Row'
 import { canDelete, canEdit, canMove, copyBody, copyLink, fail, isWaiting, localInput, openThread, remind, remindTimes, remove, setMark, togglePin, toggleReaction, toggleSaved, unreadFrom, whenText } from './actions'
 
@@ -21,12 +22,13 @@ export function MessageHost({ place, editing, setEditing, toComposer, children }
   const [menu, setMenu] = useState<ID | null>(null), [pick, setPick] = useState<ID | null>(null), [later, setLater] = useState<ID | null>(null), [run, setRun] = useState<ID | null>(null)
   const root = useRef<HTMLDivElement>(null), anchor = useRef<{ getBoundingClientRect(): DOMRect }>({ getBoundingClientRect: () => new DOMRect() }), back = useRef<ID | null>(null), next = useRef<(() => void) | null>(null)
   const item = (id: ID | null) => (id ? root.current?.querySelector(`[data-mid="${id}"]`) : null)
+  const touchMenu = useMedia('(hover: none)')
   const host = useMemo<Host>(() => ({
-    place, edit: setEditing,
+    place, touchMenu, edit: setEditing,
     pick(id, el) { const at = el.getBoundingClientRect(); anchor.current = { getBoundingClientRect: () => at }; // the button may be gone once the picker has the focus
       back.current = id; setPick(id) },
     menu(id, el) { const r = el.getBoundingClientRect(); setMenu(id); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left, clientY: r.bottom + 2 })) },
-  }), [place, setEditing])
+  }), [place, touchMenu, setEditing])
   const m = useStore((s) => (menu ? s.messages[menu] : undefined))
 
   const context = (e: MouseEvent) => {

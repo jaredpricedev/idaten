@@ -93,7 +93,7 @@ export function Replies({ m, open }: { m: Message; open: (keys: boolean) => void
   const fresh = useStore((s) => s.newReplies[m.id]?.count ?? 0), all = Math.max(m.replyCount, fresh)
   const people = useShared((s) => m.repliers.slice(0, 4).map((i) => s.users[i]))
   if (!m.replyCount) return null
-  return <button type="button" className="replies" data-new={fresh ? '' : undefined} aria-label={fresh ? `${newReplies(fresh)}, ${all} in all` : allReplies(all)} onClick={(e) => open(e.detail === 0)}><span className="replies-who">{people.map((u, i) => <Avatar key={u?.id ?? i} user={u} size={22} />)}</span>
+  return <button type="button" className="replies" data-new={fresh ? '' : undefined} onClick={(e) => open(e.detail === 0)}><span className="replies-who">{people.map((u, i) => <Avatar key={u?.id ?? i} user={u} size={22} />)}</span>
     <strong className="num">{fresh ? newReplies(fresh) : allReplies(all)}</strong>{fresh > 0 && fresh < all && <span className="muted num">{all} in all</span>}{m.lastReplyAt && <span className="replies-last muted num">Last {stamp(m.lastReplyAt)}</span>}</button>
 }
 
@@ -101,7 +101,8 @@ export function Replies({ m, open }: { m: Message; open: (keys: boolean) => void
 export const useOwed = (m: Message) => useStore((s) => m.ackRequested && !m.deletedAt && m.userId !== s.me!.id && !m.acks.some((a) => a.userId === s.me!.id) && (!!s.catchUp?.items.some((i) => i.type === 'ack' && i.message.id === m.id) || ['dm', 'group'].includes(s.channels[m.channelId]?.kind ?? '') || new RegExp(`@(${s.me!.username.replace(/[.\\]/g, '\\$&')}|channel|all|here)(?![\\w-])`, 'i').test(m.body)))
 export function Ack({ m }: { m: Message }) {
   const me = useMe().id; const mine = m.acks.find((a) => a.userId === me), author = m.userId === me
-  return <div className="ack">{!author && !mine && <Button small kind="primary" onClick={() => void acknowledge(m)}><Check size={15} aria-hidden />Acknowledge</Button>}
+  const [sending, setSending] = useState(false)
+  return <div className="ack">{!author && !mine && <Button small kind="primary" busy={sending} onClick={() => { setSending(true); void acknowledge(m).finally(() => setSending(false)) }}>{!sending && <Check size={15} aria-hidden />}Acknowledge</Button>}
     {mine && <span className="ack-done num" title={full(mine.at)}><Check size={15} aria-hidden />You acknowledged at {clock(mine.at)}</span>}
     {(author || m.acks.length > 0) && <Popover className="roster" trigger={<button type="button" className="link-btn">{m.acks.length ? `${m.acks.length} acknowledged` : 'Nobody has acknowledged yet'}</button>}><Roster m={m} /></Popover>}
     {m.persistent && !mine && <span className="muted small">Repeats until acknowledged</span>}</div>

@@ -1,0 +1,12 @@
+.landscape {
+  --sky: var(--surface); --sun: #ec9271; --snow: #fff;
+  --far: #c2dbdd; --mid: #85b6ba; --near: #4f8d96; --deep: #246573;
+  display: block; width: 100%; height: auto; pointer-events: none; user-select: none;
+}
+[data-theme='dark'] .landscape {
+  --sun: #d9f2f4; --snow: #b0d8da;
+  --far: #39616d; --mid: #4a8391; --near: #28505c; --deep: #102329;
+}
+.landscape .sky-dark, [data-theme='dark'] .landscape .sky-light { display: none; }
+[data-theme='dark'] .landscape .sky-dark { display: inline; }
+@media (forced-colors: active) { .landscape { display: none; } }

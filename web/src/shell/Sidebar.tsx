@@ -4,6 +4,7 @@ import { Bell, Bookmark, CircleQuestionMark, FlaskConical, ChevronDown, ChevronR
 import { useLocation } from 'wouter'
 import type { ID } from '@/api/types'
 import { ask, Avatar, keepDialogFocus, Button, cx, Dialog, Field, Flag, Input, Menu, toast, Tip, edge } from '@/ui'
+import { Landscape } from '@/ui/Landscape'
 import { can, channelTitle, displayName, get, inTeam, useMe, useShared, useStore } from '@/state/store'
 import { openDialog } from '@/state/panel'
 import { useLink } from '@/state/socket'
@@ -93,6 +94,7 @@ function Channels() {
     <div className="side-filter"><button className="side-toggle" aria-pressed={ui.unreadOnly} onClick={() => useNav.setState({ unreadOnly: !ui.unreadOnly })}>{ui.unreadOnly ? 'Showing unread only' : 'Unread only'}</button></div>
     {layout.map((x) => <Section key={x.key} s={x} here={here} tab={tab} team={team} quiet={ui.unreadOnly && !x.ids.length} />)}
     {ui.unreadOnly && empty && <p className="side-none">No unread channels.</p>}
+    {team && <div className="side-scene"><Landscape place={team} /></div>}
     <DropLine />
   </div>
 }
