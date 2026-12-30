@@ -9,6 +9,7 @@ import { openDialog, openPanel, usePanel } from '@/state/panel'
 import { useLink } from '@/state/socket'
 import { SectionName, Sidebar } from './Sidebar'
 import { MuteDialog } from './Mute'
+import { endGuide, showAround, useGuide } from '@/guide/state'
 import { Banners, Marked } from './Banners'
 import { Dialogs } from './Dialogs'
 import { SignIn, Terms } from './SignIn'
@@ -37,6 +38,7 @@ const PagesView = part(() => import('@/pages'), 'PagesView')
 const CallDock = part(() => import('@/calls'), 'CallDock')
 const SettingsView = part(() => import('@/settings'), 'SettingsView')
 const AdminRoutes = part(() => import('@/admin'), 'AdminRoutes')
+const Guide = part(() => import('@/guide/Guide'), 'Guide')
 
 export function App() {
   const phase = useStore((s) => s.phase), error = useStore((s) => s.error), me = useStore((s) => s.me), theme = useStore((s) => s.me?.prefs.theme), density = useStore((s) => s.me?.prefs.density)
@@ -51,7 +53,7 @@ export function App() {
 }
 
 function Workspace() {
-  const panel = usePanel((s) => s.panel), link = useLink((s) => s.state); const phone = useMedia(PHONE)
+  const panel = usePanel((s) => s.panel), link = useLink((s) => s.state); const phone = useMedia(PHONE), guide = useGuide((s) => s.on)
   useEffect(startNotifications, []); useShortcuts(); useZone(); usePhoneHistory(phone)
   return <Router><div className="app" data-panel={panel ? '' : undefined}>
     <div className="sh-notices"><Banners />{link === 'offline' && <div className="sh-offline" role="status">Reconnecting. Messages you send now go out when the connection is back.</div>}</div>
@@ -69,7 +71,7 @@ function Workspace() {
       {panel.kind === 'thread' && <ThreadPanel key={panel.rootId} rootId={panel.rootId} focusId={panel.focusId} />}{panel.kind === 'channel' && <ChannelPanel key={panel.channelId} channelId={panel.channelId} tab={panel.tab} />}{panel.kind === 'user' && <UserPanel key={panel.userId} userId={panel.userId} />}{panel.kind === 'jira' && <JiraPanel key={panel.key} issueKey={panel.key} />}{panel.kind === 'run' && <RunPanel key={panel.runId} runId={panel.runId} />}{panel.kind === 'running' && <RunningPanel key={panel.environment + panel.app + panel.teamId} teamId={panel.teamId} environment={panel.environment} app={panel.app} />}
     </Suspense></Safe></aside>}
     {phone && <BottomBar />}
-    <Suspense><Safe quiet><CallDock /></Safe></Suspense><Dialogs /><SectionName /><MuteDialog />
+    <Suspense><Safe quiet><CallDock /></Safe></Suspense><Dialogs /><SectionName /><MuteDialog />{guide && <Suspense><Safe quiet><Guide /></Safe></Suspense>}
   </div></Router>
 }
 
@@ -106,6 +108,7 @@ function useShortcuts() {
     const f = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return; const c = e.ctrlKey || e.metaKey, dialog = document.querySelector('[role="dialog"]')
       if (c && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!dialog) openDialog({ kind: 'switcher' }) }
+      else if (e.key === 'F1') { e.preventDefault(); if (useGuide.getState().on) endGuide(); else if (!dialog) showAround() }
       else if (dialog) return
       else if (c && !e.altKey && (e.key === '/' || e.key === '?')) { e.preventDefault(); openDialog({ kind: 'shortcuts' }) }
       else if (c && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); go('/search') }

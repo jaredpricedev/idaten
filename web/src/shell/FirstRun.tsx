@@ -8,6 +8,7 @@ import { can, reloadTeam, savePrefs, useMe, useStore } from '@/state/store'
 import { openDialog } from '@/state/panel'
 import { fail, Load, useLoad } from './hooks'
 import { go, switchTeam, useTeamId } from './nav'
+import { showAround } from '@/guide/state'
 
 /** True while Catch up should show the start instead of an empty list. */
 export function useFirstRun() { const team = useTeamId(), setup = useStore((s) => s.me?.prefs.setupTeam); const here = useStore((s) => !!setup && s.teams[setup]?.role === 'admin'); return !team || here }
@@ -53,7 +54,7 @@ function Next({ team }: { team: Team }) {
       <li><h3>Add channels</h3><p className="small muted">One for each service, project or duty works well.</p><div><Button onClick={() => openDialog({ kind: 'channel-create' })}>New channel</Button></div></li>
       {jira && <li><h3>Link your Jira account</h3>{linked ? <Done>Your account is linked. Issue keys in messages become live cards.</Done> : <><p className="small muted">Each person links their own account, so changes in Jira carry their name.</p><div><Button onClick={() => go('/settings/jira')}>Link Jira</Button></div></>}</li>}
     </ul>
-    <div><Button kind="primary" onClick={() => void savePrefs({ setupTeam: null }).catch(fail)}>Finish setup</Button></div></>
+    <div><Button kind="primary" onClick={() => void savePrefs({ setupTeam: null }).catch(fail)}>Finish setup</Button> <Button onClick={showAround}>Show me around</Button></div></>
 }
 function Done({ children }: { children: string }) { return <p className="first-done"><Check size={16} aria-hidden />{children}</p> }
 

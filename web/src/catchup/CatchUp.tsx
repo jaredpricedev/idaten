@@ -8,6 +8,7 @@ import { channelTitle, displayName, faceOf, get, refreshCatchUp, useShared, useS
 import { MOST_EDITS } from '@/state/changes'
 import { ago, clock, dayName, daysAgo, full, stamp } from '@/lib/time'
 import { openDialog } from '@/state/panel'
+import { showAround } from '@/guide/state'
 import { fail, Failed, typing, useLoad, useMedia, Wait } from '@/shell/hooks'
 import { go, sawCatchUp, useNav } from '@/shell/nav'
 import { FirstRun, useFirstRun } from '@/shell/FirstRun'
@@ -142,7 +143,7 @@ function Entry({ r, on, pick }: { r: Row; on: boolean; pick: () => void }) {
 /** Zero. The mast stands, the flag is down. */
 function Clear({ rest }: { rest: number }) {
   const fresh = useStore((s) => !s.me?.isGuest && Object.values(s.channels).filter((c) => c.teamId).length < 2)
-  return <div className="cu-clear"><svg viewBox="0 0 64 96" width="56" height="84" aria-hidden><circle cx="16" cy="5" r="3" /><path d="M16 9v79M6 88h52" /><path className="cu-folded" d="M24 82V58l26 24z" /></svg><div><h2>Nothing is waiting on you</h2><p className="muted">{rest ? 'There is more to read below when you have time.' : 'You have read everything.'}</p>{fresh && <Button onClick={() => openDialog({ kind: 'channel-browse' })}>Browse channels</Button>}</div></div>
+  return <div className="cu-clear"><svg viewBox="0 0 64 96" width="56" height="84" aria-hidden><circle cx="16" cy="5" r="3" /><path d="M16 9v79M6 88h52" /><path className="cu-folded" d="M24 82V58l26 24z" /></svg><div><h2>Nothing is waiting on you</h2><p className="muted">{rest ? 'There is more to read below when you have time.' : 'You have read everything.'}</p>{fresh && <div className="row"><Button onClick={() => openDialog({ kind: 'channel-browse' })}>Browse channels</Button><Button onClick={showAround}>Show me around</Button></div>}</div></div>
 }
 
 function Detail({ r, back, onEscape }: { r: Row; back?: () => void; onEscape: () => void }) {
