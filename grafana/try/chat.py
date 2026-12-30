@@ -118,8 +118,11 @@ with sync_playwright() as pw:
     for path in ("/auth/local", "/auth/logout", "/%61uth/local", "/../v1/auth/local"):
         r = ca.request.post(CHAT + path, data={"username": "x", "password": "y"}, headers={"Origin": BASE})
         ok(f"closed route {path}", r.status in (400, 404), str(r.status))
-    r = ca.request.get(CHAT + "/me", headers={"X-Grafana-User": "admin", "X-WEBAUTH-USER": "admin", "Cookie": "idaten_session=x"})
-    ok("a made-up user header changes nothing", r.status in (200, 401) and (r.status == 401 or r.json()["username"] == "alice"), str(r.status))
+    r = ca.request.get(CHAT + "/me", headers={"X-Grafana-User": "admin", "X-Grafana-Id": "admin", "X-WEBAUTH-USER": "admin", "Authorization": "Bearer mst_x"})
+    ok("made-up user headers change nothing", r.status == 401 or r.ok and r.json()["username"] == "alice", f"{r.status} {r.json().get('username')}")
+    ca.add_cookies([{"name": "__Host-idaten_session", "value": "made-up", "url": BASE, "secure": True}])
+    r = ca.request.get(CHAT + "/me")
+    ok("nor does a made-up session cookie", r.ok and r.json()["username"] == "alice", str(r.status))
     r = ca.request.post(f"{CHAT}/channels/{channel}/messages", data={"body": "from another site"}, headers={"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"})
     ok("a request from another site is refused", r.status == 403, str(r.status))
     r = ca.request.get(CHAT + "/admin/settings")
