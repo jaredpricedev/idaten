@@ -574,7 +574,11 @@ func TestRunningNewsSkipsGuests(t *testing.T) {
 		t.Fatal(err)
 	}
 	team := c.Team("ops", ann, gus)
-	annAt, gusAt := dial(t, c.a, ann, 0), dial(t, c.a, gus, 0)
+	annAt := dial(t, c.a, ann, 0)
+	// A pod that has seen no event yet answers 0, and coming back with 0 means a full reload, not a resume.
+	emit(t, c.a.app, core.ToTeam(team), "test.first", nil)
+	annAt.upTo("test.first")
+	gusAt := dial(t, c.a, gus, 0)
 	since := gusAt.hello.LastID
 	emit(t, c.a.app, core.ToTeam(team), "running.changed", map[string]any{"teamId": team, "environment": "dev1", "app": "Vault"})
 	emit(t, c.a.app, core.ToTeam(team), "test.end", nil)
