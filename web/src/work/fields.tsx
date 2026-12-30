@@ -14,7 +14,7 @@ export const clean = (fields: JiraField[], v: Values): Values => Object.fromEntr
 export function JiraFields({ fields, values, set, errors, project }: { fields: JiraField[]; values: Values; set: (v: Values) => void; errors: Record<string, string>; project?: string }) {
   return <>{fields.map((f) => {
     const value = values[f.id] as string | undefined; const put = (v: unknown) => set({ ...values, [f.id]: v })
-    if (f.type === 'unsupported') return <div key={f.id} className="field"><span className="label">{f.name}</span><span className={f.required ? 'error' : 'hint'}>Muster cannot fill in this kind of field.{f.required && ' Jira requires it, so finish this step in Jira.'}</span></div>
+    if (f.type === 'unsupported') return <div key={f.id} className="field"><span className="label">{f.name}</span><span className={f.required ? 'error' : 'hint'}>Idaten cannot fill in this kind of field.{f.required && ' Jira requires it, so finish this step in Jira.'}</span></div>
     return <Field key={f.id} label={f.name + (f.required ? '' : ' (optional)')} error={errors[f.id]} hint={f.type === 'labels' ? 'Separate with spaces or commas.' : undefined}>{(a) => {
       if (f.type === 'multiline') return <TextArea {...a} rows={4} value={value ?? ''} onChange={(e) => put(e.target.value)} required={f.required} />
       if (f.type === 'select') return <Select {...a} value={value ?? ''} onChange={(e) => put(e.target.value)} required={f.required}><option value="">Choose</option>{f.options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</Select>

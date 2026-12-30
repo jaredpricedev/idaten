@@ -1,10 +1,10 @@
-// Command fakejira behaves like Jira Data Center 9/10 for the parts Muster uses, with seeded platform-engineering
+// Command fakejira behaves like Jira Data Center 9/10 for the parts Idaten uses, with seeded platform-engineering
 // issues. Tokens: alice-pat (PLAT and SEC), bob-pat (PLAT), service-pat (PLAT).
 //
 //	go run ./test/fakejira -listen :8190 -webhook http://127.0.0.1:8080/hooks/jira?secret=dev
 //
-// Point Muster at it with MUSTER_JIRA_URL=http://127.0.0.1:8190 MUSTER_JIRA_WEBHOOK_SECRET=dev
-// MUSTER_JIRA_SERVICE_TOKEN=service-pat. To test failures: POST /_fake/down?on=true and POST /_fake/revoke?token=bob-pat.
+// Point Idaten at it with IDATEN_JIRA_URL=http://127.0.0.1:8190 IDATEN_JIRA_WEBHOOK_SECRET=dev
+// IDATEN_JIRA_SERVICE_TOKEN=service-pat. To test failures: POST /_fake/down?on=true and POST /_fake/revoke?token=bob-pat.
 package main
 
 import (
@@ -13,7 +13,7 @@ import (
 	"net/http"
 	"time"
 
-	"muster/test/fakejira/jirafake"
+	"idaten/test/fakejira/jirafake"
 )
 
 func main() {

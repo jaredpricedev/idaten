@@ -6,7 +6,7 @@ import (
 	"context"
 	"strconv"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 const maxMuteAtOnce = 500
@@ -19,7 +19,7 @@ const setMutedSQL = `WITH o AS (UPDATE channel_members cm SET muted=$3, mention_
 	WHERE cm.user_id=$1 AND cm.channel_id=ANY($2) AND cm.muted<>$3 RETURNING cm.channel_id),
 	e AS (INSERT INTO events(type,audience,target,data) SELECT 'membership.changed','user',$1,jsonb_build_object('channelId',channel_id,'joined',true) FROM o
 		UNION ALL SELECT 'catchup.changed','user',$1,'null' WHERE EXISTS(SELECT 1 FROM o) RETURNING id),
-	woken AS (SELECT pg_notify('muster_ev', '') FROM e)
+	woken AS (SELECT pg_notify('idaten_ev', '') FROM e)
 	SELECT (SELECT count(*) FROM o), (SELECT count(*) FROM woken)`
 
 // setMuted returns how many memberships changed. The caller holds the publication lock and has checked the channels.

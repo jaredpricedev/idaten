@@ -3,8 +3,8 @@ package chat
 import (
 	"testing"
 
-	"muster/internal/core"
-	"muster/internal/core/coretest"
+	"idaten/internal/core"
+	"idaten/internal/core/coretest"
 )
 
 func newMuteWorld(t *testing.T) *msgWorld {

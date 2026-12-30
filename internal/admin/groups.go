@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"muster/internal/auth"
-	"muster/internal/core"
+	"idaten/internal/auth"
+	"idaten/internal/core"
 )
 
 type group struct {

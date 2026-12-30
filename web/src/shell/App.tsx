@@ -49,7 +49,7 @@ export function App() {
   useEffect(() => { applyPrefs(); const m = matchMedia('(prefers-color-scheme: dark)'); m.addEventListener('change', applyPrefs); return () => m.removeEventListener('change', applyPrefs) }, [theme, density])
   return <TipProvider>
     <Marked>{phase === 'loading' ? <div className="boot"><Wait lines={8} /></div>
-      : phase === 'failed' ? <Empty title="Muster could not start" action={<Button kind="primary" onClick={() => { useStore.setState({ phase: 'loading' }); void start() }}>Try again</Button>}>{error}</Empty>
+      : phase === 'failed' ? <Empty title="Idaten could not start" action={<Button kind="primary" onClick={() => { useStore.setState({ phase: 'loading' }); void start() }}>Try again</Button>}>{error}</Empty>
       : phase === 'signed-out' ? <SignIn />
       : me?.termsRequired ? <Terms terms={me.termsRequired} /> : <Workspace />}</Marked>
     <Toasts /><AskHost />

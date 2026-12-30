@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"muster/internal/core"
-	"muster/internal/core/coretest"
-	"muster/internal/db"
-	"muster/internal/ws"
+	"idaten/internal/core"
+	"idaten/internal/core/coretest"
+	"idaten/internal/db"
+	"idaten/internal/ws"
 
 	"github.com/coder/websocket"
 )

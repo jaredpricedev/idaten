@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 type obj = map[string]any
@@ -219,7 +219,7 @@ func TestImportMattermost(t *testing.T) {
 			t.Error("missing blob", k)
 		}
 	}
-	// A DM opened in Muster finds the imported one.
+	// A DM opened in Idaten finds the imported one.
 	var alice, bob core.ID
 	e.App.DB.QueryRow(bg, `SELECT (SELECT id FROM users WHERE username='alice'),(SELECT id FROM users WHERE username='bob')`).Scan(&alice, &bob)
 	dmKey := one(`SELECT slug FROM channels WHERE kind='dm'`)

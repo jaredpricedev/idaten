@@ -4,7 +4,7 @@ Work, then Upgrades, shows where each version is on its way to production and wh
 
 ![An upgrade that has passed dev and waits for the pause on prod](images/upgrades.png)
 
-**Muster only keeps track.** It does not approve an upgrade, pause an environment or deploy anything, and no pipeline waits for it. If an approval has to stand up in an audit, keep the approval itself in Jira.
+**Idaten only keeps track.** It does not approve an upgrade, pause an environment or deploy anything, and no pipeline waits for it. If an approval has to stand up in an audit, keep the approval itself in Jira.
 
 The line follows QUIRK's Upgrades page: ticket filed, approved, then for each stage the sign-offs, the pause and the upgrade.
 
@@ -27,7 +27,7 @@ A team admin does this once.
 
 ## How a step gets done
 
-| Step | Muster can read it | Otherwise |
+| Step | Idaten can read it | Otherwise |
 |---|---|---|
 | Ticket filed | A ticket is linked | |
 | Approved | The Jira ticket has one of your approved statuses | A person marks it |
@@ -35,17 +35,17 @@ A team admin does this once.
 | Upgraded | Every environment of the stage reports the version, or a later one | A person marks it |
 
 - A role says whose turn it is. It is not a lock. When somebody else marks a step, the line says who did it and for which role.
-- A step that was passed over shows "?" and "Not confirmed". Muster does not assume it happened.
+- A step that was passed over shows "?" and "Not confirmed". Idaten does not assume it happened.
 - If a step was marked done and what is read now disagrees, the step shows ▲.
 - An approval belongs to its ticket. Link another ticket and it has to be approved again.
-- After a stage is upgraded, Muster reminds whoever set the pause to lift it.
+- After a stage is upgraded, Idaten reminds whoever set the pause to lift it.
 - Nothing is overwritten. Every mark, correction and note stays in the history.
 
-A ticket in a Jira that Muster is not connected to can be linked by its address. Muster shows the link and does not look it up.
+A ticket in a Jira that Idaten is not connected to can be linked by its address. Idaten shows the link and does not look it up.
 
 ## Follow a playbook at a step
 
-A stage can name one of the team's playbooks. When the line reaches a step that upgrades that stage, such as "dev on 18.2.0", Muster offers to start it. The offer is beside the step on the upgrade, in the upgrade's thread, and in Catch up for whoever's turn it is. Nothing starts by itself.
+A stage can name one of the team's playbooks. When the line reaches a step that upgrades that stage, such as "dev on 18.2.0", Idaten offers to start it. The offer is beside the step on the upgrade, in the upgrade's thread, and in Catch up for whoever's turn it is. Nothing starts by itself.
 
 1. Choose "Start the playbook".
 2. Change the name if you want to. It starts as "GitLab 18.2.0 on dev".
@@ -64,21 +64,21 @@ A stage can name one of the team's playbooks. When the line reaches a step that 
 
 ## Stop or finish
 
-An upgrade cannot be stopped or finished while its own pause is on, because nobody could lift the pause afterwards. Lift the pause first. When you choose "Stop tracking", Muster offers to lift it.
+An upgrade cannot be stopped or finished while its own pause is on, because nobody could lift the pause afterwards. Lift the pause first. When you choose "Stop tracking", Idaten offers to lift it.
 
 ## Report what the environments run
 
 The reports also fill Work, What runs where, with image digests, state and who looks after each app. See [What runs where](INTEGRATIONS.md#what-runs-where).
 
-Muster has no access to your clusters, so something has to tell it. Without reports, people mark each upgrade.
+Idaten has no access to your clusters, so something has to tell it. Without reports, people mark each upgrade.
 
 1. Create a bot and a token. See [Bots](INTEGRATIONS.md#bots).
 2. Add the bot to the team.
 3. Send the versions from a pipeline, or from a CronJob in each environment:
 
 ```bash
-curl -X PUT https://<muster>/api/v1/teams/<team id>/running \
-  -H "Authorization: Bearer $MUSTER_TOKEN" -H 'Content-Type: application/json' \
+curl -X PUT https://<idaten>/api/v1/teams/<team id>/running \
+  -H "Authorization: Bearer $IDATEN_TOKEN" -H 'Content-Type: application/json' \
   -d '{"items":[{"environment":"dev1","app":"GitLab","version":"18.5.0"}]}'
 ```
 

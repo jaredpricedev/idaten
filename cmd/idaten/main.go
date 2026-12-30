@@ -1,4 +1,4 @@
-// Command muster runs the server and its maintenance tasks.
+// Command idaten runs the server and its maintenance tasks.
 package main
 
 import (
@@ -16,30 +16,30 @@ import (
 	"syscall"
 	"time"
 
-	"muster/internal/admin"
-	"muster/internal/auth"
-	"muster/internal/chat"
-	"muster/internal/collab"
-	"muster/internal/config"
-	"muster/internal/core"
-	"muster/internal/db"
-	"muster/internal/files"
-	"muster/internal/integrations"
-	"muster/internal/notify"
-	"muster/internal/work"
-	"muster/internal/ws"
+	"idaten/internal/admin"
+	"idaten/internal/auth"
+	"idaten/internal/chat"
+	"idaten/internal/collab"
+	"idaten/internal/config"
+	"idaten/internal/core"
+	"idaten/internal/db"
+	"idaten/internal/files"
+	"idaten/internal/integrations"
+	"idaten/internal/notify"
+	"idaten/internal/work"
+	"idaten/internal/ws"
 )
 
 var version = "dev"
 
-const usage = `muster <command>
+const usage = `idaten <command>
 
   serve        run the server (default)
   migrate      apply database migrations and exit
   healthcheck  exit 0 when the local server is ready
-  admin        create or repair a break-glass admin: muster admin [-first] <username> <email>
-               password on stdin or in MUSTER_ADMIN_PASSWORD; with -first, only when nobody is admin yet
-  import       load a Mattermost bulk export: muster import <file.jsonl|file.zip>
+  admin        create or repair a break-glass admin: idaten admin [-first] <username> <email>
+               password on stdin or in IDATEN_ADMIN_PASSWORD; with -first, only when nobody is admin yet
+  import       load a Mattermost bulk export: idaten import <file.jsonl|file.zip>
   vapid        print a new key pair for browser push
   version      print version and FIPS status`
 
@@ -49,7 +49,7 @@ func main() {
 		cmd = os.Args[1]
 	}
 	if err := run(cmd); err != nil {
-		fmt.Fprintln(os.Stderr, "muster:", err)
+		fmt.Fprintln(os.Stderr, "idaten:", err)
 		os.Exit(1)
 	}
 }
@@ -63,12 +63,12 @@ func run(cmd string) error {
 		fmt.Println(usage)
 		return nil
 	case "version":
-		fmt.Printf("muster %s (%s, FIPS 140-3 mode: %v, module %s)\n", version, runtime.Version(), fips140.Enabled(), fips140.Version())
+		fmt.Printf("idaten %s (%s, FIPS 140-3 mode: %v, module %s)\n", version, runtime.Version(), fips140.Enabled(), fips140.Version())
 		return nil
 	case "vapid":
 		return notify.PrintKeys()
 	case "healthcheck":
-		addr := os.Getenv("MUSTER_OPS_LISTEN")
+		addr := os.Getenv("IDATEN_OPS_LISTEN")
 		if addr == "" {
 			addr = ":9090"
 		}
@@ -142,7 +142,7 @@ func run(cmd string) error {
 	switch cmd {
 	case "admin":
 		var password io.Reader = os.Stdin
-		if p := os.Getenv("MUSTER_ADMIN_PASSWORD"); p != "" {
+		if p := os.Getenv("IDATEN_ADMIN_PASSWORD"); p != "" {
 			password = strings.NewReader(p)
 		}
 		return auth.CreateAdmin(ctx, app, os.Args[2:], password)
@@ -166,7 +166,7 @@ func serve(ctx context.Context, app *core.App, hub *ws.Hub) error {
 		case err != nil:
 			http.Error(w, "database unreachable", 503)
 		case n > 0:
-			http.Error(w, fmt.Sprintf("%d migrations pending; run: muster migrate", n), 503)
+			http.Error(w, fmt.Sprintf("%d migrations pending; run: idaten migrate", n), 503)
 		case !hub.Ready():
 			http.Error(w, "event listener not attached", 503)
 		default:
@@ -175,10 +175,10 @@ func serve(ctx context.Context, app *core.App, hub *ws.Hub) error {
 	})
 	ops.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
 		st := app.DB.Stat()
-		app.Metrics.Set("muster_db_connections", float64(st.AcquiredConns()), "state", "in_use")
-		app.Metrics.Set("muster_db_connections", float64(st.IdleConns()), "state", "idle")
-		app.Metrics.Set("muster_db_connections_max", float64(st.MaxConns()))
-		app.Metrics.Set("muster_build_info", 1, "version", version, "go", runtime.Version(), "fips", fmt.Sprint(fips140.Enabled()))
+		app.Metrics.Set("idaten_db_connections", float64(st.AcquiredConns()), "state", "in_use")
+		app.Metrics.Set("idaten_db_connections", float64(st.IdleConns()), "state", "idle")
+		app.Metrics.Set("idaten_db_connections_max", float64(st.MaxConns()))
+		app.Metrics.Set("idaten_build_info", 1, "version", version, "go", runtime.Version(), "fips", fmt.Sprint(fips140.Enabled()))
 		var ms runtime.MemStats
 		runtime.ReadMemStats(&ms)
 		app.Metrics.Set("go_goroutines", float64(runtime.NumGoroutine()))
@@ -198,7 +198,7 @@ func serve(ctx context.Context, app *core.App, hub *ws.Hub) error {
 	errc := make(chan error, 2)
 	go func() { errc <- main.ListenAndServe() }()
 	go func() { errc <- opsSrv.ListenAndServe() }()
-	log.Info("muster is up", "version", version, "listen", cfg.Listen, "ops", cfg.OpsListen, "fips", fips140.Enabled(), "url", cfg.PublicURL.String())
+	log.Info("idaten is up", "version", version, "listen", cfg.Listen, "ops", cfg.OpsListen, "fips", fips140.Enabled(), "url", cfg.PublicURL.String())
 
 	select {
 	case err := <-errc:

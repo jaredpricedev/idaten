@@ -8,17 +8,17 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 
 	"github.com/jackc/pgx/v5"
 )
 
-const runBotName = "muster-playbooks"
+const runBotName = "idaten-playbooks"
 
 // bot is the account that sends reminders and suggestions. A message from the person being reminded would not
 // count as a mention of them.
 func (s *runs) bot(ctx context.Context) (*core.User, error) {
-	if _, err := s.app.DB.Exec(ctx, `INSERT INTO users(id,username,email,display_name,kind,auth_source) VALUES($1,$2,$2||'@muster.invalid','Playbooks','bot','bot') ON CONFLICT DO NOTHING`, core.NewID(), runBotName); err != nil {
+	if _, err := s.app.DB.Exec(ctx, `INSERT INTO users(id,username,email,display_name,kind,auth_source) VALUES($1,$2,$2||'@idaten.invalid','Playbooks','bot','bot') ON CONFLICT DO NOTHING`, core.NewID(), runBotName); err != nil {
 		return nil, err
 	}
 	u, err := core.ScanUser(s.app.DB.QueryRow(ctx, core.UserSelect+`WHERE u.username=$1 AND u.kind='bot' AND u.deactivated_at IS NULL`, runBotName))

@@ -55,7 +55,7 @@ func Open(ctx context.Context, dsn string, maxConns int32) (*pgxpool.Pool, error
 	cfg.MaxConnLifetime = 30 * time.Minute
 	cfg.MaxConnLifetimeJitter = 5 * time.Minute // rolling failover should not cause a reconnect storm
 	cfg.HealthCheckPeriod = 15 * time.Second
-	cfg.ConnConfig.RuntimeParams["application_name"] = "muster"
+	cfg.ConnConfig.RuntimeParams["application_name"] = "idaten"
 	return pgxpool.NewWithConfig(ctx, cfg)
 }
 

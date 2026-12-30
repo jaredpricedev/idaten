@@ -194,7 +194,7 @@ func (t *jws) verify(p *pubKey) error {
 
 type claims map[string]any
 
-// lookup finds a claim by name, or by dotted path such as resource_access.muster.roles.
+// lookup finds a claim by name, or by dotted path such as resource_access.idaten.roles.
 func (c claims) lookup(path string) (any, bool) {
 	if v, ok := c[path]; ok {
 		return v, true

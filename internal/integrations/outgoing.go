@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -266,7 +266,7 @@ func (s *service) testOutgoing(c *core.Ctx) error {
 	if err != nil {
 		return err
 	}
-	body, _ := json.Marshal(map[string]any{"test": true, "team_id": h.TeamID, "channel_id": h.ChannelID, "user_name": c.User.Username, "text": "Test message from Muster", "trigger_word": ""})
+	body, _ := json.Marshal(map[string]any{"test": true, "team_id": h.TeamID, "channel_id": h.ChannelID, "user_name": c.User.Username, "text": "Test message from Idaten", "trigger_word": ""})
 	status, _, err := s.callOut(c.Context(), 10*time.Second, h.URL, secret, "application/json", body)
 	msg := failure(status, err)
 	if _, err := s.app.DB.Exec(c.Context(), `INSERT INTO webhook_deliveries(webhook_id,payload,attempts,done_at,status,error) VALUES($1,'{"test":true}',1,now(),$2,$3)`, h.ID, nonZero(status), msg); err != nil {
@@ -435,7 +435,7 @@ func (s *service) sendDeliveries(ctx context.Context) error {
 			_, err = s.app.DB.Exec(ctx, `UPDATE webhook_deliveries SET run_at=now()+make_interval(secs=>$2), status=$3, error=$4 WHERE id=$1`, d.id, backoff[d.attempts-1].Seconds(), nonZero(status), errText)
 		} else {
 			_, err = s.app.DB.Exec(ctx, `UPDATE webhook_deliveries SET done_at=now(), status=$2, error=$3 WHERE id=$1`, d.id, nonZero(status), errText)
-			s.app.Metrics.Inc("muster_webhook_deliveries_total", "ok", strconv.FormatBool(errText == ""))
+			s.app.Metrics.Inc("idaten_webhook_deliveries_total", "ok", strconv.FormatBool(errText == ""))
 		}
 		if err != nil {
 			return err

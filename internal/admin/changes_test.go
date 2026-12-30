@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"muster/internal/chat"
-	"muster/internal/core"
+	"idaten/internal/chat"
+	"idaten/internal/core"
 )
 
 // What retention and spillage removal take away is in the channel's list of changes, without a word of it.

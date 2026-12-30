@@ -13,7 +13,7 @@ import { ShareDialog, pagePath } from './share'
 import { scan } from './md'
 
 type Mode = 'write' | 'split' | 'read'
-const remembered = (): Mode => { try { const m = localStorage.getItem('muster.pageMode'); if (m === 'write' || m === 'split' || m === 'read') return m } catch { /* private window */ } return 'write' }
+const remembered = (): Mode => { try { const m = localStorage.getItem('idaten.pageMode'); if (m === 'write' || m === 'split' || m === 'read') return m } catch { /* private window */ } return 'write' }
 const EMOJI = ['📄', '📘', '📋', '✅', '🚨', '🛠️', '🧭', '🔐', '📦', '🧪', '🗓️', '💡']
 
 export function EmojiPick({ value, onPick }: { value: string; onPick: (e: string) => void }) {
@@ -68,7 +68,7 @@ function Open({ sync, page, canEdit, onPatch }: { sync: PageSync; page: Page; ca
 
   useEffect(() => setTitle(page.title), [page.title])
   useEffect(() => need([page.updatedBy, ...st.peers.map((p) => p.userId)]), [page.updatedBy, st.peers])
-  const choose = (m: Mode) => { setMode(m); try { localStorage.setItem('muster.pageMode', m) } catch { /* private window */ } }
+  const choose = (m: Mode) => { setMode(m); try { localStorage.setItem('idaten.pageMode', m) } catch { /* private window */ } }
   const rename = () => { const t = title.trim(); if (t && t !== page.title) onPatch({ title: t }); else setTitle(page.title) }
   const jump = (i: number) => {
     setOutline(false)

@@ -1,1 +1,1 @@
-{ "name": "Muster", "short_name": "Muster", "start_url": "/", "display": "standalone", "background_color": "#ffffff", "theme_color": "#0b4a58", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }] }
+{ "name": "Idaten", "short_name": "Idaten", "start_url": "/", "display": "standalone", "background_color": "#ffffff", "theme_color": "#0b4a58", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }] }

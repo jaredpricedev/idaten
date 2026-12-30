@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"muster/internal/config"
-	"muster/internal/core"
+	"idaten/internal/config"
+	"idaten/internal/core"
 )
 
 // s3 talks to any S3-compatible store (Ceph RGW, MinIO, AWS) with SigV4 over net/http.
@@ -33,14 +33,14 @@ const unsigned = "UNSIGNED-PAYLOAD"
 func newS3(c config.Storage) (*s3, error) {
 	u, err := url.Parse(strings.TrimRight(c.Endpoint, "/"))
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
-		return nil, fmt.Errorf("MUSTER_S3_ENDPOINT: want a URL such as https://s3.example.mil, got %q", c.Endpoint)
+		return nil, fmt.Errorf("IDATEN_S3_ENDPOINT: want a URL such as https://s3.example.mil, got %q", c.Endpoint)
 	}
 	if c.Bucket == "" || c.AccessKey == "" || c.SecretKey == "" {
-		return nil, errors.New("MUSTER_S3_BUCKET, MUSTER_S3_ACCESS_KEY and MUSTER_S3_SECRET_KEY are all required")
+		return nil, errors.New("IDATEN_S3_BUCKET, IDATEN_S3_ACCESS_KEY and IDATEN_S3_SECRET_KEY are all required")
 	}
 	cl, err := core.TrustedClient(c.CAFile, 0) // no overall timeout: a large download may take minutes; the request context bounds it
 	if err != nil {
-		return nil, fmt.Errorf("MUSTER_S3_CA_FILE: %w", err)
+		return nil, fmt.Errorf("IDATEN_S3_CA_FILE: %w", err)
 	}
 	if t, ok := cl.Transport.(*http.Transport); ok {
 		t.ResponseHeaderTimeout = 2 * time.Minute
@@ -101,7 +101,7 @@ func (s *s3) Put(ctx context.Context, key string, r io.Reader, size int64, mime 
 	if s.base.Scheme != "https" || size < 0 {
 		rs, ok := r.(io.ReadSeeker)
 		if !ok {
-			f, err := os.CreateTemp("", "muster-s3-*")
+			f, err := os.CreateTemp("", "idaten-s3-*")
 			if err != nil {
 				return err
 			}

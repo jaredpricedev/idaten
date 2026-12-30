@@ -17,7 +17,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 const (
@@ -109,7 +109,7 @@ func (s *service) localLogin(c *core.Ctx) error {
 	<-s.hash
 	if !ok || uid.IsZero() {
 		s.app.Audit(c, "login", "user", "", map[string]any{"method": "local", "username": name}, "failure")
-		s.app.Metrics.Inc("muster_auth_logins_total", "method", "local", "outcome", "failure")
+		s.app.Metrics.Inc("idaten_auth_logins_total", "method", "local", "outcome", "failure")
 		return wrong
 	}
 	if _, err := s.app.DB.Exec(ctx, `DELETE FROM auth_login_attempts WHERE username=$1`, name); err != nil {
@@ -123,7 +123,7 @@ func (s *service) localLogin(c *core.Ctx) error {
 
 var usernameRule = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
-// CreateAdmin makes a local system admin, or resets one: muster admin <username> <email>, password on stdin.
+// CreateAdmin makes a local system admin, or resets one: idaten admin <username> <email>, password on stdin.
 func CreateAdmin(ctx context.Context, app *core.App, args []string, in io.Reader) error {
 	if len(args) > 0 && args[0] == "-first" { // an install runs this at every start: once somebody is admin, it changes nothing
 		args = args[1:]
@@ -137,7 +137,7 @@ func CreateAdmin(ctx context.Context, app *core.App, args []string, in io.Reader
 		}
 	}
 	if len(args) != 2 {
-		return errors.New("usage: muster admin [-first] <username> <email>, with the password on stdin or in MUSTER_ADMIN_PASSWORD")
+		return errors.New("usage: idaten admin [-first] <username> <email>, with the password on stdin or in IDATEN_ADMIN_PASSWORD")
 	}
 	name, email := strings.ToLower(args[0]), strings.ToLower(args[1])
 	if !usernameRule.MatchString(name) || name == "all" || name == "here" || name == "channel" {
@@ -213,7 +213,7 @@ func CreateAdmin(ctx context.Context, app *core.App, args []string, in io.Reader
 	}
 	app.Audit(nil, action, "user", uid.String(), map[string]any{"username": name, "by": "command line"}, "success")
 	if !app.Cfg.LocalLogin {
-		app.Log.Warn("password sign-in is off; set MUSTER_LOCAL_LOGIN=true to use this account")
+		app.Log.Warn("password sign-in is off; set IDATEN_LOCAL_LOGIN=true to use this account")
 	}
 	return nil
 }

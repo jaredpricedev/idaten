@@ -21,16 +21,16 @@ ARG VERSION=dev
 # Dependencies are vendored: no module proxy needed. GOFIPS140 links the CMVP-validated Go Cryptographic Module and
 # turns FIPS 140-3 mode on by default; "fips140=only" in GODEBUG would also refuse non-approved algorithms.
 RUN CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS="-mod=vendor -trimpath" GOFIPS140=v1.0.0 \
-    go build -ldflags "-s -w -X main.version=${VERSION}" -o /muster ./cmd/muster
+    go build -ldflags "-s -w -X main.version=${VERSION}" -o /idaten ./cmd/idaten
 
 FROM ${CERTS_IMAGE} AS certs
 
 FROM ${RUNTIME_IMAGE}
 ARG VERSION=dev
-LABEL org.opencontainers.image.title="muster" org.opencontainers.image.version="${VERSION}" io.k8s.description="Team messaging with Jira, playbooks and pages"
+LABEL org.opencontainers.image.title="idaten" org.opencontainers.image.version="${VERSION}" io.k8s.description="Team messaging with Jira, playbooks and pages"
 COPY --from=certs /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem /etc/pki/tls/certs/ca-bundle.crt
-COPY --from=build /muster /usr/local/bin/muster
+COPY --from=build /idaten /usr/local/bin/idaten
 USER 10001:10001
 EXPOSE 8080 9090
-ENTRYPOINT ["/usr/local/bin/muster"]
+ENTRYPOINT ["/usr/local/bin/idaten"]
 CMD ["serve"]

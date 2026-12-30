@@ -37,7 +37,7 @@ export function Week({ team }: { team: Team }) {
   useReloadOn(['card.changed', 'card.deleted', 'board.changed'], boards.reload)
   useReloadOn(['run.updated'], runs.reload)
   // Which Jira issues are the team's: the searches behind its Jira boards, unless someone set it here.
-  const storeKey = 'muster.work.scope.' + team.id
+  const storeKey = 'idaten.work.scope.' + team.id
   const [own, setOwn] = useState(() => localStorage.getItem(storeKey))
   const searches = (boards.data?.all ?? []).filter((b) => b.kind === 'jira' && b.jql).map((b) => unordered(b.jql))
   const fromBoards = searches.length > 1 ? searches.map((s) => `(${s})`).join(' OR ') : searches[0] ?? ''

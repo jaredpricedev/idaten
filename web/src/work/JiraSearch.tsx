@@ -22,7 +22,7 @@ export function JiraSearch() {
   const q = useLoad(st?.configured ? jql : null, () => searchIssues(looksLikeJql(jql) ? { jql, limit: 100 } : { q: jql, limit: 100 }))
   const filters = useFilters()
   const submit = () => { const t = text.trim(); if (t === query) void q.reload(); else go('/work/jira' + (t ? '?q=' + encodeURIComponent(t) : '')) }
-  if (st && !st.configured) return <Empty title="Jira is not set up">An admin needs to point Muster at your Jira server.</Empty>
+  if (st && !st.configured) return <Empty title="Jira is not set up">An admin needs to point Idaten at your Jira server.</Empty>
   return <div className="wk-wide">
     <form className="wk-searchbar" role="search" onSubmit={(e) => { e.preventDefault(); submit() }}>
       <Input aria-label="Search Jira with JQL or words" placeholder="JQL, or words to find" value={text} onChange={(e) => setText(e.target.value)} className={looksLikeJql(text) ? 'mono' : ''} />

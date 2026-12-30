@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"muster/internal/core"
-	"muster/internal/core/coretest"
+	"idaten/internal/core"
+	"idaten/internal/core/coretest"
 )
 
 func TestInternalAddressesInEverySpelling(t *testing.T) {
@@ -113,7 +113,7 @@ func TestAuditLogRefusesDeletion(t *testing.T) {
 		}
 	}
 	err := e.App.Tx(ctx, func(tx *core.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT set_config('muster.audit_retention','on',true)`); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT set_config('idaten.audit_retention','on',true)`); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `DELETE FROM audit_log WHERE action='new'`)
@@ -121,5 +121,21 @@ func TestAuditLogRefusesDeletion(t *testing.T) {
 	})
 	if err == nil {
 		t.Error("the retention switch deleted a new entry")
+	}
+	// The job may delete old entries, also while a pod from before the app was renamed still runs it.
+	for _, name := range []string{"idaten", "muster"} {
+		if err := e.App.Tx(ctx, func(tx *core.Tx) error {
+			if _, err := tx.Exec(ctx, `SELECT set_config($1,'on',true)`, name+".audit_retention"); err != nil {
+				return err
+			}
+			tag, err := tx.Exec(ctx, `DELETE FROM audit_log WHERE action='old'`)
+			if err == nil && tag.RowsAffected() != 1 {
+				t.Errorf("%s: %d old entries deleted", name, tag.RowsAffected())
+			}
+			return err
+		}); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		e.Exec(`INSERT INTO audit_log(action,at) VALUES('old',now()-interval '100 days')`)
 	}
 }

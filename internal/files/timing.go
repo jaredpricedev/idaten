@@ -5,7 +5,7 @@ import (
 	"io"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 // timing says, in the Server-Timing header, where an upload's time went: a slow one is the network or the server, and

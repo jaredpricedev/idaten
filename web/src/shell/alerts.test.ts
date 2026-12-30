@@ -12,7 +12,7 @@ type Shown = { title: string; body: string; tag: string; data: Record<string, un
 function worker(fetcher: (url: string, init?: RequestInit) => Promise<unknown>) {
   const on: Record<string, (e: unknown) => void> = {}; const shown: Shown[] = []; const opened: string[] = []
   const self = { addEventListener: (t: string, f: (e: unknown) => void) => { on[t] = f }, skipWaiting() {}, registration: { showNotification: async (title: string, o: object) => { shown.push({ title, ...o } as Shown) } }, clients: { matchAll: async () => [], openWindow: async (u: string) => { opened.push(u) } } }
-  new Function('self', 'location', 'fetch', 'caches', 'Notification', source)(self, { origin: 'https://muster.test' }, fetcher, {}, { maxActions: 2 })
+  new Function('self', 'location', 'fetch', 'caches', 'Notification', source)(self, { origin: 'https://idaten.test' }, fetcher, {}, { maxActions: 2 })
   const fire = async (type: string, e: object) => { let done: Promise<unknown> = Promise.resolve(); on[type]({ ...e, waitUntil: (p: Promise<unknown>) => { done = p } }); await done }
   return { shown, opened, push: (d: object) => fire('push', { data: { json: () => d } }), click: (n: Shown, action = '') => fire('notificationclick', { action, notification: { ...n, close() {} } }) }
 }
@@ -27,7 +27,7 @@ describe('service worker', () => {
 
   it('offers "Mark read" and does it from the id alone, without opening anything', async () => {
     const w = worker(server(async () => answer(null, 204)))
-    await w.push({ title: 'Muster', body: 'New message', messageId: 'm1', channelId: 'c', seq: 4 })
+    await w.push({ title: 'Idaten', body: 'New message', messageId: 'm1', channelId: 'c', seq: 4 })
     expect(w.shown[0]).toMatchObject({ title: 'Dana in ops', actions: [{ action: 'read' }], data: { id: 'm1', seq: 4, url: '/m/m1' } })
     await w.click(w.shown[0], 'read')
     expect(posts()).toEqual(['/api/v1/messages/m1/read'])
@@ -35,12 +35,12 @@ describe('service worker', () => {
   })
   it('acknowledges only by the word "Acknowledge", and only with the words on screen', async () => {
     const w = worker(server(async () => answer(null, 204)))
-    await w.push({ title: 'Muster', body: 'New message', messageId: 'm1', ask: true })
+    await w.push({ title: 'Idaten', body: 'New message', messageId: 'm1', ask: true })
     expect(w.shown[0].actions).toMatchObject([{ action: 'ack', title: 'Acknowledge' }])
     await w.click(w.shown[0]); expect(posts()).toEqual([]); expect(w.opened).toEqual(['/m/m1']) // the body of the notification only opens
     await w.click(w.shown[0], 'ack'); expect(posts()).toEqual(['/api/v1/messages/m1/ack'])
     const blind = worker(async () => answer(null, 401)) // the words cannot be fetched
-    await blind.push({ title: 'Muster', body: 'New message', messageId: 'm2', ask: true })
+    await blind.push({ title: 'Idaten', body: 'New message', messageId: 'm2', ask: true })
     expect(blind.shown[0].actions).toBeUndefined()
   })
   it('brings the notification back when the server cannot be told', async () => {
@@ -55,7 +55,7 @@ describe('service worker', () => {
   })
   it('puts no button on the test notification', async () => {
     const w = worker(server(async () => answer(null)))
-    await w.push({ title: 'Muster', body: 'Notifications work in this browser.', url: 'https://muster.test/' })
+    await w.push({ title: 'Idaten', body: 'Notifications work in this browser.', url: 'https://idaten.test/' })
     expect(w.shown[0].actions).toBeUndefined()
   })
 })

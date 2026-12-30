@@ -152,7 +152,7 @@ export const PLACES: readonly Place[] = [
     { at: '.wk-scope', hug: 'self', act: '#wk-scope', name: 'Choose which Jira issues count', say: 'Narrow it with a Jira search, such as project = PLAT.' },
     ...TABS,
   ] },
-  { id: 'jira', name: 'Jira', path: '/work/jira', on: is('/work/jira'), need: 'jira', say: 'Search Jira and change issues without leaving Muster. You see and change what your own Jira account may.', spots: [
+  { id: 'jira', name: 'Jira', path: '/work/jira', on: is('/work/jira'), need: 'jira', say: 'Search Jira and change issues without leaving Idaten. You see and change what your own Jira account may.', spots: [
     { at: '.wk-searchbar', act: '.wk-searchbar input', name: 'Search with words or JQL', say: 'Save a search you use often and it is listed under My work.' },
     { at: '.wk-wide .wk-filters', hug: true, name: 'Use a saved search', say: 'The first two are always there: assigned to you, and created by you.', look: true },
     { at: '.wk-table tbody .c-check', name: 'Change several at once', say: 'Tick the issues, then move or assign them together.', look: true },
@@ -171,7 +171,7 @@ export const PLACES: readonly Place[] = [
     { at: '.wk-boardbar [aria-label="Board settings"]', name: 'Change the board', say: 'Its columns, their limits and the Jira search behind it.' },
     ...TABS,
   ] },
-  { id: 'upgrades', name: 'Upgrades', path: '/work/upgrades', on: is('/work/upgrades'), need: 'member', say: 'Where each version is on its way to production, and whose turn it is. Muster keeps track and deploys nothing.', spots: [
+  { id: 'upgrades', name: 'Upgrades', path: '/work/upgrades', on: is('/work/upgrades'), need: 'member', say: 'Where each version is on its way to production, and whose turn it is. Idaten keeps track and deploys nothing.', spots: [
     { at: '.up-bar .wk-filters', hug: true, name: 'Show past upgrades', say: 'Finished ones are kept with their history.', look: true },
     { at: '.up-bar .btn[aria-pressed]', name: 'See the pauses on a calendar', say: 'Two weeks of who asked for quiet, and where.' },
     { at: '.up-bar .btn:not([aria-pressed]):not(.primary)', name: 'Set the stages and roles', say: 'So each step lands with the person who does it. QUIRK’s configuration can be pasted in.' },
@@ -189,7 +189,7 @@ export const PLACES: readonly Place[] = [
     { at: '.up .wk-more summary', hug: 'self', name: 'Read the history', say: 'Every mark, correction and note. Nothing is overwritten.' },
     ...TABS,
   ] },
-  { id: 'running', name: 'What runs where', path: '/work/running', on: is('/work/running'), need: 'member', say: 'The version and image of each app in each environment. Your clusters report it and Muster only keeps the record.', spots: [
+  { id: 'running', name: 'What runs where', path: '/work/running', on: is('/work/running'), need: 'member', say: 'The version and image of each app in each environment. Your clusters report it and Idaten only keeps the record.', spots: [
     { at: '.rn-search', act: '.rn-search input', name: 'Find an app or an image', say: 'By app, environment, version, digest or owner.' },
     { at: '.rn-bar .wk-check', hug: 'self', name: 'Show only what differs', say: 'Apps whose version or image is not the same everywhere.', look: true },
     { at: '.rn-cell, .rn-item', name: 'Open one', say: 'The full digest, how long it has been healthy, who looks after it and the decision behind it.', when: 'It fills once a bot reports what your clusters run.' },
@@ -229,7 +229,7 @@ export const PLACES: readonly Place[] = [
     { at: '.pg-bar [aria-label="Share to channel"]', name: 'Share it in a channel', say: 'Posts a card that opens the page.' },
     { at: '.pg-tree [role="treeitem"]', name: 'Open another page', say: 'Drag one onto another to put it underneath.', look: true },
   ] },
-  { id: 'settings', name: 'Settings', path: '/settings', on: (p) => p === '/settings' || p.startsWith('/settings/'), say: 'How Muster looks and when it may interrupt you. It is the same on all your devices.', spots: [
+  { id: 'settings', name: 'Settings', path: '/settings', on: (p) => p === '/settings' || p.startsWith('/settings/'), say: 'How Idaten looks and when it may interrupt you. It is the same on all your devices.', spots: [
     { at: '.set-nav', name: 'Choose what to change', say: 'Each entry is one page.', look: true, more: [
       x('Appearance', 'Theme and how close together the messages are'), x('Notifications', 'What reaches you, quiet hours and sounds'), x('Signed-in devices', 'Sign out one you no longer use'), x('Access tokens', 'For a script that acts as you', undefined, 'member'), x('Jira account', 'Link yours, so changes carry your name', undefined, 'jira'), x('Keyboard', 'Every shortcut')] },
   ] },

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 func TestTokensNeedARecentSignIn(t *testing.T) {
@@ -38,7 +38,7 @@ func TestTokensNeedARecentSignIn(t *testing.T) {
 
 	e.Exec(`UPDATE users SET idp_checked_at=now()-interval '31 days' WHERE id=$1`, m.ID)
 	code, body := try(tok.Token)
-	if code != 401 || !strings.Contains(body, "sign_in_required") || !strings.Contains(body, "Sign in to Muster") {
+	if code != 401 || !strings.Contains(body, "sign_in_required") || !strings.Contains(body, "Sign in to Idaten") {
 		t.Fatalf("stale sign-in: %d %s", code, body)
 	}
 	want("the bot is exempt", secret, 200)

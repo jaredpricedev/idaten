@@ -7,7 +7,7 @@ import { Wait } from './hooks'
 import { set, signOut, start, useStore } from '@/state/store'
 
 const Markdown = lazy(() => import('@/lib/markdown').then((m) => ({ default: m.Markdown })))
-const ONCE = 'muster.auto-sign-in'
+const ONCE = 'idaten.auto-sign-in'
 /** Codes the sign-in callback may return. Anything else gets the general sentence, so a crafted link cannot put words on this page. */
 const REASONS: Record<string, string> = {
   access_denied: 'You cancelled, or your account is not allowed to use this application. Ask an administrator for access.',
@@ -18,7 +18,7 @@ function Mark({ name }: { name: string }) { return <div className="gate-mark"><i
 
 export function SignIn() {
   const s = useStore((x) => x.settings)
-  const { error, out, to } = useMemo(() => { const q = new URLSearchParams(location.search); const error = q.get('error'), out = q.has('signed-out') || !!sessionStorage.getItem('muster.signed-out'); sessionStorage.removeItem('muster.signed-out'); for (const k of ['error', 'error_description', 'signed-out']) q.delete(k); const rest = q.toString(); return { error, out, to: location.pathname + (rest ? '?' + rest : '') } }, [])
+  const { error, out, to } = useMemo(() => { const q = new URLSearchParams(location.search); const error = q.get('error'), out = q.has('signed-out') || !!sessionStorage.getItem('idaten.signed-out'); sessionStorage.removeItem('idaten.signed-out'); for (const k of ['error', 'error_description', 'signed-out']) q.delete(k); const rest = q.toString(); return { error, out, to: location.pathname + (rest ? '?' + rest : '') } }, [])
   const oidc = s?.oidc; const href = api.url('/auth/oidc/start', { to: to.startsWith('/') && !to.startsWith('//') ? to : '/' })
   const again = Date.now() - Number(sessionStorage.getItem(ONCE) ?? 0) < 15000 // came straight back: do not bounce for ever
   const auto = !!oidc?.enabled && oidc.autoRedirect && !out && !error && !again

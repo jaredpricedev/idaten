@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"time"
 
-	"muster/internal/core"
-	"muster/internal/ws"
+	"idaten/internal/core"
+	"idaten/internal/ws"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -91,7 +91,7 @@ func (s *svc) iceServers(user core.ID, now time.Time) []iceServer {
 	if cfg.TURNDigest == "sha256" {
 		digest = sha256.New
 	} else if fips140.Enforced() {
-		s.app.Log.Error("TURN is off: FIPS-only mode forbids HMAC-SHA1. Use MUSTER_CALLS_TURN_DIGEST=sha256 with a TURN server that accepts it, or run GODEBUG=fips140=on")
+		s.app.Log.Error("TURN is off: FIPS-only mode forbids HMAC-SHA1. Use IDATEN_CALLS_TURN_DIGEST=sha256 with a TURN server that accepts it, or run GODEBUG=fips140=on")
 		return out
 	}
 	name := strconv.FormatInt(now.Add(turnTTL).Unix(), 10) + ":" + user.String()

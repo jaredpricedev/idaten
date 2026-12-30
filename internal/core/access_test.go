@@ -5,8 +5,8 @@ import (
 	"sync"
 	"testing"
 
-	"muster/internal/core"
-	"muster/internal/core/coretest"
+	"idaten/internal/core"
+	"idaten/internal/core/coretest"
 )
 
 func TestAccessRules(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 type permission struct {

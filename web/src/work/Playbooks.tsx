@@ -125,7 +125,7 @@ function Editor({ teamId, playbook }: { teamId: ID; playbook?: Playbook }) {
       </div>
       <div className="field"><span className="label">Also post status updates to</span><div className="wk-checks">{channels.map((c) => <label key={c.id}><input type="checkbox" checked={broadcast.includes(c.id)} onChange={(e) => setBroadcast(e.target.checked ? [...broadcast, c.id] : broadcast.filter((x) => x !== c.id))} />{c.name}</label>)}</div></div>
       <Field label="Retrospective template">{(a) => <TextArea {...a} rows={6} value={retro} onChange={(e) => setRetro(e.target.value)} />}</Field>
-      <Field label="Trigger phrases (optional)" hint="One per line. When someone writes one, Muster offers to start this playbook.">{(a) => <TextArea {...a} rows={2} value={phrases} onChange={(e) => setPhrases(e.target.value)} />}</Field>
+      <Field label="Trigger phrases (optional)" hint="One per line. When someone writes one, Idaten offers to start this playbook.">{(a) => <TextArea {...a} rows={2} value={phrases} onChange={(e) => setPhrases(e.target.value)} />}</Field>
       {(jiraOn || def.createJira) && <div className="wk-two">
         <Field label="Create a Jira issue in project (optional)">{(a) => <Input {...a} className="mono" placeholder="PLAT" value={jira.project} onChange={(e) => setJira({ ...jira, project: e.target.value })} />}</Field>
         <Field label="Issue type">{(a) => <Input {...a} placeholder="Task" value={jira.issueType} onChange={(e) => setJira({ ...jira, issueType: e.target.value })} />}</Field>

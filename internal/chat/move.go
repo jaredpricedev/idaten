@@ -11,7 +11,7 @@ import (
 	"slices"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 const (
@@ -102,7 +102,7 @@ func (s *messages) move(c *core.Ctx) error {
 		case m.BurnSeconds != nil:
 			return core.BadRequest("Burn-on-read messages stay where they are.")
 		case m.Kind != "user" && m.Kind != "bot" && m.Kind != "jira" || hasProp(m, "runId", "upgradeId", "callId", "alert"):
-			return core.BadRequest("Messages that belong to an alert, a run, an upgrade or a call stay where they are, because Muster keeps updating them there.")
+			return core.BadRequest("Messages that belong to an alert, a run, an upgrade or a call stay where they are, because Idaten keeps updating them there.")
 		case m.ID == in.RootID:
 			return core.BadRequest("A message cannot be moved into itself.")
 		}

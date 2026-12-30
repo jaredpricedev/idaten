@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 func (e *env) alert(h incomingHook, body string) core.ID {

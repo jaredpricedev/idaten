@@ -16,7 +16,7 @@ export function Marked({ children }: { children: ReactNode }) {
 }
 
 let first = ''
-const CLOSED = 'muster.banner'
+const CLOSED = 'idaten.banner'
 const refresh = async () => { try { set({ settings: await api.get<PublicSettings>('/public') }) } catch { /* next hello tries again */ } }
 export function Banners() {
   const b = useStore((s) => s.settings?.banner), version = useStore((s) => s.settings?.version ?? '')

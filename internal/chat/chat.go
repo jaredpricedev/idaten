@@ -1,7 +1,7 @@
 // Package chat is teams, channels, messages, threads, search and catch-up.
 package chat
 
-import "muster/internal/core"
+import "idaten/internal/core"
 
 func Register(app *core.App) {
 	registerPeople(app)   // people.go: users, groups, bootstrap, presence

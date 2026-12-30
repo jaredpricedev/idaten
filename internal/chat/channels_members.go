@@ -3,7 +3,7 @@ package chat
 import (
 	"context"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 // keepChannelAdmin refuses to take admin rights from, or remove, the only active admin of a private channel.

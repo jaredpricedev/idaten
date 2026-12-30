@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -31,7 +31,7 @@ const (
 var (
 	errJiraNotLinked = &core.Error{Status: 403, Code: "jira_not_linked", Msg: "Link your Jira account under settings to do this."}
 	errJiraUnlinked  = &core.Error{Status: 409, Code: "jira_unlinked", Msg: "Jira no longer accepts your token, so it was unlinked. Create a new personal access token in Jira and link it again under settings."}
-	errJiraOff       = &core.Error{Status: 404, Code: "not_found", Msg: "Jira is not set up on this server. Ask your admin to set MUSTER_JIRA_URL."}
+	errJiraOff       = &core.Error{Status: 404, Code: "not_found", Msg: "Jira is not set up on this server. Ask your admin to set IDATEN_JIRA_URL."}
 )
 
 type jiraSvc struct {
@@ -93,7 +93,7 @@ func (s *jiraSvc) do(ctx context.Context, a *jiraActor, method, path string, bod
 		return err
 	}
 	if a.userID.IsZero() {
-		s.app.Log.Error("jira refused the service token; check MUSTER_JIRA_SERVICE_TOKEN")
+		s.app.Log.Error("jira refused the service token; check IDATEN_JIRA_SERVICE_TOKEN")
 		return errJiraDown
 	}
 	bg := context.WithoutCancel(ctx)

@@ -13,18 +13,18 @@ import (
 	"testing"
 	"time"
 
-	"muster/internal/admin"
-	"muster/internal/auth"
-	"muster/internal/chat"
-	"muster/internal/collab"
-	"muster/internal/config"
-	"muster/internal/core"
-	"muster/internal/core/coretest"
-	"muster/internal/files"
-	"muster/internal/integrations"
-	"muster/internal/notify"
-	"muster/internal/work"
-	"muster/internal/ws"
+	"idaten/internal/admin"
+	"idaten/internal/auth"
+	"idaten/internal/chat"
+	"idaten/internal/collab"
+	"idaten/internal/config"
+	"idaten/internal/core"
+	"idaten/internal/core/coretest"
+	"idaten/internal/files"
+	"idaten/internal/integrations"
+	"idaten/internal/notify"
+	"idaten/internal/work"
+	"idaten/internal/ws"
 )
 
 // The secret stands in every private thing alice makes. No answer to anybody else may contain it.
@@ -321,7 +321,7 @@ func TestIntrudersCannotBorrow(t *testing.T) {
 			{"POST", ch + "/messages", m{"body": "x", "fileIds": []string{id["files"]}}},
 			{"POST", ch + "/messages", m{"body": "x", "rootId": id["messages"]}},
 			{"POST", ch + "/messages", m{"body": "x", "rootId": id["messages"], "broadcast": true}},
-			{"POST", ch + "/messages", m{"body": "http://muster.test/m/" + id["messages"] + " and http://muster.test/pages/" + id["pages"]}},
+			{"POST", ch + "/messages", m{"body": "http://idaten.test/m/" + id["messages"] + " and http://idaten.test/pages/" + id["pages"]}},
 			{"POST", ch + "/messages", m{"body": "x", "props": m{"forward": m{"messageId": id["messages"]}, "card": id["cards"], "run": id["runs"]}}},
 			{"PATCH", "/messages/" + msg.ID, m{"body": "x", "fileIds": []string{id["files"]}}},
 			{"POST", "/messages/" + id["messages"] + "/forward", m{"channelId": x.own}},

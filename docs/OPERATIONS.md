@@ -1,4 +1,4 @@
-# Running Muster on Kubernetes
+# Running Idaten on Kubernetes
 
 ## What runs
 
@@ -11,10 +11,10 @@ Pods stay in step through an ordered event log in PostgreSQL. Each pod listens f
 Any cluster with a default storage class will do. Nothing else has to exist beforehand: this brings its own small PostgreSQL, a volume for files, made-up secrets and an admin account.
 
 ```bash
-docker build -t registry.example.mil/platform/muster:0.1.0 .
-docker push registry.example.mil/platform/muster:0.1.0        # or load it onto the nodes: kind load docker-image, k3s ctr images import
-helm install muster deploy/helm/muster -n muster --create-namespace \
-  --set trial.enabled=true,image.repository=registry.example.mil/platform/muster
+docker build -t registry.example.mil/platform/idaten:0.1.0 .
+docker push registry.example.mil/platform/idaten:0.1.0        # or load it onto the nodes: kind load docker-image, k3s ctr images import
+helm install idaten deploy/helm/idaten -n idaten --create-namespace \
+  --set trial.enabled=true,image.repository=registry.example.mil/platform/idaten
 ```
 
 Helm then prints the next steps: a port-forward, the address, and the command that shows the password. With the images on the nodes it takes about ten seconds from `helm install` until you can sign in.
@@ -27,17 +27,17 @@ A trial is one pod and one database without backups, and `helm uninstall` delete
 
 1. A PostgreSQL 16+ database, or CloudNativePG in the cluster (`cnpg.enabled=true` creates one).
 2. An S3 bucket. Ceph RGW and others work through the standard API.
-3. A Keycloak client. Import `deploy/keycloak/realm-muster.json` or copy its client into your realm. See `deploy/keycloak/`.
-4. A Secret named `muster`, or a Vault path the Vault Secrets Operator can read:
+3. A Keycloak client. Import `deploy/keycloak/realm-idaten.json` or copy its client into your realm. See `deploy/keycloak/`.
+4. A Secret named `idaten`, or a Vault path the Vault Secrets Operator can read:
 
 | Key | Needed | How to make it |
 |---|---|---|
 | `encryption-key` | yes | `openssl rand -base64 32`. Seals stored tokens. Losing it signs everyone out and unlinks Jira accounts; messages are unaffected. |
 | `oidc-client-secret` | yes | From the Keycloak client's Credentials tab |
-| `s3-access-key`, `s3-secret-key` | with S3 | From Ceph: `radosgw-admin user create --uid=muster` |
+| `s3-access-key`, `s3-secret-key` | with S3 | From Ceph: `radosgw-admin user create --uid=idaten` |
 | `jira-service-token` | optional | A Jira personal access token, for cards shown to people who have not linked their account and for polling |
 | `jira-webhook-secret` | optional | Any long random string; goes in the Jira webhook URL |
-| `vapid-private-key` | optional | `muster vapid` prints a pair; put the public half in `push.vapidPublicKey` |
+| `vapid-private-key` | optional | `idaten vapid` prints a pair; put the public half in `push.vapidPublicKey` |
 | `smtp-username`, `smtp-password`, `ai-api-key`, `turn-secret` | optional | |
 
 ## Install
@@ -45,26 +45,26 @@ A trial is one pod and one database without backups, and `helm uninstall` delete
 ```yaml
 # values.yaml: all that is needed for three pods, a database with a standby, S3 and Keycloak
 publicUrl: https://chat.example.mil
-image: {repository: registry.example.mil/platform/muster}
+image: {repository: registry.example.mil/platform/idaten}
 oidc: {issuer: https://keycloak.example.mil/realms/platform}
 cnpg: {enabled: true, instances: 3}
-storage: {s3: {endpoint: https://s3.example.mil, bucket: muster}}
+storage: {s3: {endpoint: https://s3.example.mil, bucket: idaten}}
 ingress: {enabled: true, tlsSecret: chat-tls}        # or httpRoute, for a Gateway
 trustedProxies: [10.42.0.0/16]                       # where the ingress or gateway pods are
 ```
 
 ```bash
-kubectl create namespace muster
-kubectl -n muster create secret generic muster --from-literal=encryption-key="$(openssl rand -base64 32)" \
+kubectl create namespace idaten
+kubectl -n idaten create secret generic idaten --from-literal=encryption-key="$(openssl rand -base64 32)" \
   --from-literal=oidc-client-secret=… --from-literal=s3-access-key=… --from-literal=s3-secret-key=…
-helm upgrade --install muster oci://registry.example.mil/platform/charts/muster -n muster -f values.yaml
-kubectl -n muster rollout status deploy/muster
-helm -n muster test muster
+helm upgrade --install idaten oci://registry.example.mil/platform/charts/idaten -n idaten -f values.yaml
+kubectl -n idaten rollout status deploy/idaten
+helm -n idaten test idaten
 ```
 
 If a setting is missing, misspelled or does not fit the cluster, Helm lists every problem at once and installs nothing. If a secret is missing, the notes after the install say which key, with the command to add it; the pods wait for it and then start. With Flux, start from `deploy/flux/release.yaml`.
 
-**A smaller image.** `--build-arg RUNTIME_IMAGE=scratch` leaves out the operating system: half the size, and nothing in it for a scanner to report but Muster itself. It needs the `/tmp` that the chart provides, and has no shell for `kubectl exec`; `kubectl exec … -- muster` still works.
+**A smaller image.** `--build-arg RUNTIME_IMAGE=scratch` leaves out the operating system: half the size, and nothing in it for a scanner to report but Idaten itself. It needs the `/tmp` that the chart provides, and has no shell for `kubectl exec`; `kubectl exec … -- idaten` still works.
 
 ## Behavior worth knowing
 
@@ -82,7 +82,7 @@ If a setting is missing, misspelled or does not fit the cluster, Helm lists ever
 
 **Network policy.** With `flavor: cilium`, list every external host in `egressFQDNs`. An in-cluster Keycloak or MinIO on another port needs a rule in `extraEgress`.
 
-**FIPS.** The image is built with `GOFIPS140=v1.0.0`, which links the validated Go Cryptographic Module and turns on FIPS 140-3 mode. `kubectl exec deploy/muster -- muster version` shows the state, as does the admin overview.
+**FIPS.** The image is built with `GOFIPS140=v1.0.0`, which links the validated Go Cryptographic Module and turns on FIPS 140-3 mode. `kubectl exec deploy/idaten -- idaten version` shows the state, as does the admin overview.
 
 **Pod security.** Runs under the `restricted` profile: non-root, read-only root filesystem, no capabilities, no service account token.
 
@@ -128,7 +128,7 @@ The database's node switched off without warning, with three pods and a CloudNat
 | Posting works again | 64 s on one pod, not within 3 minutes on the other | at once |
 | Live messages arrive again | not within 3 minutes | 1 to 5 s |
 
-Attachments: 10,000 messages, each with a file (screenshots, photos, logs, documents, some of 12 MB; 9.8 GB in all), sent 64 at a time as fast as the server would take them, with 500 people connected. A four-processor lab machine that also ran the database, the load tool and another Muster:
+Attachments: 10,000 messages, each with a file (screenshots, photos, logs, documents, some of 12 MB; 9.8 GB in all), sent 64 at a time as fast as the server would take them, with 500 people connected. A four-processor lab machine that also ran the database, the load tool and another Idaten:
 
 | | Previews one at a time | Previews side by side |
 |---|---|---|
@@ -187,14 +187,14 @@ UPDATE message_changes_start SET position = setval('message_seq', nextval('messa
 
 ## Monitoring
 
-`monitoring.*` creates a ServiceMonitor, alert rules and a Grafana dashboard. The figure to watch is `muster_event_delivery_seconds`: the time from commit to socket. Audit entries also go to standard output as JSON (`msg=audit`), so Alloy or a log forwarder can ship them.
+`monitoring.*` creates a ServiceMonitor, alert rules and a Grafana dashboard. The figure to watch is `idaten_event_delivery_seconds`: the time from commit to socket. Audit entries also go to standard output as JSON (`msg=audit`), so Alloy or a log forwarder can ship them.
 
 ## Recovering access
 
 If Keycloak is gone and an admin must get in, set `localLogin: true`, then:
 
 ```bash
-kubectl -n muster exec -i deploy/muster -- muster admin rescue rescue@example.mil < password.txt
+kubectl -n idaten exec -i deploy/idaten -- idaten admin rescue rescue@example.mil < password.txt
 ```
 
 Turn `localLogin` off afterwards.

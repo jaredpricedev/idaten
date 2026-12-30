@@ -1,4 +1,4 @@
-module muster
+module idaten
 
 go 1.27
 

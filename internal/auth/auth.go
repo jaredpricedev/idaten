@@ -10,7 +10,7 @@ import (
 	"time"
 	_ "time/tzdata" // PATCH /me validates time zone names; minimal images have no zone database
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 type service struct {

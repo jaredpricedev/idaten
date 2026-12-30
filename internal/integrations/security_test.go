@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 func TestBotOwnerCannotUndoAnAdmin(t *testing.T) {

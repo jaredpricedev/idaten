@@ -14,10 +14,10 @@ import (
 	"sync"
 	"testing"
 
-	"muster/internal/chat"
-	"muster/internal/core"
-	"muster/internal/core/coretest"
-	"muster/test/fakejira/jirafake"
+	"idaten/internal/chat"
+	"idaten/internal/core"
+	"idaten/internal/core/coretest"
+	"idaten/test/fakejira/jirafake"
 )
 
 type jiraEnv struct {
@@ -251,7 +251,7 @@ func TestJiraThreadBecomesIssueAndStaysInStep(t *testing.T) {
 	var made JiraIssueDetail
 	e.Must(200, e.alice, "POST", "/jira/issues", map[string]any{"project": "PLAT", "type": "Bug", "summary": "Ingress crash",
 		"fields": map[string]any{"customfield_10200": "2"}, "messageId": root.ID, "linkThread": true}, &made)
-	for _, want := range []string{"ingress pods crash", "OOMKilled", "*alice*", "*bob*", "http://muster.test/m/" + root.ID.String()} {
+	for _, want := range []string{"ingress pods crash", "OOMKilled", "*alice*", "*bob*", "http://idaten.test/m/" + root.ID.String()} {
 		if !strings.Contains(made.Description, want) {
 			t.Fatalf("description lacks %q:\n%s", want, made.Description)
 		}

@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 
 	"github.com/jackc/pgx/v5"
 )

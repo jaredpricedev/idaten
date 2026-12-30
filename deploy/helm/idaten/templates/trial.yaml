@@ -1,6 +1,6 @@
-{{- include "muster.prepare" . -}}
+{{- include "idaten.prepare" . -}}
 {{- if (.Values.trial).enabled }}
-{{- $name := include "muster.name" . -}}
+{{- $name := include "idaten.name" . -}}
 {{- $db := printf "%s-postgres" $name -}}
 {{- $secret := .Values.secret.existingSecret -}}
 {{- /* Made up once, then read back, so that an upgrade changes nothing. Tools that only render the chart, such as Argo CD, would make new ones each time. */ -}}
@@ -11,18 +11,18 @@ apiVersion: v1
 kind: Secret
 metadata:
   name: {{ $secret }}
-  labels: {{- include "muster.labels" . | nindent 4 }}
+  labels: {{- include "idaten.labels" . | nindent 4 }}
 data:
   encryption-key: {{ index $old "encryption-key" | default (randAlphaNum 32 | b64enc | b64enc) }}
   admin-password: {{ index $old "admin-password" | default (randAlphaNum 20 | b64enc) }}
   database-password: {{ $password | b64enc }}
-  uri: {{ printf "postgres://muster:%s@%s:5432/muster?sslmode=disable" $password $db | b64enc }}
+  uri: {{ printf "postgres://idaten:%s@%s:5432/idaten?sslmode=disable" $password $db | b64enc }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: {{ $db }}
-  labels: {{- include "muster.labels" . | nindent 4 }}
+  labels: {{- include "idaten.labels" . | nindent 4 }}
 spec:
   accessModes: [ReadWriteOnce]
   resources: {requests: {storage: {{ .Values.trial.database.size }}}}
@@ -34,24 +34,24 @@ apiVersion: v1
 kind: Service
 metadata:
   name: {{ $db }}
-  labels: {{- include "muster.labels" . | nindent 4 }}
+  labels: {{- include "idaten.labels" . | nindent 4 }}
 spec:
-  selector: {{- include "muster.trialDatabaseSelector" . | nindent 4 }}
+  selector: {{- include "idaten.trialDatabaseSelector" . | nindent 4 }}
   ports: [{name: postgres, port: 5432, targetPort: postgres}]
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ $db }}
-  labels: {{- include "muster.trialDatabaseSelector" . | nindent 4 }}
+  labels: {{- include "idaten.trialDatabaseSelector" . | nindent 4 }}
 spec:
   replicas: 1
   strategy: {type: Recreate}
   selector:
-    matchLabels: {{- include "muster.trialDatabaseSelector" . | nindent 6 }}
+    matchLabels: {{- include "idaten.trialDatabaseSelector" . | nindent 6 }}
   template:
     metadata:
-      labels: {{- include "muster.trialDatabaseSelector" . | nindent 8 }}
+      labels: {{- include "idaten.trialDatabaseSelector" . | nindent 8 }}
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -64,13 +64,13 @@ spec:
           image: {{ .Values.trial.database.image }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
-            - {name: POSTGRES_USER, value: muster}
-            - {name: POSTGRES_DB, value: muster}
+            - {name: POSTGRES_USER, value: idaten}
+            - {name: POSTGRES_DB, value: idaten}
             - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
             - {name: POSTGRES_PASSWORD, valueFrom: {secretKeyRef: {name: {{ $secret }}, key: database-password}}}
           ports: [{name: postgres, containerPort: 5432}]
           # Over TCP on purpose: while the database is being created it answers on its socket only.
-          readinessProbe: {exec: {command: [pg_isready, -h, 127.0.0.1, -U, muster]}, periodSeconds: 2, failureThreshold: 3}
+          readinessProbe: {exec: {command: [pg_isready, -h, 127.0.0.1, -U, idaten]}, periodSeconds: 2, failureThreshold: 3}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}
           volumeMounts:
@@ -87,12 +87,12 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: {{ $db }}
-  labels: {{- include "muster.labels" . | nindent 4 }}
+  labels: {{- include "idaten.labels" . | nindent 4 }}
 spec:
-  podSelector: {matchLabels: {{ include "muster.trialDatabaseSelector" . | fromYaml | toJson }}}
+  podSelector: {matchLabels: {{ include "idaten.trialDatabaseSelector" . | fromYaml | toJson }}}
   policyTypes: [Ingress, Egress]
   ingress:
-    - from: [{podSelector: {matchLabels: {{ include "muster.selector" . | fromYaml | toJson }}}}]
+    - from: [{podSelector: {matchLabels: {{ include "idaten.selector" . | fromYaml | toJson }}}}]
       ports: [{port: 5432, protocol: TCP}]
 {{- end }}
 {{- end }}

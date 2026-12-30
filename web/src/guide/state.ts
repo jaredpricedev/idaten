@@ -19,6 +19,6 @@ function practise(path: string, walk: string | null, around = false) {
 export const startWalk = (w: { id: string; start: string }) => practise(w.start, w.id)
 export const tryOut = (path: string) => practise(path, null, true)
 
-const KEY = 'muster.walked'
+const KEY = 'idaten.walked'
 export const walked = (): string[] => { try { return JSON.parse(localStorage.getItem(KEY) ?? '[]') } catch { return [] } }
 export const setWalked = (id: string) => { try { localStorage.setItem(KEY, JSON.stringify([...new Set([...walked(), id])])) } catch { /* private window */ } }

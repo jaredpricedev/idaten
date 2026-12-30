@@ -31,7 +31,7 @@ export function Emoji({ name, size = 18 }: { name: string; size?: number }) {
   return custom ? <img className="emoji-img" src={`/api/v1/emoji/${encodeURIComponent(name)}?v=${custom}`} alt={`:${name}:`} style={{ width: size * 1.2, height: size * 1.2 }} /> : <span className="emoji-text">:{name}:</span>
 }
 
-const RECENT = 'muster.emoji.recent', TONE = 'muster.emoji.tone'
+const RECENT = 'idaten.emoji.recent', TONE = 'idaten.emoji.tone'
 const read = (k: string) => { try { return localStorage.getItem(k) ?? '' } catch { return '' } }
 const write = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* private window */ } }
 export const recentEmoji = (n = 3) => [...new Set([...read(RECENT).split(' ').filter((x) => x && emojiKnown(x)), 'thumbsup', 'eyes', 'white_check_mark'])].slice(0, n)

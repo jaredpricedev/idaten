@@ -1,4 +1,4 @@
-// Notifications while Muster is closed, for this browser only.
+// Notifications while Idaten is closed, for this browser only.
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/api/client'
 import { get, useStore } from '@/state/store'
@@ -11,7 +11,7 @@ export async function enablePush() {
   const key = bytesOf(get().settings!.pushPublicKey); const reg = await worker(); let sub = await reg.pushManager.getSubscription()
   // A subscription made for another server key can never be used again.
   const old = sub?.options.applicationServerKey; if (sub && old && String(new Uint8Array(old)) !== String(key)) { await sub.unsubscribe(); sub = null }
-  try { sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }) } catch { throw new Error('This browser could not reach its push service. On a closed network, browser push does not work; keep Muster open or use email.') }
+  try { sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }) } catch { throw new Error('This browser could not reach its push service. On a closed network, browser push does not work; keep Idaten open or use email.') }
   const j = sub.toJSON(); await api.post('/push', { endpoint: j.endpoint, keys: { p256dh: j.keys!.p256dh, auth: j.keys!.auth } })
 }
 export async function disablePush() { const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription(); if (!sub) return; await api.del('/push', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe() }

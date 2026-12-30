@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// silent stands between Muster and the database. Once hushed it takes what it is sent and never answers, as a machine
+// silent stands between Idaten and the database. Once hushed it takes what it is sent and never answers, as a machine
 // without power does.
 func silent(t *testing.T, target string) (addr string, hush *atomic.Bool) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -53,9 +53,9 @@ func silent(t *testing.T, target string) (addr string, hush *atomic.Bool) {
 // During a failover the first attempts reach nobody. Each has to end soon, or the retry that would succeed never comes.
 func TestASilentDatabaseIsGivenUpOn(t *testing.T) {
 	t.Parallel()
-	base := os.Getenv("MUSTER_TEST_DATABASE_URL")
+	base := os.Getenv("IDATEN_TEST_DATABASE_URL")
 	if base == "" {
-		base = "postgres://muster@127.0.0.1:5433/postgres?sslmode=disable"
+		base = "postgres://idaten@127.0.0.1:5433/postgres?sslmode=disable"
 	}
 	u, _ := url.Parse(base)
 	if u.Port() == "" {

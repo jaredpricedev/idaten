@@ -17,7 +17,7 @@ import { ChannelIcon, placeName } from './CatchUp'
 import { useListKeys } from './List'
 import { at as tokenAt, chips, complete, day, OPS, VALUES, without, type Op } from './query'
 
-const RECENT = 'muster.searches'
+const RECENT = 'idaten.searches'
 const recents = (): string[] => { if (inPractice) return []; try { const l = JSON.parse(localStorage.getItem(RECENT) ?? '[]'); return Array.isArray(l) ? l.filter((x) => typeof x === 'string') : [] } catch { return [] } }
 const remember = (q: string) => inPractice || localStorage.setItem(RECENT, JSON.stringify([q, ...recents().filter((x) => x !== q)].slice(0, 8)))
 type Tab = 'all' | 'messages' | 'files' | 'pages' | 'people'

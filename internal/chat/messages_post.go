@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -398,7 +398,7 @@ func (s *messages) postTo(ctx context.Context, author *core.User, ch *core.Chann
 		top := root == nil || in.Broadcast
 		w.Exec(ctx, `UPDATE channels SET last_seq=$2,last_message_at=$3 WHERE id=$1`, ch.ID, msg.Seq, msg.CreatedAt)
 		if root != nil {
-			// The conversation may have been moved since it was looked up. A note Muster leaves is not a reply.
+			// The conversation may have been moved since it was looked up. A note Idaten leaves is not a reply.
 			sql, args := `UPDATE messages SET reply_count=reply_count+1,last_reply_at=$3,last_reply_seq=$4 WHERE id=$1 AND channel_id=$2 AND root_id IS NULL`, []any{root.ID, ch.ID, msg.CreatedAt, msg.Seq}
 			if note {
 				sql, args = `SELECT 1 FROM messages WHERE id=$1 AND channel_id=$2 AND root_id IS NULL`, args[:2]
@@ -475,7 +475,7 @@ func (s *messages) postTo(ctx context.Context, author *core.User, ch *core.Chann
 	if err != nil {
 		return nil, err
 	}
-	app.Metrics.Inc("muster_messages_posted_total")
+	app.Metrics.Inc("idaten_messages_posted_total")
 	return msg, nil
 }
 
@@ -503,7 +503,7 @@ func emitThreadUpdated(ctx context.Context, tx core.Execer, channel, root core.I
 	_, err := tx.Exec(ctx, `WITH e AS (INSERT INTO events(type,audience,target,data) SELECT 'thread.updated','channel',$1::uuid,
 		jsonb_build_object('rootId',m.id,'channelId',$1::uuid,'replyCount',m.reply_count,'lastReplyAt',m.last_reply_at,'repliers',
 			(SELECT COALESCE(jsonb_agg(user_id ORDER BY s DESC),'[]') FROM (SELECT user_id,max(seq) s FROM messages WHERE root_id=m.id AND deleted_at IS NULL AND kind<>'system' GROUP BY user_id ORDER BY s DESC LIMIT 4) x))
-		FROM messages m WHERE m.id=$2 RETURNING id) SELECT pg_notify('muster_ev','') FROM e`, channel, root)
+		FROM messages m WHERE m.id=$2 RETURNING id) SELECT pg_notify('idaten_ev','') FROM e`, channel, root)
 	return err
 }
 

@@ -72,7 +72,7 @@ export async function start() {
     })
   } catch (e) { if ((e as Failure).status === 401) set({ phase: 'signed-out' }); else set({ phase: 'failed', error: (e as Error).message }) }
 }
-export async function signOut() { if (inPractice) return leave(); const r = await api.post<{ redirect: string }>('/auth/logout'); disconnect(); sessionStorage.setItem('muster.signed-out', '1'); location.assign(r?.redirect || '/') }
+export async function signOut() { if (inPractice) return leave(); const r = await api.post<{ redirect: string }>('/auth/logout'); disconnect(); sessionStorage.setItem('idaten.signed-out', '1'); location.assign(r?.redirect || '/') }
 
 // ───── people
 const wanted = new Set<ID>(); let wantTimer = 0

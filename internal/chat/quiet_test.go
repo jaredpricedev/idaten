@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 // A quiet channel beside a busy one: whatever is asked about the quiet one reads its own messages and not everybody's.

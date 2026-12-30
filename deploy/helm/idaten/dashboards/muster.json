@@ -1,9 +1,9 @@
 {
- "title": "Muster",
- "uid": "muster",
+ "title": "Idaten",
+ "uid": "idaten",
  "schemaVersion": 39,
  "tags": [
-  "muster"
+  "idaten"
  ],
  "time": {
   "from": "now-6h",
@@ -24,7 +24,7 @@
      "type": "prometheus",
      "uid": "${ds}"
     },
-    "query": "label_values(muster_build_info, namespace)"
+    "query": "label_values(idaten_build_info, namespace)"
    }
   ]
  },
@@ -64,12 +64,12 @@
    },
    "targets": [
     {
-     "expr": "histogram_quantile(0.5, sum by (le) (rate(muster_event_delivery_seconds_bucket{namespace=\"$namespace\"}[5m])))",
+     "expr": "histogram_quantile(0.5, sum by (le) (rate(idaten_event_delivery_seconds_bucket{namespace=\"$namespace\"}[5m])))",
      "legendFormat": "p50",
      "refId": "A"
     },
     {
-     "expr": "histogram_quantile(0.99, sum by (le) (rate(muster_event_delivery_seconds_bucket{namespace=\"$namespace\"}[5m])))",
+     "expr": "histogram_quantile(0.99, sum by (le) (rate(idaten_event_delivery_seconds_bucket{namespace=\"$namespace\"}[5m])))",
      "legendFormat": "p99",
      "refId": "B"
     }
@@ -110,7 +110,7 @@
    },
    "targets": [
     {
-     "expr": "muster_websocket_connections{namespace=\"$namespace\"}",
+     "expr": "idaten_websocket_connections{namespace=\"$namespace\"}",
      "legendFormat": "{{pod}}",
      "refId": "A"
     }
@@ -151,7 +151,7 @@
    },
    "targets": [
     {
-     "expr": "sum by (code) (rate(muster_http_request_duration_seconds_count{namespace=\"$namespace\"}[5m]))",
+     "expr": "sum by (code) (rate(idaten_http_request_duration_seconds_count{namespace=\"$namespace\"}[5m]))",
      "legendFormat": "{{code}}",
      "refId": "A"
     }
@@ -192,7 +192,7 @@
    },
    "targets": [
     {
-     "expr": "topk(5, histogram_quantile(0.99, sum by (le,route) (rate(muster_http_request_duration_seconds_bucket{namespace=\"$namespace\"}[5m]))))",
+     "expr": "topk(5, histogram_quantile(0.99, sum by (le,route) (rate(idaten_http_request_duration_seconds_bucket{namespace=\"$namespace\"}[5m]))))",
      "legendFormat": "{{route}}",
      "refId": "A"
     }
@@ -233,12 +233,12 @@
    },
    "targets": [
     {
-     "expr": "muster_db_connections{namespace=\"$namespace\",state=\"in_use\"}",
+     "expr": "idaten_db_connections{namespace=\"$namespace\",state=\"in_use\"}",
      "legendFormat": "{{pod}}",
      "refId": "A"
     },
     {
-     "expr": "max(muster_db_connections_max{namespace=\"$namespace\"})",
+     "expr": "max(idaten_db_connections_max{namespace=\"$namespace\"})",
      "legendFormat": "limit per pod",
      "refId": "B"
     }
@@ -279,17 +279,17 @@
    },
    "targets": [
     {
-     "expr": "sum by (exported_job) (increase(muster_job_failures_total{namespace=\"$namespace\"}[15m]))",
+     "expr": "sum by (exported_job) (increase(idaten_job_failures_total{namespace=\"$namespace\"}[15m]))",
      "legendFormat": "job {{exported_job}}",
      "refId": "A"
     },
     {
-     "expr": "sum(increase(muster_listener_reconnects_total{namespace=\"$namespace\"}[15m]))",
+     "expr": "sum(increase(idaten_listener_reconnects_total{namespace=\"$namespace\"}[15m]))",
      "legendFormat": "listener reconnects",
      "refId": "B"
     },
     {
-     "expr": "sum(increase(muster_websocket_resumes_total{namespace=\"$namespace\"}[15m]))",
+     "expr": "sum(increase(idaten_websocket_resumes_total{namespace=\"$namespace\"}[15m]))",
      "legendFormat": "client resumes",
      "refId": "C"
     }

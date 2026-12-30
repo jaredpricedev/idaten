@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 // The line of an upgrade, worked out from its events. The rules are QUIRK's (docs/design.md there, "Upgrades"):
@@ -68,7 +68,7 @@ type upgradeEvent struct {
 	Step   string      `json:"step"`
 	Text   string      `json:"text"`
 	Data   upgradeData `json:"data"`
-	UserID core.ID     `json:"userId"` // null: Muster read it
+	UserID core.ID     `json:"userId"` // null: Idaten read it
 	At     time.Time   `json:"at"`
 }
 type upgradeData struct {
@@ -176,7 +176,7 @@ type upgradeStep struct {
 	Version  string       `json:"version"`
 	State    string       `json:"state"` // done | now | blocked | unsure | later
 	Mark     *upgradeMark `json:"mark"`  // a person said so
-	Seen     *upgradeMark `json:"seen"`  // Muster read so
+	Seen     *upgradeMark `json:"seen"`  // Idaten read so
 	LiftedAt *time.Time   `json:"liftedAt"`
 	Differs  string       `json:"differs"` // done, and what is read now says otherwise
 	Detail   string       `json:"detail"`

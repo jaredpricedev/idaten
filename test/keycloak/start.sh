@@ -2,11 +2,11 @@
 # Starts Keycloak in development mode on 8180 (management 9180) with the realm in realm-dev.json, freshly imported.
 #   start.sh            run in the foreground
 #   start.sh -d         run in the background, wait until ready, print the pid (stop with: kill <pid>)
-# KEYCLOAK_HOME, KC_WORK, REALM_FILE, MUSTER_PUBLIC_URL and MUSTER_BACKCHANNEL_URL override the defaults below.
+# KEYCLOAK_HOME, KC_WORK, REALM_FILE, IDATEN_PUBLIC_URL and IDATEN_BACKCHANNEL_URL override the defaults below.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 src=${KEYCLOAK_HOME:?set KEYCLOAK_HOME to an unpacked Keycloak 26.4}
-work=${KC_WORK:-${TMPDIR:-/tmp}/muster-keycloak}
+work=${KC_WORK:-${TMPDIR:-/tmp}/idaten-keycloak}
 
 # A private copy, so that imports and the development database never touch the unpacked distribution.
 rm -rf "$work"; mkdir -p "$work"
@@ -14,8 +14,8 @@ cp -a "$src/." "$work/"
 rm -rf "$work/data"; mkdir -p "$work/data/import"
 cp "${REALM_FILE:-$here/realm-dev.json}" "$work/data/import/"
 
-export MUSTER_PUBLIC_URL=${MUSTER_PUBLIC_URL:-http://localhost:8103}
-export MUSTER_BACKCHANNEL_URL=${MUSTER_BACKCHANNEL_URL:-$MUSTER_PUBLIC_URL/api/v1/auth/oidc/backchannel-logout}
+export IDATEN_PUBLIC_URL=${IDATEN_PUBLIC_URL:-http://localhost:8103}
+export IDATEN_BACKCHANNEL_URL=${IDATEN_BACKCHANNEL_URL:-$IDATEN_PUBLIC_URL/api/v1/auth/oidc/backchannel-logout}
 export KC_BOOTSTRAP_ADMIN_USERNAME=${KC_BOOTSTRAP_ADMIN_USERNAME:-admin}
 export KC_BOOTSTRAP_ADMIN_PASSWORD=${KC_BOOTSTRAP_ADMIN_PASSWORD:-admin-dev-only}
 export JAVA_OPTS_KC_HEAP=${JAVA_OPTS_KC_HEAP:-"-Xms128m -Xmx512m"}
@@ -27,7 +27,7 @@ if [ "${1:-}" != "-d" ]; then exec nice -n 10 "$work/bin/kc.sh" "${args[@]}"; fi
 nice -n 10 "$work/bin/kc.sh" "${args[@]}" >"$work/keycloak.log" 2>&1 &
 pid=$!
 for _ in $(seq 1 180); do
-  if curl -fsS --noproxy localhost http://localhost:8180/realms/muster/.well-known/openid-configuration >/dev/null 2>&1; then
+  if curl -fsS --noproxy localhost http://localhost:8180/realms/idaten/.well-known/openid-configuration >/dev/null 2>&1; then
     echo "$pid"; exit 0
   fi
   kill -0 "$pid" 2>/dev/null || break

@@ -103,7 +103,7 @@ export const WALKS: readonly Walk[] = [
       { name: 'See that he has it', say: 'The line under the alert names him, and he answers in its thread.', at: { css: `.main [data-mid="${SAID.alert}"] .msg` } },
     ] },
   { id: 'upgrade', name: 'Take an upgrade one step further', say: 'Follow the playbook, then mark the step.', start: '/work/upgrades/' + WORK.upgrade, next: 'find',
-    end: 'Muster keeps the record. It deploys nothing, and no pipeline waits for it.', steps: [
+    end: 'Idaten keeps the record. It deploys nothing, and no pipeline waits for it.', steps: [
       { name: 'Start the playbook', say: 'GitLab is at 18.4.3 on dev, and the last stop is your turn. The stage names a playbook to follow.', at: { css: '.up-offer .btn' }, done: has('.dialog') },
       { name: 'Start the run', say: 'A run is one time through the playbook. You own it.', at: { css: '.dialog-foot .btn.primary' }, or: { css: '.up-offer .btn' }, done: () => !!run() },
       { name: 'Tick the tasks', say: 'Work through them in order. Each tick is written down with your name and the time.', at: { css: '.panel .wk-task:not(.done) input[type="checkbox"]' }, all: true, done: () => !!seek({ css: '.panel .wk-task.done' }) && gone('.panel .wk-task:not(.done)')() },

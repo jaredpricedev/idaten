@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"muster/internal/config"
+	"idaten/internal/config"
 )
 
 func seg(v any) string { b, _ := json.Marshal(v); return b64.EncodeToString(b) }
@@ -53,12 +53,12 @@ func TestForgedTokens(t *testing.T) {
 	good, _ := rsa.GenerateKey(rand.Reader, 2048)
 	evil, _ := rsa.GenerateKey(rand.Reader, 2048)
 	ec, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	p := newProvider(config.OIDC{Issuer: "https://kc.test/realms/m", ClientID: "muster"})
+	p := newProvider(config.OIDC{Issuer: "https://kc.test/realms/m", ClientID: "idaten"})
 	p.keys = []*pubKey{{kid: "rsa", key: &good.PublicKey}, {kid: "ec", key: &ec.PublicKey}, {kid: "rs-only", alg: "RS256", key: &good.PublicKey}}
 	p.keysAt, p.refetch = time.Now(), time.Now() // no network
 	now := time.Now()
 	claimsWith := func(change map[string]any) map[string]any {
-		c := map[string]any{"iss": "https://kc.test/realms/m", "aud": "muster", "sub": "u1", "nonce": "n1", "iat": now.Unix(), "exp": now.Add(time.Minute).Unix()}
+		c := map[string]any{"iss": "https://kc.test/realms/m", "aud": "idaten", "sub": "u1", "nonce": "n1", "iat": now.Unix(), "exp": now.Add(time.Minute).Unix()}
 		for k, v := range change {
 			if v == nil {
 				delete(c, k)
@@ -74,7 +74,7 @@ func TestForgedTokens(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		return j.checkID("https://kc.test/realms/m", "muster", "n1", access, now)
+		return j.checkID("https://kc.test/realms/m", "idaten", "n1", access, now)
 	}
 	atHash := func(a string) string { s := sha256.Sum256([]byte(a)); return b64.EncodeToString(s[:16]) }
 
@@ -82,7 +82,7 @@ func TestForgedTokens(t *testing.T) {
 		"RS256":                  signRS(t, good, hdr("RS256", "rsa"), claimsWith(nil)),
 		"PS256":                  signRS(t, good, hdr("PS256", "rsa"), claimsWith(nil)),
 		"ES256":                  signES(t, ec, hdr("ES256", "ec"), claimsWith(nil)),
-		"audience list with azp": signRS(t, good, hdr("RS256", "rsa"), claimsWith(map[string]any{"aud": []string{"muster", "account"}, "azp": "muster"})),
+		"audience list with azp": signRS(t, good, hdr("RS256", "rsa"), claimsWith(map[string]any{"aud": []string{"idaten", "account"}, "azp": "idaten"})),
 		"expired within skew":    signRS(t, good, hdr("RS256", "rsa"), claimsWith(map[string]any{"exp": now.Add(-30 * time.Second).Unix()})),
 		"at_hash":                signRS(t, good, hdr("RS256", "rsa"), claimsWith(map[string]any{"at_hash": atHash("access")})),
 	} {
@@ -113,7 +113,7 @@ func TestForgedTokens(t *testing.T) {
 		"wrong issuer":             signRS(t, good, hdr("RS256", "rsa"), claimsWith(map[string]any{"iss": "https://kc.test/realms/m/"})),
 		"wrong audience":           signRS(t, good, hdr("RS256", "rsa"), claimsWith(map[string]any{"aud": "other"})),
 		"other azp":                signRS(t, good, hdr("RS256", "rsa"), claimsWith(map[string]any{"azp": "other"})),
-		"many audiences no azp":    signRS(t, good, hdr("RS256", "rsa"), claimsWith(map[string]any{"aud": []string{"muster", "account"}})),
+		"many audiences no azp":    signRS(t, good, hdr("RS256", "rsa"), claimsWith(map[string]any{"aud": []string{"idaten", "account"}})),
 		"expired":                  signRS(t, good, hdr("RS256", "rsa"), claimsWith(map[string]any{"exp": now.Add(-2 * time.Minute).Unix()})),
 		"no expiry":                signRS(t, good, hdr("RS256", "rsa"), claimsWith(map[string]any{"exp": nil})),
 		"issued in the future":     signRS(t, good, hdr("RS256", "rsa"), claimsWith(map[string]any{"iat": now.Add(5 * time.Minute).Unix()})),
@@ -143,7 +143,7 @@ func TestForgedTokens(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		return j.checkLogout("https://kc.test/realms/m", "muster", now)
+		return j.checkLogout("https://kc.test/realms/m", "idaten", now)
 	}
 	if err := logout(nil); err != nil {
 		t.Errorf("valid logout token refused: %v", err)

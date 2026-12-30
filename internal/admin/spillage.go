@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 type copyRef struct {

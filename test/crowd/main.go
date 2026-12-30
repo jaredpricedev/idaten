@@ -1,4 +1,4 @@
-// Command crowd is a TEST TOOL: a few dozen people who use a running Muster like people do, for as long as you like.
+// Command crowd is a TEST TOOL: a few dozen people who use a running Idaten like people do, for as long as you like.
 // They hold the conversations in talk.txt at a readable pace, fill feed channels, answer in threads, react, edit,
 // delete, search, open channels and send files from a few KB to the upload limit. Now and then they break off an upload,
 // send a file that is too large, or upload one and never post it, because people do that too.

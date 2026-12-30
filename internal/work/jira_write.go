@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -21,9 +21,9 @@ func (s *jiraSvc) permalink(message core.ID) string {
 	return strings.TrimRight(s.app.Cfg.PublicURL.String(), "/") + "/m/" + message.String()
 }
 
-// marker ends every comment Muster copies from a message. The webhook uses it to tell an echo from a new comment.
+// marker ends every comment Idaten copies from a message. The webhook uses it to tell an echo from a new comment.
 func (s *jiraSvc) marker() string {
-	return "via Muster " + strings.TrimRight(s.app.Cfg.PublicURL.String(), "/") + "/m/"
+	return "via Idaten " + strings.TrimRight(s.app.Cfg.PublicURL.String(), "/") + "/m/"
 }
 
 var jiraNoQuote = strings.NewReplacer("{quote}", "(quote)")
@@ -197,8 +197,8 @@ func (s *jiraSvc) linkCreated(ctx context.Context, u *core.User, a *jiraActor, k
 		}
 	}
 	// A link back from the issue; some accounts may not add one, which is fine.
-	_ = s.do(ctx, a, "POST", "/issue/"+key+"/remotelink", map[string]any{"globalId": "muster=" + msg.ID.String(),
-		"object": map[string]any{"url": s.permalink(msg.ID), "title": "Conversation in Muster"}}, nil)
+	_ = s.do(ctx, a, "POST", "/issue/"+key+"/remotelink", map[string]any{"globalId": "idaten=" + msg.ID.String(),
+		"object": map[string]any{"url": s.permalink(msg.ID), "title": "Conversation in Idaten"}}, nil)
 	// Someone who can read a channel but not post in it gets the issue, and leaves no trace in the channel.
 	if _, err := s.app.CanPost(ctx, u, msg.ChannelID); err != nil {
 		return

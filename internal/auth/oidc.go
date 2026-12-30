@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -92,7 +92,7 @@ func (s *service) start(c *core.Ctx) error {
 	nonce, _ := core.Token("")
 	verifier, _ := core.Token("")
 	// One binding secret per browser, so sign-ins started in two tabs both finish.
-	binding := s.cookie(c.R, "muster_login")
+	binding := s.cookie(c.R, "idaten_login")
 	if len(binding) != 43 {
 		binding, _ = core.Token("")
 	}
@@ -100,7 +100,7 @@ func (s *service) start(c *core.Ctx) error {
 		state, nonce, verifier, localPath(c.Query("to")), core.HashToken(binding)); err != nil {
 		return err
 	}
-	s.setCookie(c, "muster_login", binding, flowTTL)
+	s.setCookie(c, "idaten_login", binding, flowTTL)
 	challenge := sha256.Sum256([]byte(verifier))
 	q := authURL.Query()
 	for k, v := range map[string]string{
@@ -132,10 +132,10 @@ func (s *service) callback(c *core.Ctx) error {
 	}
 	refuse := func(status int, reason, format string, a ...any) error {
 		s.app.Audit(c, "login", "user", "", map[string]any{"method": "oidc", "reason": reason}, "failure")
-		s.app.Metrics.Inc("muster_auth_logins_total", "method", "oidc", "outcome", "failure")
+		s.app.Metrics.Inc("idaten_auth_logins_total", "method", "oidc", "outcome", "failure")
 		return s.fail(c, status, format, a...)
 	}
-	state, code, binding := c.Query("state"), c.Query("code"), s.cookie(c.R, "muster_login")
+	state, code, binding := c.Query("state"), c.Query("code"), s.cookie(c.R, "idaten_login")
 	if state == "" || binding == "" {
 		return refuse(400, "no state or binding cookie", expiredMsg)
 	}
@@ -183,7 +183,7 @@ func (s *service) callback(c *core.Ctx) error {
 	if err := s.newSession(c, uid, idt.claims.str("sid"), tok.ID, tok.Refresh); err != nil {
 		return err
 	}
-	s.setCookie(c, "muster_login", "", 0)
+	s.setCookie(c, "idaten_login", "", 0)
 	c.W.Header().Set("Cache-Control", "no-store")
 	http.Redirect(c.W, c.R, s.app.Cfg.PublicURL.String()+localPath(to), http.StatusFound)
 	return nil
@@ -225,7 +225,7 @@ func (s *service) identity(ctx context.Context, idt *jws, access string) *identi
 	return id
 }
 
-// allowedIn applies MUSTER_OIDC_REQUIRED_GROUPS: the person must be in at least one.
+// allowedIn applies IDATEN_OIDC_REQUIRED_GROUPS: the person must be in at least one.
 func (s *service) allowedIn(groups []string) bool {
 	req := s.app.Cfg.OIDC.RequiredGroups
 	return len(req) == 0 || slices.ContainsFunc(groups, func(g string) bool {
@@ -326,7 +326,7 @@ func (s *service) logout(c *core.Ctx) error {
 	if err != nil {
 		return err
 	}
-	s.setCookie(c, "muster_session", "", 0)
+	s.setCookie(c, "idaten_session", "", 0)
 	s.app.Audit(c, "logout", "user", c.User.ID.String(), nil, "success")
 	redirect := base
 	if s.idp != nil && idToken != "" {

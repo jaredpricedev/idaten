@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -425,7 +425,7 @@ func (s *service) cmdRemind(v *invocation) error {
 	if at.Before(now) || at.After(now.AddDate(2, 0, 0)) {
 		return core.BadRequest("Choose a time in the next two years.")
 	}
-	bot, err := s.systemBot(ctx, "muster")
+	bot, err := s.systemBot(ctx, "idaten")
 	if err != nil {
 		return err
 	}
@@ -465,7 +465,7 @@ func (s *service) sendReminders(ctx context.Context) error {
 	if err != nil || len(list) == 0 {
 		return err
 	}
-	bot, err := s.systemBot(ctx, "muster")
+	bot, err := s.systemBot(ctx, "idaten")
 	if err != nil {
 		return err
 	}
@@ -476,7 +476,7 @@ func (s *service) sendReminders(ctx context.Context) error {
 			if d.attempts < 10 {
 				continue // the lease runs out and it is tried again
 			}
-		} else if err := s.app.Emit(ctx, core.ToUser(d.user), "reminder", map[string]any{"message": m, "channel": map[string]any{"id": d.channel, "name": "Muster", "kind": "dm"}}); err != nil {
+		} else if err := s.app.Emit(ctx, core.ToUser(d.user), "reminder", map[string]any{"message": m, "channel": map[string]any{"id": d.channel, "name": "Idaten", "kind": "dm"}}); err != nil {
 			return err
 		}
 		if _, err := s.app.DB.Exec(ctx, `DELETE FROM reminders WHERE id=$1`, d.id); err != nil {
@@ -614,7 +614,7 @@ func (s *service) cmdJira(v *invocation) error {
 var quoted = regexp.MustCompile(`"([^"]+)"|“([^”]+)”`)
 var digits = []string{"one", "two", "three", "four", "five", "six", "seven", "eight", "nine"}
 
-// cmdPoll posts the question and seeds one reaction per option from the Muster account, so voting is one click.
+// cmdPoll posts the question and seeds one reaction per option from the Idaten account, so voting is one click.
 func (s *service) cmdPoll(v *invocation) error {
 	var parts []string
 	for _, m := range quoted.FindAllStringSubmatch(v.args, -1) {
@@ -627,7 +627,7 @@ func (s *service) cmdPoll(v *invocation) error {
 	for i, o := range parts[1:] {
 		body += fmt.Sprintf("\n:%s: %s", digits[i], o)
 	}
-	bot, err := s.systemBot(v.c.Context(), "muster")
+	bot, err := s.systemBot(v.c.Context(), "idaten")
 	if err != nil {
 		return err
 	}

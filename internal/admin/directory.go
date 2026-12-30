@@ -3,7 +3,7 @@ package admin
 import (
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 type team struct {

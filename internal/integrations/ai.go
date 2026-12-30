@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -31,7 +31,7 @@ func (s *service) aiRoutes() {
 	if s.app.Cfg.AI.BaseURL != "" {
 		client, err := core.TrustedClient(s.app.Cfg.AI.CAFile, 2*time.Minute)
 		if err != nil {
-			s.app.Log.Error("AI is off: cannot read MUSTER_AI_CA_FILE", "err", err)
+			s.app.Log.Error("AI is off: cannot read IDATEN_AI_CA_FILE", "err", err)
 		}
 		h.client = client
 	}

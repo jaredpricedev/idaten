@@ -1,4 +1,4 @@
-// Upgrade paths: where each version is on its way through the environments, and whose turn it is. Muster writes down what
+// Upgrade paths: where each version is on its way through the environments, and whose turn it is. Idaten writes down what
 // people agreed and what it can read. It approves, pauses and deploys nothing.
 import { CalendarDays, ChevronLeft, Copy, ExternalLink, MoreHorizontal, Settings2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -147,7 +147,7 @@ function UpgradeCard({ u, board, now, single, apply }: { u: Upgrade; board: Upgr
       {stage && (step.kind === 'signoff' || step.kind === 'pause' || step.kind === 'upgraded') && !stage.environments.length && <StageTicket name={stage.name} value={u.stageTickets[stage.id] ?? ''} save={(t) => send('ticket', 'ticket:' + stage.id, { ticket: t })} />}
       {err && <p className="wk-bad" role="alert">{err}</p>}
     </div>}
-    <details className="wk-more" onToggle={(e) => void loadHistory(e.currentTarget.open)}><summary>History</summary><ul className="up-history">{[...(events ?? [])].reverse().map((e) => <li key={e.id}><time dateTime={e.at} title={full(e.at)}>{when(e.at)}</time><span>{e.userId ? displayName(users[e.userId]) : 'Muster'} {historyLine(e, u)}</span></li>)}</ul></details>
+    <details className="wk-more" onToggle={(e) => void loadHistory(e.currentTarget.open)}><summary>History</summary><ul className="up-history">{[...(events ?? [])].reverse().map((e) => <li key={e.id}><time dateTime={e.at} title={full(e.at)}>{when(e.at)}</time><span>{e.userId ? displayName(users[e.userId]) : 'Idaten'} {historyLine(e, u)}</span></li>)}</ul></details>
     {path && <PathDialog u={u} onClose={() => setPath(false)} save={(versions) => send('path', '', { versions })} err={err} />}
   </section>
 }

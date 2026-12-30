@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 type group struct {

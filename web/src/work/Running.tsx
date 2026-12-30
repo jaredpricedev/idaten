@@ -1,4 +1,4 @@
-// What runs where: apps down the side, environments across, in the order of the upgrade stages. Muster keeps the record
+// What runs where: apps down the side, environments across, in the order of the upgrade stages. Idaten keeps the record
 // from what the clusters report and what people write beside it. It deploys, approves and pauses nothing.
 import { Copy, Search } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -72,7 +72,7 @@ export function Running({ teamId }: { teamId: ID }) {
         : narrow ? <ByEnvironment envs={envs} rows={shown} open={open} now={now} name={name} onPick={select} />
         : <Matrix envs={envs} rows={shown} open={open} now={now} name={name} onPick={select} />}
       <details className="wk-more"><summary>How this is filled</summary><div className="col" style={{ gap: 'var(--s3)' }}>
-        <p className="small muted">A bot in this team reports what each cluster runs. People set the owner and the decision. Muster only keeps the record: it deploys, approves and pauses nothing. An entry with no report for a day is marked as old.</p>
+        <p className="small muted">A bot in this team reports what each cluster runs. People set the owner and the decision. Idaten only keeps the record: it deploys, approves and pauses nothing. An entry with no report for a day is marked as old.</p>
         <Command teamId={teamId} env={envs[0]?.name ?? 'dev1'} />
       </div></details>
     </>}
@@ -86,7 +86,7 @@ function Command({ teamId, env }: { teamId: ID; env: string }) {
 function Start({ teamId, env }: { teamId: ID; env: string }) {
   return <div className="rn-start">
     <h2>Nothing reports to this team yet</h2>
-    <p>This page shows the version, image digest and state of each app in each environment, who looks after it and the decision behind it. It fills from reports. Muster has no access to your clusters and deploys nothing.</p>
+    <p>This page shows the version, image digest and state of each app in each environment, who looks after it and the decision behind it. It fills from reports. Idaten has no access to your clusters and deploys nothing.</p>
     <ol>
       <li>Create a bot with a token, and add the bot to this team.</li>
       <li>Send what runs, from a pipeline or a CronJob. Set <code>DIGEST</code> to the 64 hex digits of the image.</li>

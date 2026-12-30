@@ -18,14 +18,14 @@ type disk struct{ root string }
 
 func newDisk(root string) (*disk, error) {
 	if root == "" {
-		return nil, errors.New("MUSTER_STORAGE_PATH: set the directory that holds uploaded files")
+		return nil, errors.New("IDATEN_STORAGE_PATH: set the directory that holds uploaded files")
 	}
 	abs, err := filepath.Abs(root)
 	if err != nil {
 		return nil, err
 	}
 	if err := os.MkdirAll(abs, 0o750); err != nil {
-		return nil, fmt.Errorf("MUSTER_STORAGE_PATH: %w", err)
+		return nil, fmt.Errorf("IDATEN_STORAGE_PATH: %w", err)
 	}
 	return &disk{abs}, nil
 }

@@ -1,5 +1,5 @@
 // Package admin is system administration and compliance: settings, people, roles, groups, audit, legal holds,
-// retention, exports, spillage removal, the overview, and `muster import`. See docs/API.md for its routes.
+// retention, exports, spillage removal, the overview, and `idaten import`. See docs/API.md for its routes.
 package admin
 
 import (
@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 
 	"github.com/jackc/pgx/v5"
 )

@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 type service struct {
@@ -52,8 +52,8 @@ func (s *service) cleanup(ctx context.Context) error {
 	return err
 }
 
-// systemBots are the accounts Muster itself posts as. They have no owner and cannot be given tokens.
-var systemBots = map[string]string{"webhooks": "Webhooks", "muster": "Muster"}
+// systemBots are the accounts Idaten itself posts as. They have no owner and cannot be given tokens.
+var systemBots = map[string]string{"webhooks": "Webhooks", "idaten": "Idaten"}
 
 // systemBot returns the named system account, creating it on first use.
 func (s *service) systemBot(ctx context.Context, name string) (*core.User, error) {
@@ -98,9 +98,9 @@ func (s *service) callOut(ctx context.Context, timeout time.Duration, target, se
 	}
 	ts := strconv.FormatInt(time.Now().Unix(), 10)
 	req.Header.Set("Content-Type", contentType)
-	req.Header.Set("User-Agent", "Muster")
-	req.Header.Set("X-Muster-Timestamp", ts)
-	req.Header.Set("X-Muster-Signature", signature(secret, ts, body))
+	req.Header.Set("User-Agent", "Idaten")
+	req.Header.Set("X-Idaten-Timestamp", ts)
+	req.Header.Set("X-Idaten-Signature", signature(secret, ts, body))
 	cl := s.app.SafeClient(timeout)
 	defer cl.CloseIdleConnections()
 	res, err := cl.Do(req)

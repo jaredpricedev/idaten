@@ -198,7 +198,7 @@ func (a *App) Audit(c *Ctx, action, targetType, targetID string, detail map[stri
 	defer cancel()
 	if _, err := a.DB.Exec(ctx, `INSERT INTO audit_log(actor_id,actor_name,action,target_type,target_id,outcome,ip,session_id,detail) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, nullID(uid), name, action, targetType, targetID, outcome, ip, nullID(sid), detail); err != nil {
 		a.Log.Error("audit write failed", "action", action, "err", err)
-		a.Metrics.Inc("muster_audit_failures_total")
+		a.Metrics.Inc("idaten_audit_failures_total")
 	}
 	// Also to stdout, so Alloy or a log forwarder can ship it to a SIEM.
 	a.Log.Info("audit", "action", action, "actor", name, "target_type", targetType, "target_id", targetID, "outcome", outcome, "ip", ip, "detail", detail)

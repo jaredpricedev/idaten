@@ -1,8 +1,8 @@
-# Muster API
+# Idaten API
 
 Base path `/api/v1`. JSON in and out, camelCase. Shapes are the TypeScript types in `web/src/api/types.ts`; that file is the contract.
 
-Auth is the `muster_session` cookie, or `Authorization: Bearer <token>` for personal and bot tokens. Errors are `{"error": ApiError}`. Lists return `{"items": [...], "nextCursor": ""}` unless a named type is given. `204` when there is nothing to return. Ids are UUIDv7.
+Auth is the `idaten_session` cookie, or `Authorization: Bearer <token>` for personal and bot tokens. Errors are `{"error": ApiError}`. Lists return `{"items": [...], "nextCursor": ""}` unless a named type is given. `204` when there is nothing to return. Ids are UUIDv7.
 
 Times are RFC 3339 UTC. PATCH changes only the fields sent.
 
@@ -132,7 +132,7 @@ Calls.
 - `call.signal` is delivered only between current participants, to the one socket named. `data` may be up to 200 KB. It is not replayed: restart ICE if an answer never arrives.
 - A new call in a DM or group message sends `call.ringing` `{callId, channelId, userId}` to the others.
 - The call message has `props.callId`, then `props.endedAt` and `props.durationSeconds` when the call ends.
-- TURN uses coturn's `use-auth-secret` with `static-auth-secret` equal to `MUSTER_CALLS_TURN_SECRET`. Passwords are HMAC-SHA1, which is all current coturn verifies. `MUSTER_CALLS_TURN_DIGEST=sha256` is for a TURN server that accepts HMAC-SHA256. Under `GODEBUG=fips140=only` SHA-1 is refused, so no TURN credentials are issued with the default digest (an error is logged).
+- TURN uses coturn's `use-auth-secret` with `static-auth-secret` equal to `IDATEN_CALLS_TURN_SECRET`. Passwords are HMAC-SHA1, which is all current coturn verifies. `IDATEN_CALLS_TURN_DIGEST=sha256` is for a TURN server that accepts HMAC-SHA256. Under `GODEBUG=fips140=only` SHA-1 is refused, so no TURN credentials are issued with the default digest (an error is logged).
 
 
 

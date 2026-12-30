@@ -105,4 +105,4 @@ export function messageId(text: string): string | null {
 }
 
 export const reportCommand = (origin: string, team: ID, env: string) =>
-  `curl -X PUT ${origin}/api/v1/teams/${team}/running \\\n  -H "Authorization: Bearer $MUSTER_TOKEN" -H 'Content-Type: application/json' \\\n  -d '{"items":[{"environment":"${env}","app":"GitLab","version":"18.5.0",\n       "digest":"sha256:'"$DIGEST"'","state":"healthy"}]}'`
+  `curl -X PUT ${origin}/api/v1/teams/${team}/running \\\n  -H "Authorization: Bearer $IDATEN_TOKEN" -H 'Content-Type: application/json' \\\n  -d '{"items":[{"environment":"${env}","app":"GitLab","version":"18.5.0",\n       "digest":"sha256:'"$DIGEST"'","state":"healthy"}]}'`

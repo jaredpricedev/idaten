@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 // newWorld is msgWorld with the channel routes too.

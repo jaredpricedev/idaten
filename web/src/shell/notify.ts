@@ -22,7 +22,7 @@ const looking = (channelId: ID, rootId: ID | null) => { if (document.hidden || !
 async function claim(id: string, silent: boolean): Promise<boolean> {
   if (!navigator.locks) return !silent
   if (!silent) await new Promise((r) => setTimeout(r, 200 + Math.random() * 80))
-  return new Promise((ok) => { void navigator.locks.request('muster-notify-' + id, { ifAvailable: true }, async (l) => { ok(!!l && !silent); if (l) await new Promise((r) => setTimeout(r, 4000)) }) })
+  return new Promise((ok) => { void navigator.locks.request('idaten-notify-' + id, { ifAvailable: true }, async (l) => { ok(!!l && !silent); if (l) await new Promise((r) => setTimeout(r, 4000)) }) })
 }
 
 let audio: AudioContext | null = null
@@ -89,7 +89,7 @@ function badge(n: number) {
 const VIEWS: Record<string, string> = { '/catch-up': 'Catch up', '/threads': 'Threads', '/saved': 'Saved', '/drafts': 'Drafts', '/search': 'Search', '/settings': 'Settings', '/admin': 'Administration', '/work': 'Work' }
 function title() {
   const s = get(); if (!s.me) return; const p = location.pathname; const c = p.startsWith('/c/') ? s.channels[p.split('/')[2]] : null; const at = c ? channelTitle(c) : VIEWS['/' + p.split('/')[1]]; const n = s.catchUpCount
-  const t = (n ? `(${n > 99 ? '99+' : n}) ` : '') + (at ? at + ' – ' : '') + (s.settings?.siteName || 'Muster'); if (document.title !== t) document.title = t; badge(n)
+  const t = (n ? `(${n > 99 ? '99+' : n}) ` : '') + (at ? at + ' – ' : '') + (s.settings?.siteName || 'Idaten'); if (document.title !== t) document.title = t; badge(n)
 }
 
 /** Starts everything above; returns the stop function. */

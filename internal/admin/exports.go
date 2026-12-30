@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 // An export is a zip: one file of messages per channel per UTC day, who was in each channel, optionally the attached
@@ -338,7 +338,7 @@ func channelDir(r *exportRow) string {
 }
 
 func (s *service) build(ctx context.Context, e *claimed) error {
-	tmp, err := os.CreateTemp("", "muster-export-*.zip")
+	tmp, err := os.CreateTemp("", "idaten-export-*.zip")
 	if err != nil {
 		return err
 	}
@@ -612,7 +612,7 @@ func newDayWriter(format string, w io.Writer, host string, r *exportRow) (dayWri
 		day := r.CreatedAt.Truncate(24 * time.Hour)
 		subject := fmt.Sprintf("%s %s", strings.TrimPrefix(r.Team+"/"+r.Channel, "/"), day.Format(time.DateOnly))
 		subject = strings.NewReplacer("\r", " ", "\n", " ").Replace(subject)
-		_, err := fmt.Fprintf(w, "From: Muster export <export@%s>\r\nTo: Compliance <compliance@%s>\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s.%s@%s>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n",
+		_, err := fmt.Fprintf(w, "From: Idaten export <export@%s>\r\nTo: Compliance <compliance@%s>\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s.%s@%s>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n",
 			host, host, mime.QEncoding.Encode("utf-8", subject), day.Format(time.RFC1123Z), r.ChannelID, day.Format("20060102"), host)
 		return emlDay{quotedprintable.NewWriter(w)}, err
 	}

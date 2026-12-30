@@ -1,7 +1,7 @@
 {
-  "realm": "muster",
+  "realm": "idaten",
   "enabled": true,
-  "displayName": "Muster",
+  "displayName": "Idaten",
   "sslRequired": "external",
   "registrationAllowed": false,
   "resetPasswordAllowed": false,
@@ -17,10 +17,10 @@
   "ssoSessionMaxLifespan": 36000,
   "roles": {
     "client": {
-      "muster": [
+      "idaten": [
         {
           "name": "admin",
-          "description": "System administrator in Muster"
+          "description": "System administrator in Idaten"
         },
         {
           "name": "guest",
@@ -35,8 +35,8 @@
   },
   "clients": [
     {
-      "clientId": "muster",
-      "name": "Muster",
+      "clientId": "idaten",
+      "name": "Idaten",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
@@ -46,19 +46,19 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "fullScopeAllowed": false,
-      "rootUrl": "${MUSTER_PUBLIC_URL}",
-      "baseUrl": "${MUSTER_PUBLIC_URL}/",
+      "rootUrl": "${IDATEN_PUBLIC_URL}",
+      "baseUrl": "${IDATEN_PUBLIC_URL}/",
       "redirectUris": [
-        "${MUSTER_PUBLIC_URL}/api/v1/auth/oidc/callback"
+        "${IDATEN_PUBLIC_URL}/api/v1/auth/oidc/callback"
       ],
       "webOrigins": [],
       "frontchannelLogout": false,
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "backchannel.logout.url": "${MUSTER_BACKCHANNEL_URL}",
+        "backchannel.logout.url": "${IDATEN_BACKCHANNEL_URL}",
         "backchannel.logout.session.required": "true",
         "backchannel.logout.revoke.offline.tokens": "false",
-        "post.logout.redirect.uris": "${MUSTER_PUBLIC_URL}/"
+        "post.logout.redirect.uris": "${IDATEN_PUBLIC_URL}/"
       },
       "protocolMappers": [
         {
@@ -77,7 +77,7 @@
           }
         },
         {
-          "name": "muster roles",
+          "name": "idaten roles",
           "protocol": "openid-connect",
           "protocolMapper": "oidc-usermodel-client-role-mapper",
           "consentRequired": false,
@@ -86,8 +86,8 @@
             "access.token.claim": "true",
             "userinfo.token.claim": "true",
             "introspection.token.claim": "true",
-            "claim.name": "resource_access.muster.roles",
-            "usermodel.clientRoleMapping.clientId": "muster",
+            "claim.name": "resource_access.idaten.roles",
+            "usermodel.clientRoleMapping.clientId": "idaten",
             "multivalued": "true",
             "jsonType.label": "String"
           }

@@ -3,7 +3,7 @@ package admin
 import (
 	"testing"
 
-	"muster/internal/core"
+	"idaten/internal/core"
 )
 
 // compliance.manage runs holds; reading other people's words is a permission of its own.

@@ -1,9 +1,9 @@
-{{- include "muster.prepare" . -}}
-{{- $name := include "muster.name" . -}}
+{{- include "idaten.prepare" . -}}
+{{- $name := include "idaten.name" . -}}
 {{- $k := printf "kubectl -n %s" .Release.Namespace -}}
 {{- $local := regexMatch "^http://localhost(:[0-9]+)?$" .Values.publicUrl -}}
 {{- if (.Values.trial).enabled -}}
-Muster is starting with a database of its own. This is a trial: one pod and no backups.
+Idaten is starting with a database of its own. This is a trial: one pod and no backups.
 
 1. Wait until it is ready, about a minute:
    {{ $k }} rollout status deploy/{{ $name }}
@@ -31,7 +31,7 @@ Done with it?  helm -n {{ .Release.Namespace }} uninstall {{ .Release.Name }}  r
 {{- $todo = append $todo (printf "The secret %q has no encryption-key yet. The pods wait for it:\n     %s create secret generic %s %s" $s $k $s $keys) -}}
 {{- end -}}
 {{- if and (not .Values.cnpg.enabled) (not (hasKey ((lookup "v1" "Secret" .Release.Namespace $db).data | default dict) .Values.database.uriKey)) -}}
-{{- $todo = append $todo (printf "The secret %q has no key %q yet. The pods wait for it:\n     %s create secret generic %s --from-literal=%s='postgres://USER:PASSWORD@HOST:5432/muster?sslmode=verify-full'" $db .Values.database.uriKey $k $db .Values.database.uriKey) -}}
+{{- $todo = append $todo (printf "The secret %q has no key %q yet. The pods wait for it:\n     %s create secret generic %s --from-literal=%s='postgres://USER:PASSWORD@HOST:5432/idaten?sslmode=verify-full'" $db .Values.database.uriKey $k $db .Values.database.uriKey) -}}
 {{- end -}}
 {{- end -}}
 {{- if and (not .Values.httpRoute.enabled) (not .Values.ingress.enabled) (eq .Values.service.type "ClusterIP") -}}
@@ -40,7 +40,7 @@ Done with it?  helm -n {{ .Release.Namespace }} uninstall {{ .Release.Name }}  r
 {{- if and (or .Values.httpRoute.enabled .Values.ingress.enabled) (not .Values.trustedProxies) -}}
 {{- $todo = append $todo "trustedProxies is empty, so everybody seems to come from the address of your gateway: in the audit log, and for the sign-in limits, which they then share.\n     Set it to the network the gateway's pods are in, such as [10.42.0.0/16]." -}}
 {{- end -}}
-Muster will be at {{ .Values.publicUrl }}
+Idaten will be at {{ .Values.publicUrl }}
 {{ if $todo }}
 Still to do:
 {{- range $t := $todo }}
@@ -56,6 +56,6 @@ The first person with the Keycloak client role "admin" becomes the system admin.
 {{- end }}
 {{- if .Values.localLogin }}
 An account with a password:
-                     echo 'a long enough password' | {{ $k }} exec -i deploy/{{ $name }} -c muster -- muster admin you you@example.mil
+                     echo 'a long enough password' | {{ $k }} exec -i deploy/{{ $name }} -c idaten -- idaten admin you you@example.mil
 {{- end }}
 {{- end }}
