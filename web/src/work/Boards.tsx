@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Link, useLocation } from 'wouter'
 import { api, Failure } from '@/api/client'
 import type { Board, ID } from '@/api/types'
-import { useShared } from '@/state/store'
+import { inTeam, useShared } from '@/state/store'
 import { Button, Dialog, Empty, Field, IconButton, Input, Select, TextArea } from '@/ui'
 import { ErrorBox, Loading, useLoad, useReloadOn } from './common'
 import { teamBoards } from './data'
@@ -36,7 +36,7 @@ export function BoardForm({ teamId, board, onClose, onSaved }: { teamId: ID; boa
   const [columns, setColumns] = useState<Column[]>(board?.columns ?? starter('local'))
   const [statuses, setStatuses] = useState<Record<string, string>>({})
   const [channelId, setChannel] = useState(board?.channelId ?? '')
-  const channels = useShared((s) => Object.values(s.channels).filter((c) => c.teamId === teamId && !c.archivedAt).sort((a, b) => a.name.localeCompare(b.name)))
+  const channels = useShared((s) => Object.values(s.channels).filter((c) => inTeam(c, teamId) && !c.archivedAt).sort((a, b) => a.name.localeCompare(b.name)))
   const [busy, setBusy] = useState(false); const [error, setError] = useState<Failure>()
   const edit = (i: number, p: Partial<Column>) => setColumns((c) => c.map((x, n) => (n === i ? { ...x, ...p } : x)))
   const move = (i: number, d: number) => setColumns((c) => { const n = [...c]; [n[i], n[i + d]] = [n[i + d], n[i]]; return n })

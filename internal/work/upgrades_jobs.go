@@ -3,6 +3,7 @@ package work
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"muster/internal/core"
@@ -88,7 +89,7 @@ func (s *upgradeSvc) say(ctx context.Context, u *upgradeView, after int64) {
 	}
 	// The channel may have been archived, or moved out of the team's reach, since it was chosen.
 	var ok bool
-	if err := s.app.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM channels WHERE id=$1 AND team_id=$2 AND archived_at IS NULL)`, flow.ChannelID, u.TeamID).Scan(&ok); err != nil || !ok {
+	if err := s.app.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM channels WHERE id=$1 AND (team_id=$2 OR $2=ANY(shared_team_ids)) AND archived_at IS NULL)`, flow.ChannelID, u.TeamID).Scan(&ok); err != nil || !ok {
 		return
 	}
 	bot, err := s.bot(ctx)
@@ -121,9 +122,10 @@ func (s *upgradeSvc) say(ctx context.Context, u *upgradeView, after int64) {
 	}
 	var lines []string
 	var last int64
+	var actor core.ID
 	for _, e := range u.Events {
 		if e.ID > after && e.Action != "start" {
-			lines, last = append(lines, s.line(ctx, u, e)), e.ID
+			lines, last, actor = append(lines, s.line(ctx, u, e)), e.ID, e.UserID
 		}
 	}
 	if len(lines) == 0 {
@@ -131,6 +133,15 @@ func (s *upgradeSvc) say(ctx context.Context, u *upgradeView, after int64) {
 	}
 	if st := u.step(u.CurrentID); st != nil && u.Ended == nil && len(flow.holders(st.Role)) == 0 { // whoever holds the role is told by tellTurns
 		lines = append(lines, "Next: "+st.Label+ifText(st.Role != "", ", "+st.Role))
+	}
+	// When nobody is going to be told of their turn, this is where the thread offers the playbook.
+	if st := u.step(u.CurrentID); st != nil && !slices.ContainsFunc(flow.holders(st.Role), func(h core.ID) bool { return h != actor }) {
+		if err := s.withRuns(ctx, s.app.DB, nil, flow, map[core.ID][]upgradeEvent{u.ID: u.Events}, u); err != nil {
+			s.app.Log.Warn("upgrades: playbook not offered", "err", err)
+		} else if st.Offer == "start" {
+			lines = append(lines, fmt.Sprintf("Playbook for %s: %s", st.Label, st.Playbook.Name))
+			props = map[string]any{"upgradeId": u.ID, "upgradeStep": st.ID}
+		}
 	}
 	if _, err := s.app.Messages.Post(ctx, bot, core.PostInput{ChannelID: flow.ChannelID, RootID: u.MessageID, Kind: "run", Body: strings.Join(lines, "\n"), Props: props, ClientID: fmt.Sprintf("upgrade-%s-%d", u.ID, last), SkipAccess: true, Silent: true}); err != nil {
 		s.app.Log.Warn("upgrades: post failed", "err", err)
@@ -154,13 +165,15 @@ func (s *upgradeSvc) line(ctx context.Context, u *upgradeView, e upgradeEvent) s
 	case "saw":
 		return fmt.Sprintf("Done: **%s**. %s", label, e.Text)
 	case "done":
-		out = fmt.Sprintf("%s marked **%s** done%s", who, label, ifText(e.Data.For != "", " for the "+e.Data.For))
+		out = fmt.Sprintf("%s marked **%s** done%s%s", who, label, ifText(e.Data.For != "", " for the "+e.Data.For), ifText(e.Data.Run != nil, ", after its run"))
 		if strings.HasPrefix(e.Step, "pause:") {
 			out = fmt.Sprintf("%s set the **%s**%s", who, label, ifText(e.Data.For != "", " for the "+e.Data.For))
 			if e.Data.To != nil {
 				out += ", until " + e.Data.To.UTC().Format("Mon 2 Jan 15:04 UTC")
 			}
 		}
+	case "run":
+		out = fmt.Sprintf("%s started a run for **%s**", who, label)
 	case "undo":
 		out = fmt.Sprintf("%s took back **%s**", who, label)
 	case "lift":
@@ -194,12 +207,17 @@ func (s *upgradeSvc) tellTurns(ctx context.Context) error {
 		User, Upgrade           core.ID
 		Username, Label         string
 		Message, Channel, Actor core.ID
+		Step                    string
+		Playbook                *string // of the step's stage, when it can still be started
 	}
 	var all []due
 	err := s.app.Tx(ctx, func(tx *core.Tx) error {
 		rows, err := tx.Query(ctx, `WITH t AS (UPDATE upgrade_turns SET told_at=now() WHERE (upgrade_id,user_id) IN
-			(SELECT upgrade_id,user_id FROM upgrade_turns WHERE told_at IS NULL AND starts_at<=now() ORDER BY starts_at LIMIT 200 FOR UPDATE SKIP LOCKED) RETURNING user_id,upgrade_id,label)
-			SELECT t.user_id,u.id,x.username,t.label,u.message_id,m.channel_id,(SELECT e.actor_id FROM upgrade_events e WHERE e.upgrade_id=u.id ORDER BY e.id DESC LIMIT 1)
+			(SELECT upgrade_id,user_id FROM upgrade_turns WHERE told_at IS NULL AND starts_at<=now() ORDER BY starts_at LIMIT 200 FOR UPDATE SKIP LOCKED) RETURNING user_id,upgrade_id,label,step)
+			SELECT t.user_id,u.id,x.username,t.label,u.message_id,m.channel_id,(SELECT e.actor_id FROM upgrade_events e WHERE e.upgrade_id=u.id ORDER BY e.id DESC LIMIT 1),t.step,
+			(SELECT p.name FROM upgrade_flows f JOIN playbooks p ON p.team_id=f.team_id AND p.archived_at IS NULL
+				AND p.id::text=jsonb_path_query_first(f.definition,'$.stages[*] ? (@.id == $s).playbookId',jsonb_build_object('s',split_part(t.step,':',2)))#>>'{}'
+				WHERE f.team_id=u.team_id AND t.step LIKE 'upgraded:%' AND NOT EXISTS(SELECT 1 FROM upgrade_runs x JOIN runs r ON r.id=x.run_id WHERE x.upgrade_id=u.id AND x.step=t.step AND r.status='active'))
 			FROM t JOIN upgrades u ON u.id=t.upgrade_id JOIN users x ON x.id=t.user_id LEFT JOIN messages m ON m.id=u.message_id AND m.deleted_at IS NULL
 			ORDER BY u.id,x.username`)
 		if err != nil {
@@ -242,8 +260,11 @@ func (s *upgradeSvc) tellTurns(ctx context.Context) error {
 	}
 	for _, k := range order {
 		d := first[k]
-		if _, err := s.app.Messages.Post(ctx, bot, core.PostInput{ChannelID: d.Channel, RootID: d.Message, Kind: "run", SkipAccess: true, Props: map[string]any{"upgradeId": d.Upgrade},
-			Body: fmt.Sprintf("%s your turn: **%s**", strings.Join(names[k], " "), k.label)}); err != nil {
+		body, props := fmt.Sprintf("%s your turn: **%s**", strings.Join(names[k], " "), k.label), map[string]any{"upgradeId": d.Upgrade}
+		if d.Playbook != nil {
+			body, props["upgradeStep"] = body+". Playbook: "+*d.Playbook, d.Step
+		}
+		if _, err := s.app.Messages.Post(ctx, bot, core.PostInput{ChannelID: d.Channel, RootID: d.Message, Kind: "run", SkipAccess: true, Props: props, Body: body}); err != nil {
 			s.app.Log.Warn("upgrades: turn not posted", "err", err)
 		}
 	}

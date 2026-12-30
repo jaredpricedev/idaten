@@ -298,8 +298,7 @@ func (h *assistant) readable(c *core.Ctx) ([]core.ID, error) {
 	}
 	rows, err := h.app.DB.Query(ctx, `SELECT c.id,c.access_policy FROM channels c
 		LEFT JOIN channel_members cm ON cm.channel_id=c.id AND cm.user_id=$1
-		LEFT JOIN team_members tm ON tm.team_id=c.team_id AND tm.user_id=$1
-		WHERE (c.team_id IS NULL OR tm.user_id IS NOT NULL) AND (cm.user_id IS NOT NULL OR (c.kind='public' AND NOT $2)) AND ($3 OR c.classification='')`, u.ID, u.IsGuest, classified)
+		WHERE (c.team_id IS NULL OR EXISTS(SELECT 1 FROM team_members t WHERE t.user_id=$1 AND `+core.TeamHas+`)) AND (cm.user_id IS NOT NULL OR (c.kind='public' AND NOT $2)) AND ($3 OR c.classification='')`, u.ID, u.IsGuest, classified)
 	if err != nil {
 		return nil, err
 	}

@@ -33,13 +33,13 @@ func (s *service) authenticate(r *http.Request) (*core.User, *core.Session, erro
 	}
 	ctx := r.Context()
 	hash := core.HashToken(raw)
-	sess, checked, seen, refreshable, err := s.loadSession(ctx, hash)
+	u, sess, checked, seen, refreshable, err := s.loadSession(ctx, hash)
 	if err != nil {
 		return nil, nil, err
 	}
 	if every := s.app.Cfg.OIDC.RevalidateEvery; s.idp != nil && every > 0 && refreshable && time.Since(checked) > every {
 		s.revalidate(context.WithoutCancel(ctx), sess.ID)
-		if sess, _, seen, _, err = s.loadSession(ctx, hash); err != nil {
+		if u, sess, _, seen, _, err = s.loadSession(ctx, hash); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -52,18 +52,24 @@ func (s *service) authenticate(r *http.Request) (*core.User, *core.Session, erro
 			return nil, nil, err
 		}
 	}
-	u, err := s.app.UserByID(ctx, sess.UserID)
-	if err != nil {
-		return nil, nil, err
-	}
 	return u, sess, nil
 }
 
-func (s *service) loadSession(ctx context.Context, hash []byte) (sess *core.Session, checked, seen time.Time, refreshable bool, err error) {
+// loadSession runs for every request, so the session and its person come in one trip. The person is looked up by a
+// subquery and not a join: with a join the planner may walk the table of people.
+func (s *service) loadSession(ctx context.Context, hash []byte) (u *core.User, sess *core.Session, checked, seen time.Time, refreshable bool, err error) {
 	sess = &core.Session{}
-	err = s.app.DB.QueryRow(ctx, `SELECT s.id,s.user_id,s.expires_at,s.checked_at,s.last_seen_at,s.refresh_enc IS NOT NULL FROM sessions s JOIN users u ON u.id=s.user_id
-		WHERE s.token_hash=$1 AND s.expires_at>now() AND u.deactivated_at IS NULL AND ($2::float8<=0 OR s.last_seen_at>now()-make_interval(secs=>$2::float8))`,
-		hash, s.app.Cfg.SessionIdle.Seconds()).Scan(&sess.ID, &sess.UserID, &sess.ExpiresAt, &checked, &seen, &refreshable)
+	b := &pgx.Batch{}
+	b.Queue(`SELECT s.id,s.user_id,s.expires_at,s.checked_at,s.last_seen_at,s.refresh_enc IS NOT NULL FROM sessions s
+		WHERE s.token_hash=$1 AND s.expires_at>now() AND (SELECT u.deactivated_at IS NULL FROM users u WHERE u.id=s.user_id) AND ($2::float8<=0 OR s.last_seen_at>now()-make_interval(secs=>$2::float8))`,
+		hash, s.app.Cfg.SessionIdle.Seconds()).QueryRow(func(r pgx.Row) error {
+		return r.Scan(&sess.ID, &sess.UserID, &sess.ExpiresAt, &checked, &seen, &refreshable)
+	})
+	b.Queue(core.UserSelect+`WHERE u.id=(SELECT user_id FROM sessions WHERE token_hash=$1)`, hash).QueryRow(func(r pgx.Row) error {
+		u, err = core.ScanUser(r)
+		return err
+	})
+	err = s.app.DB.SendBatch(ctx, b).Close()
 	if core.IsNoRows(err) {
 		err = errEnded()
 	}
@@ -78,8 +84,15 @@ func (s *service) tokenUser(ctx context.Context, token string) (*core.User, erro
 	var id, uid core.ID
 	var used *time.Time
 	var vouched bool
-	err := s.app.DB.QueryRow(ctx, `SELECT t.id,t.user_id,t.last_used_at,`+vouchedFor+` FROM access_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=$3 AND `+tokenLives,
-		s.app.Cfg.TokenRequiresLogin.Seconds(), s.requiredGroups(), core.HashToken(token)).Scan(&id, &uid, &used, &vouched)
+	var u *core.User
+	b := &pgx.Batch{}
+	b.Queue(`SELECT t.id,t.user_id,t.last_used_at,`+vouchedFor+` FROM access_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=$3 AND `+tokenLives,
+		s.app.Cfg.TokenRequiresLogin.Seconds(), s.requiredGroups(), core.HashToken(token)).QueryRow(func(r pgx.Row) error { return r.Scan(&id, &uid, &used, &vouched) })
+	b.Queue(core.UserSelect+`WHERE u.id=(SELECT user_id FROM access_tokens WHERE token_hash=$1)`, core.HashToken(token)).QueryRow(func(r pgx.Row) (err error) {
+		u, err = core.ScanUser(r)
+		return err
+	})
+	err := s.app.DB.SendBatch(ctx, b).Close()
 	if core.IsNoRows(err) {
 		return nil, bad
 	}
@@ -93,10 +106,6 @@ func (s *service) tokenUser(ctx context.Context, token string) (*core.User, erro
 		if _, err := s.app.DB.Exec(ctx, `UPDATE access_tokens SET last_used_at=now() WHERE id=$1`, id); err != nil {
 			return nil, err
 		}
-	}
-	u, err := s.app.UserByID(ctx, uid)
-	if err != nil {
-		return nil, err
 	}
 	u.TokenID = id
 	return u, nil

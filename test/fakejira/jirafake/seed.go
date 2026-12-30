@@ -19,10 +19,10 @@ var severities = []string{"Sev 1", "Sev 2", "Sev 3"}
 
 func (s *Server) seed() {
 	s.users = []*user{
-		{name: "alice", display: "Alice Nguyen", account: "5b10a2844c20165700ede21g", email: "alice@example.test"},
-		{name: "bob", display: "Bob Okafor", account: "5b10ac8d82e05b22cc7d4ef5", email: "bob@example.test"},
-		{name: "carol", display: "Carol Reyes", account: "5b109f2e9729b51b54dc274d", email: "carol@example.test"},
-		{name: "svc-muster", display: "Muster service account", account: "5b10a0effa615349cb016cd8", email: "svc@example.test"},
+		{name: "alice", display: "Alice Nguyen", account: "test-account-alice", email: "alice@example.test"},
+		{name: "bob", display: "Bob Okafor", account: "test-account-bob", email: "bob@example.test"},
+		{name: "carol", display: "Carol Reyes", account: "test-account-carol", email: "carol@example.test"},
+		{name: "svc-muster", display: "Muster service account", account: "test-account-svc", email: "svc@example.test"},
 	}
 	s.tokens = map[string]string{"alice-pat": "alice", "bob-pat": "bob", "service-pat": "svc-muster"}
 	s.projects = []*project{

@@ -31,7 +31,9 @@ Times are RFC 3339 UTC. PATCH changes only the fields sent.
 | `POST /teams/{id}/channels` `{name,kind,purpose,posting,memberIds,classification,accessPolicy}` → `MyChannel` |
 | `PUT /teams/{id}/sections` `{sections: SidebarSection[]}` | whole-list save, per user |
 | `POST /direct` `{userIds}` → `MyChannel` (dm for 1 other, group for 2–7) |
-| `GET /channels/{id}` → `MyChannel` · `PATCH /channels/{id}` `{name,purpose,header,posting,classification,accessPolicy,kind,retentionDays}` |
+| `GET /channels/{id}` → `MyChannel` · `PATCH /channels/{id}` `{name,purpose,header,posting,classification,accessPolicy,kind,retentionDays,receipts}` (`receipts`: true or false; `receiptsSince` on the channel is the first sequence number they cover) |
+| `GET /channels/{id}/teams` → items `ChannelTeam` · `PUT\|DELETE /channels/{id}/teams/{teamId}` | shares the channel with a team (up to 20), or ends that. Sharing needs an admin of the channel who is in the other team; an admin of the other team can end it too. `sharedTeamIds` on the channel lists them; the channel's own team is always `teamId` |
+| `GET /channels/{id}/receipts?root` → `{since, items:[{userId,seq}]}` | how far each member has read, never below `since`; with `root`, in that thread. `since` is null and `items` empty when receipts are off for the server or the channel. Channels of up to 200 people |
 | `POST /channels/{id}/join` · `/leave` · `/archive` · `/unarchive` |
 | `GET /channels/{id}/members?q&cursor` → `ChannelMember` (the first page without `q` adds `total`) · `POST` `{userIds}` · `PATCH /channels/{id}/members/{userId}` `{role}` · `DELETE` |
 | `PATCH /channels/{id}/me` `{notify,muted,hidden}` |
@@ -52,10 +54,16 @@ Times are RFC 3339 UTC. PATCH changes only the fields sent.
 | `POST /messages/{id}/forward` `{channelId, comment}` · `PUT\|DELETE /messages/{id}/saved` `{remindAt}` |
 | `GET /channels/{id}/pins` → items `Message` · `GET /saved` → items `Saved` |
 | `GET /threads?filter=unread\|all&cursor` → items `ThreadSummary` · `PUT /messages/{id}/follow` `{following}` · `POST /messages/{id}/thread/read` `{seq}` |
+| `POST /messages/{id}/read` | from the message id alone, as a notification's "Mark read" does: reads the channel up to it, or the thread if it is a reply only in the thread. Never moves a read position back; leaves an owed acknowledgement owed. Emits what reading in the app emits |
 | `GET /catch-up` → `CatchUp` · `POST /catch-up/done` `{messageIds}` or `{all:true}`; `{messageIds, undo:true}` puts back what the call that cleared them cleared |
 | `PUT /drafts` `{channelId,rootId,body,props}` (empty body deletes; syncs to my other devices) |
 | `GET /scheduled` · `POST /scheduled` `{channelId,rootId,body,fileIds,priority,sendAt}` · `PATCH /scheduled/{id}` · `DELETE /scheduled/{id}` · `POST /scheduled/{id}/send` |
-| `GET /search?q&teamId&cursor` → `SearchResult` | operators: `from:user` `in:channel` `before:2026-01-31` `after:` `on:` `has:file\|link\|pin\|reaction` `is:thread\|saved\|unread` `"exact phrase"` `-word`; partial words match |
+| `GET /search?q&teamId&cursor` → `SearchResult` | operators: `from:user` `in:channel` `before:2026-01-31` `after:` `on:` `has:file\|link\|pin\|reaction` `is:thread\|saved\|unread\|decision\|answer\|answered` `"exact phrase"` `-word`; partial words match |
+
+| `POST /messages/move` `{messageIds,channelId,rootId,together,note}` → `{moved,channelId,messageId,rootId}` | moves up to 200 messages of one channel; replies come along with their first message. `channelId` empty: the same channel. `rootId`: the conversation to join. `together`: several top-level messages become one conversation. `note`: leave a line where they were. You can move what you wrote, and conversations you started between public channels of one team; a channel admin can move the rest. You must be able to post at the other end. Messages of an alert, run, upgrade or call, and burn-on-read messages, stay where they are |
+| `PUT\|DELETE /messages/{id}/mark` `{kind:'decision'\|'answer',ended}` → `Message` · `GET /channels/{id}/marks?kind&cursor` → items `Marked` | a decision is any message; an answer is a reply, one per question. `ended: true` says a decision no longer stands |
+
+Props the server sets: `mark` `{kind,by,at,ended?}` · `answered` (on the question, the id of the answer) · `moved` `{by,at,channelId?,rootId?}` (where it was; no `channelId` when that channel is private) · `alert` (an `AlertState`)
 
 ## Files (files)
 | | |
@@ -66,6 +74,7 @@ Times are RFC 3339 UTC. PATCH changes only the fields sent.
 ## Work (work)
 | | |
 |---|---|
+| `GET /me/work` → `MyWork` | open run tasks and board cards assigned to me, in one call. Upgrade steps are in `/catch-up`, Jira issues in `/jira/issues` |
 | `GET /jira/status` → `JiraStatus` · `PUT /jira/account` `{token}` (verified against Jira before saving) · `DELETE /jira/account` |
 | `GET /jira/issues?jql=&q=&limit` → items `JiraIssue` · `GET /jira/issues/{key}` → `JiraIssueDetail` · `GET /jira/cards?keys=A-1,B-2` → items `JiraIssue` (cache first; used by message cards) |
 | `POST /jira/issues` `{project,type,summary,description,fields,messageId,linkThread}` · `PATCH /jira/issues/{key}` `{summary,description,assignee,priority,labels,dueDate}` |
@@ -78,7 +87,8 @@ Times are RFC 3339 UTC. PATCH changes only the fields sent.
 | `GET /teams/{id}/runs?status` · `GET /runs/{id}` · `PATCH /runs/{id}` `{name,summary,ownerId,severity,retrospective,updateEveryMinutes}` · `POST /runs/{id}/updates` `{text,nextInMinutes}` · `POST /runs/{id}/finish` · `/restore` |
 | `POST /runs/{id}/tasks` · `PATCH /run-tasks/{id}` `{title,description,assigneeId,dueAt,state,position,checklist}` · `DELETE /run-tasks/{id}` · `POST /channels/{id}/checklist` (a run without a playbook) · `POST /runs/{id}/timeline` `{messageId}` or `{text}` |
 | `GET /teams/{id}/upgrades?ended=true` → `UpgradeBoard` · `POST /teams/{id}/upgrades` `{app,fromVersion,versions,ticket,text}` → `Upgrade` (409 if that target is tracked) · `GET /upgrades/{id}` → `Upgrade` with `events` |
-| `POST /upgrades/{id}/events` `{action,step,text,ticket,from,to,versions}` → `Upgrade` | `action`: done, undo, lift, blocked, unblocked, ticket (`step` empty, or `ticket:<stage>`), path, finish, cancel, reopen |
+| `POST /upgrades/{id}/events` `{action,step,text,ticket,from,to,versions}` → `Upgrade` | `action`: done, undo, lift, blocked, unblocked, ticket (`step` empty, or `ticket:<stage>`), path, finish, cancel, reopen. `finish` and `cancel` answer 409 while the upgrade's own pause is on: `lift` it first. With `done`, `run` takes up a finished run's offer and is refused (409) unless that offer stands |
+| `POST /upgrades/{id}/runs` `{step,name,summary}` → `RunDetail` | starts the playbook of the step's stage, owned by the caller; `name` may be empty. If the step has a run under way, that run is returned (409 naming its owner if the caller cannot read it). Each upgrade step in a reply carries `playbook`, `run` and `offer` (`start`, `confirm` or empty); `RunDetail.upgrade` says which step a run is for. An upgrade item in Catch up also carries `stepId`, `offer` (`start`, `running`, `confirm` or empty), `runId` and `openTasks` |
 | `PUT /teams/{id}/upgrade-flow` → `UpgradeFlow` (team admin; 409 if `version` is stale) · `PUT /teams/{id}/running` `{items:[{environment,app,version\|versions}]}` (bot or team admin) |
 | `POST /teams/{id}/pauses` `{stageId,text,from,to}` · `PATCH /pauses/{id}` `{from,to}` · `POST /pauses/{id}/lift` |
 
@@ -118,6 +128,9 @@ Calls.
 | `GET /teams/{id}/commands` · `POST` · `DELETE /commands/{id}` · `POST /channels/{id}/commands` `{text,rootId}` → `{ephemeral?: string, message?: Message, open?: string}` |
 | `GET /bots` · `POST /bots` `{username,displayName}` · `PATCH /bots/{id}` · `POST /bots/{id}/tokens` · `DELETE /bots/{id}/tokens/{tid}` |
 | `POST /ai/summarize` `{channelId,sinceSeq}` or `{rootId}` → `{text, messageIds}` · `POST /ai/rewrite` `{text,instruction}` · `POST /ai/ask` `{question,channelId}` → `{text, sources: ID[]}` (only what the caller can read) |
+| `PUT /messages/{id}/alert/owner` `{userId, expect}` → `AlertState` | take (`userId` = me), hand over, or let go (`userId` null). `expect` is who the caller believes has it (null: nobody); a mismatch is 409 naming the owner, with `fields.owner`. Needs posting rights in the channel; not guests |
+| `GET /messages/{id}/alert` → `AlertHistory` · `GET /channels/{id}/alerts?state=open\|taken\|resolved` → `AlertList` | `open` is firing with no owner. `firing` and `unowned` count the whole channel; items are the newest 50 |
+| `GET\|PUT\|DELETE /channels/{id}/rota` → `RotaView` (`PUT` takes a `Rota`) · `POST /channels/{id}/rota/swaps` `{userId,startsAt,endsAt}` · `DELETE /channels/{id}/rota/swaps/{swapId}` | changes need channel management; audited |
 | `POST /push` `{endpoint,keys:{p256dh,auth}}` · `DELETE /push` `{endpoint}` · `POST /push/test` · `GET /notifications/log` items `{at,kind,messageId,outcome}` — tells a person why they were or were not notified |
 
 ## Admin (admin) — permission in brackets
@@ -141,9 +154,10 @@ Durable events (type → data):
 `message.new` `{message, mentions: ID[], user: User}` · `message.updated` `{message}` · `message.deleted` `{id, channelId, rootId}` · `reaction.changed` `{messageId, channelId, reactions}` · `message.acked` `{messageId, channelId, acks}` · `thread.updated` `{rootId, channelId, replyCount, lastReplyAt, repliers}`
 `channel.created|updated|archived` `{channel: Channel}` · `channel.member_added|member_removed` `{channelId, userId}` · `membership.changed` `{channelId?, teamId?, joined}` (to me; refetch that channel or team) · `team.updated` `{team}` · `team.member_added|member_removed`
 To me only: `channel.read` `{channelId, seq, unread, mentionCount}` · `thread.read` `{rootId, seq}` · `mention` `{messageId, channelId, reason}` · `catchup.changed` `{}` · `draft.changed` `{draft}` · `sections.changed` `{teamId}` · `prefs.changed` `{prefs}` · `saved.changed` `{messageId, saved}` · `reminder` `{message, channel}` · `session.revoked` `{sessionId}`
-`user.updated` `{user}` · `settings.changed` `{key}` · `emoji.changed` `{}` · `bookmarks.changed` `{channelId}`
+`user.updated` `{user}` · `settings.changed` `{key}` · `emoji.changed` `{}` · `bookmarks.changed` `{channelId}` · `rota.changed` `{channelId}`
+`messages.moved` `{channelId, messageIds, toChannelId, rootId, oldRootIds}`: read the affected conversations again. Where they came from, `toChannelId` is null if that channel is not public; where they went, `channelId` is null
 `jira.updated` `{issue}` to channels linked to the issue · `board.changed` `{boardId}` · `card.changed` `{card}` / `card.deleted` `{id, boardId}` · `upgrade.changed` `{teamId, upgradeId}` (refetch) · `run.updated` `{run: Run}` · `run.task` `{runId, task}` 
 `page.changed` `{page}` · `page.deleted` `{id, channelId}` · `page.update` `{pageId, id, update?: base64, connId}` · `call.updated` `{call}`
 To me only, when a DM or group call starts: `call.ringing` `{callId, channelId, userId}`
 
-Ephemeral (no id, not replayed): `typing` `{channelId, rootId, userId}` · `presence` `{userId, presence}` · `call.signal` `{callId, from: connId, fromUser, data}` · `page.awareness` `{pageId, connId, userId, data}` · `pong`
+Ephemeral (no id, not replayed): `receipts` `{channelId, rootId, reads}` (`reads`: people and how far they have read) · `typing` `{channelId, rootId, userId}` · `presence` `{userId, presence}` · `call.signal` `{callId, from: connId, fromUser, data}` · `page.awareness` `{pageId, connId, userId, data}` · `pong`

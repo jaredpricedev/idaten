@@ -28,6 +28,7 @@ export interface Channel {
   id: ID; teamId: ID | null; kind: 'public' | 'private' | 'dm' | 'group'; slug: string; name: string; purpose: string; header: string
   posting: 'everyone' | 'admins'; classification: string; accessPolicy: { all: AccessRule[] } | null; retentionDays: number | null
   creatorId: ID | null; archivedAt: Time | null; createdAt: Time; lastSeq: number; lastMessageAt: Time | null
+  sharedTeamIds: ID[] /* teams it is shared with, beside teamId */; receiptsSince: number | null /* read receipts cover messages after this seq; null: off */
 }
 /** A channel in my sidebar: Channel plus my own state. */
 export interface MyChannel extends Channel {
@@ -60,14 +61,27 @@ export interface MessageProps {
   previews?: { url: string; title: string; description: string; site: string }[]
   jiraKeys?: string[]                              // issue keys found in the body; render a live card for each
   mentionsSuppressed?: { limit: number; members: number } // @channel/@here reached more members than allowed; nobody was notified by it
-  upgradeId?: ID; runId?: ID; pageId?: ID; callId?: ID
+  upgradeId?: ID; upgradeStep?: string /* a playbook is offered for this step */; runId?: ID; pageId?: ID; callId?: ID
   endedAt?: Time; durationSeconds?: number        // call messages, once the call has ended
   broadcast?: boolean                              // reply also shown in channel
   dataRemoved?: boolean                            // spillage removal; body is gone
+  mark?: { kind: 'decision' | 'answer'; by: ID; at: Time; ended?: Time } // ended: a decision that no longer stands
+  answered?: ID                                    // on a question: the reply marked as its answer
+  moved?: { by: ID; at: Time; channelId?: ID; rootId?: ID } // where it was before; no channelId when that channel is private
+  alert?: AlertState                               // webhook alerts that can be taken
 }
+/** Who has an alert. A copy of the server's record, kept on the message. */
+export interface AlertState { state: 'firing' | 'resolved'; owner: ID | null; takenAt: Time | null /* since when the owner has had it */; firstTakenAt: Time | null; firedAt: Time; resolvedAt: Time | null }
+export interface AlertHistory { alert: AlertState; history: { at: Time; actorId: ID; action: 'took' | 'handed' | 'released'; userId: ID | null }[] /* newest first */; users: User[] }
+export interface AlertList { items: (AlertState & { messageId: ID; title: string })[]; nextCursor: string; firing: number; unowned: number; users: User[] }
+export interface Rota { userIds: ID[]; turnDays: number; startsOn: string /* 2026-01-05 */; changeAt: string /* 09:00 */; timezone: string }
+export interface RotaSwap { id: ID; userId: ID; startsAt: Time; endsAt: Time }
+export interface RotaView { rota: Rota | null; onCall: { userId: ID; until: Time; swap: boolean } | null; swaps: RotaSwap[]; users: User[] }
 export interface Attachment { fallback?: string; color?: string; pretext?: string; author_name?: string; author_link?: string; title?: string; title_link?: string; text?: string; fields?: { title: string; value: string; short?: boolean }[]; image_url?: string; footer?: string }
 export interface MessagePage { messages: Message[]; users: User[]; hasOlder: boolean; hasNewer: boolean } // oldest first
 export interface ThreadSummary { root: Message; lastReply: Message | null; unread: number; mentionCount: number; following: boolean; lastReadSeq: number; channel: { id: ID; name: string; kind: Channel['kind'] } }
+export interface Marked { message: Message; root: Message | null }
+export interface ChannelTeam { id: ID; name: string; home: boolean; members: number; teamSize: number; canEnd: boolean }
 export interface Draft { channelId: ID; rootId: ID | null; body: string; props: Record<string, unknown>; updatedAt: Time }
 export interface Scheduled { id: ID; channelId: ID; rootId: ID | null; body: string; fileIds: ID[]; priority: string; sendAt: Time; error: string }
 export interface Saved { message: Message; channel: { id: ID; name: string; kind: Channel['kind'] }; remindAt: Time | null }
@@ -84,7 +98,7 @@ export type CatchUpItem =
   | { type: 'reminder'; message: Message; channel: { id: ID; name: string; kind: Channel['kind'] }; at: Time }
   | { type: 'task'; runId: ID; runName: string; taskId: ID; title: string; dueAt: Time | null; at: Time }
   | { type: 'card'; boardId: ID; boardName: string; cardId: ID; title: string; dueOn: string | null; at: Time }
-  | { type: 'upgrade'; upgradeId: ID; teamId: ID; app: string; label: string; at: Time } // the next step of an upgrade is mine
+  | { type: 'upgrade'; upgradeId: ID; teamId: ID; app: string; label: string; at: Time; stepId: string; offer: '' | 'start' | 'running' | 'confirm'; runId: ID | null; openTasks: number } // the next step of an upgrade is mine
 
 export interface SearchResult { messages: { message: Message; channel: { id: ID; name: string; kind: Channel['kind'] }; snippet: string /* HTML-escaped, matches wrapped in <mark> */ }[]; files: { file: FileInfo; messageId: ID; channelId: ID; userId: ID; createdAt: Time }[]; pages: { id: ID; channelId: ID; title: string; snippet: string }[]; users: User[]; nextCursor: string; tookMs: number }
 
@@ -96,18 +110,22 @@ export interface JiraStatus { configured: boolean; flavor: string; url: string; 
 export interface JiraSubscription { id: ID; channelId: ID; name: string; project: string; filter: { types?: string[]; labels?: string[]; priorities?: string[]; statuses?: string[] }; events: ('created' | 'transitioned' | 'commented' | 'assigned')[] }
 export interface Board { id: ID; teamId: ID; channelId: ID | null; name: string; description: string; kind: 'local' | 'jira'; jql: string; columns: { id: string; name: string; statuses?: string[]; done?: boolean; limit?: number }[]; archivedAt: Time | null; openCount: number; canEdit: boolean }
 export interface Card { id: ID; boardId: ID; columnId: string; position: number; title: string; body: string; assigneeId: ID | null; dueOn: string | null; labels: string[]; jiraKey: string | null; jira: JiraIssue | null; messageId: ID | null; doneAt: Time | null; version: number }
+export interface MyWork { tasks: { task: RunTask; runId: ID; runName: string }[]; cards: { card: Card; boardName: string; column: string }[] }
 export interface Playbook { id: ID; teamId: ID; name: string; description: string; definition: PlaybookDefinition; canEdit: boolean; activeRuns: number; updatedAt: Time }
 export interface PlaybookDefinition { checklists: { name: string; tasks: { title: string; description?: string; command?: string; assignee?: 'owner' | 'starter' | ID | null; dueMinutes?: number | null }[] }[]; channel: { mode: 'new' | 'existing'; channelId?: ID | null; private: boolean; inviteUserIds: ID[]; inviteGroupIds: ID[] }; severities: string[]; updateEveryMinutes: number | null; broadcastChannelIds: ID[]; retrospectiveTemplate: string; createJira?: { project: string; issueType: string } | null; triggerPhrases: string[]; welcome: string }
 export interface Run { id: ID; playbookId: ID | null; teamId: ID; channelId: ID | null; name: string; summary: string; ownerId: ID | null; status: 'active' | 'finished'; severity: string; severities: string[]; updateEveryMinutes: number | null; nextUpdateAt: Time | null; retrospective: string; retrospectiveDoneAt: Time | null; jiraKey: string | null; startedAt: Time; finishedAt: Time | null; taskCounts: { total: number; done: number; overdue: number } }
 export interface RunTask { id: ID; checklist: string; position: number; title: string; description: string; command: string; assigneeId: ID | null; dueAt: Time | null; state: 'open' | 'in_progress' | 'done' | 'skipped'; changedBy: ID | null; changedAt: Time | null }
-export interface RunDetail extends Run { tasks: RunTask[]; timeline: { id: number; kind: string; actorId: ID | null; messageId: ID | null; text: string; at: Time }[] }
+export interface RunDetail extends Run { tasks: RunTask[]; timeline: { id: number; kind: string; actorId: ID | null; messageId: ID | null; text: string; at: Time }[]; upgrade: { id: ID; app: string; version: string; stepId: string; label: string; state: UpgradeStep['state'] | ''; offer: boolean } | null }
 
 // ─── upgrade paths. Muster keeps the record; it approves, pauses and deploys nothing.
-export interface UpgradeStage { id: string; name: string; environments: string[] /* empty: people mark it */; pauseName: string; pauseRole: string; upgradeRole: string; signoffs: { id: string; name: string; role: string }[] }
+export interface UpgradeStage { id: string; name: string; environments: string[] /* empty: people mark it */; pauseName: string; pauseRole: string; upgradeRole: string; signoffs: { id: string; name: string; role: string }[]; playbookId: ID | null /* followed to upgrade this stage */ }
+/** The playbook of an upgrade step's stage, its run, and what is offered there. Nothing is started or marked by itself. */
+export interface StepPlaybook { id: ID; name: string; removed: boolean; runName: string /* suggested */ }
+export interface StepRun { id: ID; name: string; status: 'active' | 'finished'; ownerId: ID | null; done: number; total: number; canOpen: boolean /* false: name and counts are empty */ }
 export interface UpgradeFlow { approvedStatuses: string[]; ticketRole: string; approvedRole: string; stages: UpgradeStage[]; roles: { name: string; userIds: ID[] }[]; channelId: ID | null; version: number /* 0: never saved */ }
 export interface UpgradeMark { userId: ID | null; at: Time; text: string; for: string; from: Time | null; to: Time | null }
-export interface UpgradeStep { id: string; kind: 'ticket' | 'approved' | 'signoff' | 'pause' | 'upgraded'; label: string; role: string; stageId: string; version: string; state: 'done' | 'now' | 'blocked' | 'unsure' | 'later'; mark: UpgradeMark | null; seen: UpgradeMark | null; liftedAt: Time | null; differs: string; detail: string }
-export interface UpgradeEvent { id: number; action: 'start' | 'path' | 'done' | 'saw' | 'undo' | 'lift' | 'blocked' | 'unblocked' | 'ticket' | 'finish' | 'cancel' | 'reopen'; step: string; text: string; data: { versions?: string[]; ticket?: string; from?: Time; to?: Time; for?: string }; userId: ID | null; at: Time }
+export interface UpgradeStep { id: string; kind: 'ticket' | 'approved' | 'signoff' | 'pause' | 'upgraded'; label: string; role: string; stageId: string; version: string; state: 'done' | 'now' | 'blocked' | 'unsure' | 'later'; mark: UpgradeMark | null; seen: UpgradeMark | null; liftedAt: Time | null; differs: string; detail: string; playbook: StepPlaybook | null; run: StepRun | null; offer: '' | 'start' | 'confirm' }
+export interface UpgradeEvent { id: number; action: 'start' | 'path' | 'done' | 'saw' | 'undo' | 'lift' | 'blocked' | 'unblocked' | 'ticket' | 'finish' | 'cancel' | 'reopen' | 'run'; step: string; text: string; data: { versions?: string[]; ticket?: string; from?: Time; to?: Time; for?: string; run?: ID }; userId: ID | null; at: Time }
 export interface Upgrade { id: ID; teamId: ID; app: string; fromVersion: string; versions: string[] /* the stops, in order; the last is the target */; ticket: { key: string; title: string; status: string; category: string } | null; stageTickets: Record<string, string>; steps: UpgradeStep[]; currentId: string; blocked: UpgradeMark | null; liftable: string[]; since: Time; startsAt: Time | null; endsAt: Time | null; ended: UpgradeMark | null; how: '' | 'finish' | 'cancel'; creatorId: ID | null; createdAt: Time; messageId: ID | null; events?: UpgradeEvent[] }
 export interface Pause { id: string; stageId: string; text: string; from: Time; to: Time | null; userId: ID | null; upgradeId: ID | null; liftedAt: Time | null }
 export interface RunningVersion { environment: string; app: string; versions: string[]; reportedAt: Time; reporterId: ID | null }
@@ -136,16 +154,16 @@ export interface Role { name: string; displayName: string; permissions: string[]
 export interface AuditEntry { id: number; at: Time; actorId: ID | null; actorName: string; action: string; targetType: string; targetId: string; outcome: 'success' | 'denied' | 'failure'; ip: string; detail: Record<string, unknown> }
 export interface LegalHold { id: ID; name: string; reason: string; userIds: ID[]; channelIds: ID[]; startsAt: Time | null; endsAt: Time | null; releasedAt: Time | null; createdAt: Time; messageCount: number }
 export interface ComplianceExport { id: ID; name: string; params: { from: Time | null; to: Time | null; userIds: ID[]; channelIds: ID[]; format: 'jsonl' | 'csv' | 'eml'; includeFiles: boolean }; status: 'queued' | 'running' | 'done' | 'failed'; messages: number; error: string; fileId: ID | null; createdAt: Time; finishedAt: Time | null }
-export interface SystemOverview { version: string; fips: boolean; pods: { name: string; users: number; updatedAt: Time }[]; counts: { users: number; activeToday: number; teams: number; channels: number; messages: number; messagesToday: number; files: number; storageBytes: number; databaseBytes: number }; health: { name: string; ok: boolean; detail: string }[]; jobs: { name: string; lastRunAt: Time | null; lastError: string }[]; messagesByDay: { day: string; count: number }[] }
+export interface SystemOverview { version: string; fips: boolean; pods: { name: string; users: number; updatedAt: Time }[]; counts: { users: number; activeToday: number; teams: number; channels: number; messages: number; messagesToday: number; files: number; storageBytes: number; databaseBytes: number }; health: { name: string; ok: boolean; off: boolean; detail: string }[]; jobs: { name: string; lastRunAt: Time | null; lastError: string }[]; messagesByDay: { day: string; count: number }[] }
 export interface PublicSettings {
   siteName: string
   banner: { enabled: boolean; text: string; tone: 'info' | 'warning' | 'critical'; dismissible: boolean }
   classification: { enabled: boolean; system: string /* marking key */; markings: { key: string; label: string; background: string; color: string }[] }
   linkPreviews: boolean; callsEnabled: boolean; aiEnabled: boolean; jiraEnabled: boolean; pushPublicKey: string; maxUploadBytes: number
-  editWindowSeconds: number /* -1 = no limit */; allowBurnOnRead: boolean; teamCreation: 'admins' | 'members'; oidc: { enabled: boolean; name: string; autoRedirect: boolean }; localLogin: boolean; version: string
+  editWindowSeconds: number /* -1 = no limit */; allowBurnOnRead: boolean; allowReceipts: boolean; teamCreation: 'admins' | 'members'; oidc: { enabled: boolean; name: string; autoRedirect: boolean }; localLogin: boolean; version: string
 }
 export interface AdminSettings { // PUT merges whichever sections are sent
-  site: { name: string; editWindowSeconds: number; allowBurnOnRead: boolean; teamCreation: 'admins' | 'members'; publicChannelCreation: 'admins' | 'members'; privateChannelCreation: 'admins' | 'members'; channelMentionLimit: number }
+  site: { name: string; editWindowSeconds: number; allowBurnOnRead: boolean; allowReceipts: boolean; teamCreation: 'admins' | 'members'; publicChannelCreation: 'admins' | 'members'; privateChannelCreation: 'admins' | 'members'; channelMentionLimit: number }
   banner: PublicSettings['banner']; classification: PublicSettings['classification']
   retention: { messageDays: number | null; fileDays: number | null; auditDays: number | null; purgeDeletedDays: number }
 }

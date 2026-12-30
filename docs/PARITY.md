@@ -24,6 +24,20 @@ The list on the left follows Mattermost's public plan comparison (mattermost.com
 | 20+ interface languages | No | English only |
 | Custom branding | Partly | Site name, banner and markings. No logo upload. |
 
+## Added here
+
+Things people asked for in chat tools, built from the request and not from another product's version.
+
+| | |
+|---|---|
+| Move or split messages | Pick messages, then another channel or a conversation in this one. Replies, files and reactions come along, old links keep working, and a legal hold still covers them where they were |
+| Decisions and answers | Mark the message that settled something. The channel lists its decisions, including ones that no longer stand; a question shows that it was answered, and by which reply. Search has `is:decision` and `is:answered` |
+| [Ownership of alerts](images/alerts.png) | One person takes an alert from Alertmanager, Grafana or Flux, hands it over or lets it go. A rota with swaps says who hears about it first |
+| Playbooks in upgrade steps | A stage names its playbook. Muster offers to start it when the upgrade gets there, and to mark the step when the run is done |
+| "Mark read" on a notification | Without opening the app. Also "Acknowledge" where one was asked for |
+| A channel shared by several teams | One channel in more than one team's list, run by the team that made it |
+| Read receipts | Per channel, off until an admin of the channel turns them on, and announced when they do |
+
 ## Clients
 
 | Mattermost | Muster | Notes |
@@ -79,7 +93,7 @@ The list on the left follows Mattermost's public plan comparison (mattermost.com
 | High availability, horizontal scaling | Yes | Every pod is equal; no license, no gossip ports. Measured to 1,500 connected clients, not the 50,000 Mattermost lists. |
 | Kubernetes | Yes | One Deployment and a Helm chart. No operator to run. |
 | Metrics, health checks, dashboard | Yes | |
-| Import from Mattermost | Yes | From the bulk export. See `MIGRATING.md`. Tested with a generated export, not one from a live server. |
+| Import from Mattermost | Yes | From the bulk export. See `MIGRATING.md`. Its fields were checked against an export from a real Mattermost 11.11. |
 | Vendor support | **No** | You would own this code |
 
 ## What people complain about in Mattermost, and what was done
@@ -90,7 +104,7 @@ Drawn from G2, Capterra, TrustRadius and the Mattermost forum, December 2026.
 |---|---|
 | Missed or unreliable notifications | Notifications go through a queue with retries that survives a pod restart. **Settings, Notifications** shows why each one was or was not sent. |
 | Search is slow and cluttered; hard to find old messages | Partial words, pod names, IPs and error strings match. Results are grouped, with filters suggested as you type. |
-| Dated interface | A new design with one signal colour that means "this needs you", light and dark themes, and full keyboard use |
+| Dated interface | A new design with one signal color that means "this needs you", light and dark themes, and full keyboard use |
 | Things get lost across channels and threads | **Catch up** is one list of everything waiting for you, cleared with the keyboard |
 | Disconnects and lost messages | Clients resume from the last event they saw. Messages are sent with a key, so retries never double them. |
 | SSO, user limits and history limits behind a license | None of these exist here |

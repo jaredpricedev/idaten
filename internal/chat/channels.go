@@ -11,6 +11,8 @@ import (
 	"unicode"
 
 	"muster/internal/core"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func registerChannels(app *core.App) {
@@ -18,6 +20,8 @@ func registerChannels(app *core.App) {
 	registerChannelCore(app)    // browse, create, update, archive, direct, read state
 	registerChannelMembers(app) // channels_members.go
 	registerChannelExtras(app)  // channels_extras.go: sections, bookmarks, files, export
+	registerSharing(app)        // channels_share.go
+	registerReceipts(app)       // receipts.go
 }
 
 var attrRE = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
@@ -154,26 +158,41 @@ func registerChannelCore(app *core.App) {
 			MemberCount int          `json:"memberCount"`
 			Joined      bool         `json:"joined"`
 		}
-		sql := `SELECT ` + core.ChannelCols + `,
-			(SELECT count(*) FROM channel_members m JOIN users x ON x.id=m.user_id AND x.deactivated_at IS NULL WHERE m.channel_id=c.id),
+		sql := `SELECT ` + core.ChannelCols + `, 0,
 			EXISTS(SELECT 1 FROM channel_members m WHERE m.channel_id=c.id AND m.user_id=$2)
-			FROM channels c WHERE c.team_id=$1 AND c.kind='public' AND (c.archived_at IS NOT NULL)=$3 AND c.slug>$4
+			FROM channels c WHERE (c.team_id=$1 OR c.shared_team_ids<>'{}' AND $1=ANY(c.shared_team_ids)) AND c.kind='public' AND (c.archived_at IS NOT NULL)=$3 AND (c.slug,c.id::text)>($4,$7)
 			AND (c.name || ' ' || c.slug || ' ' || c.purpose) ILIKE $5`
 		if u.IsGuest {
 			sql += ` AND EXISTS(SELECT 1 FROM channel_members m WHERE m.channel_id=c.id AND m.user_id=$2)`
 		}
 		archived := c.Query("archived") == "true" || c.Query("archived") == "1"
+		// Shared channels keep their address, so two in one list may have the same one: the id settles the order.
+		slug, after, _ := strings.Cut(c.Query("cursor"), " ")
 		rows, err := collect(ctx, app, func(r *row) []any { return append(r.Channel.Dest(), &r.MemberCount, &r.Joined) },
-			sql+` ORDER BY c.slug LIMIT $6`, id, u.ID, archived, c.Query("cursor"), likeContains(c.Query("q")), limit+1)
+			sql+` ORDER BY c.slug,c.id::text LIMIT $6`, id, u.ID, archived, slug, likeContains(c.Query("q")), limit+1, after)
 		if err != nil {
 			return err
 		}
 		p := items[row]{}
 		if len(rows) > limit {
 			rows = rows[:limit]
-			p.NextCursor = rows[limit-1].Channel.Slug
+			p.NextCursor = rows[limit-1].Channel.Slug + " " + rows[limit-1].Channel.ID.String()
 		}
 		p.Items = slices.DeleteFunc(rows, func(r row) bool { return !r.Channel.Policy.Allows(u.Attributes) })
+		at, ids := map[core.ID]*row{}, make([]core.ID, len(p.Items))
+		for i := range p.Items {
+			ids[i] = p.Items[i].Channel.ID
+			at[ids[i]] = &p.Items[i]
+		}
+		counts, err := app.DB.Query(ctx, `SELECT m.channel_id,count(*) FROM channel_members m JOIN users x ON x.id=m.user_id AND x.deactivated_at IS NULL WHERE m.channel_id=ANY($1) GROUP BY 1`, ids)
+		if err != nil {
+			return err
+		}
+		var ch core.ID
+		var n int
+		if _, err := pgx.ForEachRow(counts, []any{&ch, &n}, func() error { at[ch].MemberCount = n; return nil }); err != nil {
+			return err
+		}
 		return c.OK(p)
 	})
 
@@ -363,8 +382,8 @@ func patchChannel(c *core.Ctx) error {
 	switch {
 	case old.Direct():
 		for k := range in {
-			if k != "header" && !(k == "name" && old.Kind == "group") {
-				return core.BadRequest("In a direct or group message you can change only the header, and the name of a group.")
+			if k != "header" && k != "receipts" && !(k == "name" && old.Kind == "group") {
+				return core.BadRequest("In a direct or group message you can change only the header, read receipts, and the name of a group.")
 			}
 		}
 	case !x.CanManage && !onlyKind:
@@ -373,7 +392,7 @@ func patchChannel(c *core.Ctx) error {
 	if old.ArchivedAt != nil {
 		return core.Conflict("This channel is archived. Unarchive it before changing it.")
 	}
-	next := old
+	next, receipts := old, old.ReceiptsSince != nil
 	for k, raw := range in {
 		var s string
 		switch k {
@@ -421,6 +440,13 @@ func patchChannel(c *core.Ctx) error {
 				return core.Invalid(k, "Send a number of days, or null to use the default.")
 			}
 			next.RetentionDays = d
+		case "receipts":
+			if json.Unmarshal(raw, &receipts) != nil {
+				return core.Invalid(k, "Send true or false.")
+			}
+			if receipts && old.ReceiptsSince == nil {
+				err = receiptsAllowed(ctx, app, &old)
+			}
 		}
 		if err != nil {
 			return err
@@ -448,8 +474,9 @@ func patchChannel(c *core.Ctx) error {
 	}
 	removed := 0
 	err = lockedTx(ctx, app, func(tx *core.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE channels SET name=$2,slug=$3,purpose=$4,header=$5,posting=$6,classification=$7,kind=$8,access_policy=$9,retention_days=$10,updated_at=now() WHERE id=$1`,
-			old.ID, next.Name, next.Slug, next.Purpose, next.Header, next.Posting, next.Classification, next.Kind, next.Policy, next.RetentionDays); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE channels SET name=$2,slug=$3,purpose=$4,header=$5,posting=$6,classification=$7,kind=$8,access_policy=$9,retention_days=$10,
+			receipts_since=CASE WHEN $11 THEN COALESCE(receipts_since,last_seq) END,updated_at=now() WHERE id=$1`,
+			old.ID, next.Name, next.Slug, next.Purpose, next.Header, next.Posting, next.Classification, next.Kind, next.Policy, next.RetentionDays, receipts); err != nil {
 			return err
 		}
 		if policyChanged {
@@ -497,6 +524,14 @@ func patchChannel(c *core.Ctx) error {
 	}
 	if next.Kind != old.Kind {
 		system(ctx, app, u, old.ID, "privacy", by+" made the channel "+next.Kind+".", map[string]any{"kind": next.Kind})
+	}
+	if receipts != (old.ReceiptsSince != nil) {
+		body := by + " turned off read receipts."
+		if receipts {
+			body = by + " turned on read receipts. From here on, people in this conversation can see who has read each message."
+		}
+		app.Audit(c, "channel.receipts", "channel", old.ID.String(), map[string]any{"on": receipts}, "")
+		system(ctx, app, u, old.ID, "receipts", body, map[string]any{"on": receipts})
 	}
 	return replyChannel(c, 200, old.ID)
 }
@@ -592,42 +627,52 @@ func markRead(c *core.Ctx) error {
 	if !x.Member {
 		return c.NoContent() // a previewed public channel has no read position
 	}
-	ch := x.Channel.ID
-	err = lockedTx(ctx, app, func(tx *core.Tx) error {
-		var seq int64
+	if err := readChannelTo(ctx, app, u.ID, &x.Channel, *in.Seq, false, in.KeepCleared); err != nil {
+		return err
+	}
+	return c.NoContent()
+}
+
+// readChannelTo records that a member has read a channel up to seq and clears the mentions that covers. With forward
+// the position never moves back and nothing cleared comes back.
+func readChannelTo(ctx context.Context, app *core.App, user core.ID, channel *core.Channel, to int64, forward, keepCleared bool) error {
+	ch, seq := channel.ID, int64(0)
+	err := lockedTx(ctx, app, func(tx *core.Tx) error {
 		var mentions, unread int
 		// Marking unread from an older message puts its mentions back, so the badge and the catch-up list agree.
-		if !in.KeepCleared {
+		if !forward && !keepCleared {
 			if _, err := tx.Exec(ctx, `UPDATE mentions n SET done_at=NULL FROM messages g, channel_members m WHERE g.id=n.message_id AND n.user_id=$2 AND n.done_at IS NOT NULL
-				AND m.channel_id=$1 AND m.user_id=$2 AND n.seq>$3 AND n.seq<=m.last_read_seq AND g.channel_id=$1 AND g.deleted_at IS NULL AND (g.root_id IS NULL OR g.props ? 'broadcast')`, ch, u.ID, *in.Seq); err != nil {
+				AND m.channel_id=$1 AND m.user_id=$2 AND n.seq>$3 AND n.seq<=m.last_read_seq AND g.channel_id=$1 AND g.deleted_at IS NULL AND (g.root_id IS NULL OR g.props ? 'broadcast')`, ch, user, to); err != nil {
 				return err
 			}
 		}
-		err := tx.QueryRow(ctx, `UPDATE channel_members m SET last_read_seq=LEAST($3, c.last_seq),
+		const position = `GREATEST(LEAST($3, c.last_seq), CASE WHEN $4 THEN m.last_read_seq ELSE 0 END)`
+		err := tx.QueryRow(ctx, `UPDATE channel_members m SET last_read_seq=`+position+`,
 			mention_count=(SELECT count(*) FROM mentions n JOIN messages g ON g.id=n.message_id
-			  WHERE n.user_id=$2 AND n.done_at IS NULL AND n.seq>LEAST($3, c.last_seq) AND g.channel_id=$1 AND g.deleted_at IS NULL AND (g.root_id IS NULL OR g.props ? 'broadcast')
+			  WHERE n.user_id=$2 AND n.done_at IS NULL AND n.seq>`+position+` AND g.channel_id=$1 AND g.deleted_at IS NULL AND (g.root_id IS NULL OR g.props ? 'broadcast')
 			  AND n.reason<>'thread' AND NOT (m.muted AND n.reason IN ('channel','here')))
-			FROM channels c WHERE c.id=m.channel_id AND m.channel_id=$1 AND m.user_id=$2 RETURNING m.last_read_seq, m.mention_count`, ch, u.ID, *in.Seq).Scan(&seq, &mentions)
+			FROM channels c WHERE c.id=m.channel_id AND m.channel_id=$1 AND m.user_id=$2 RETURNING m.last_read_seq, m.mention_count`, ch, user, to, forward).Scan(&seq, &mentions)
 		if core.IsNoRows(err) {
 			return nil // removed meanwhile
 		}
 		if err != nil {
 			return err
 		}
-		if err := tx.QueryRow(ctx, `SELECT `+unreadSQL+` FROM channel_members cm WHERE cm.channel_id=$1 AND cm.user_id=$2`, ch, u.ID).Scan(&unread); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT `+unreadSQL+` FROM channel_members cm WHERE cm.channel_id=$1 AND cm.user_id=$2`, ch, user).Scan(&unread); err != nil {
 			return err
 		}
+		// Going forward, clear only up to the message that was named, even if the position was already further on.
 		if _, err := tx.Exec(ctx, `UPDATE mentions n SET done_at=now() FROM messages g JOIN channels c ON c.id=g.channel_id
-			WHERE g.id=n.message_id AND n.user_id=$2 AND n.done_at IS NULL AND n.seq<=$3 AND g.channel_id=$1 AND (g.root_id IS NULL OR g.props ? 'broadcast' OR c.kind='dm')`, ch, u.ID, seq); err != nil {
+			WHERE g.id=n.message_id AND n.user_id=$2 AND n.done_at IS NULL AND n.seq<=$3 AND g.channel_id=$1 AND (g.root_id IS NULL OR g.props ? 'broadcast' OR c.kind='dm')`, ch, user, min(seq, to)); err != nil {
 			return err
 		}
-		if err := tx.Emit(ctx, core.ToUser(u.ID), "channel.read", map[string]any{"channelId": ch, "seq": seq, "unread": unread, "mentionCount": mentions}); err != nil {
+		if err := tx.Emit(ctx, core.ToUser(user), "channel.read", map[string]any{"channelId": ch, "seq": seq, "unread": unread, "mentionCount": mentions}); err != nil {
 			return err
 		}
-		return tx.Emit(ctx, core.ToUser(u.ID), "catchup.changed", nil)
+		return tx.Emit(ctx, core.ToUser(user), "catchup.changed", nil)
 	})
-	if err != nil {
-		return err
+	if err == nil && channel.ReceiptsSince != nil && seq > 0 {
+		noteRead(app, ch, core.ID{}, user, seq)
 	}
-	return c.NoContent()
+	return err
 }

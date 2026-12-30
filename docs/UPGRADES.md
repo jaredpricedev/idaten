@@ -17,6 +17,7 @@ A team admin does this once.
 3. Add people to each role. QUIRK's file names roles, not people.
 4. Set the Jira statuses that mean approved.
 5. Choose a channel if you want a thread for each upgrade. Without one, people hear about their turn in Catch up only.
+6. Optional: for each stage, choose the playbook that is followed to upgrade it.
 
 ## Track an upgrade
 
@@ -41,6 +42,29 @@ A team admin does this once.
 - Nothing is overwritten. Every mark, correction and note stays in the history.
 
 A ticket in a Jira that Muster is not connected to can be linked by its address. Muster shows the link and does not look it up.
+
+## Follow a playbook at a step
+
+A stage can name one of the team's playbooks. When the line reaches a step that upgrades that stage, such as "dev on 18.2.0", Muster offers to start it. The offer is beside the step on the upgrade, in the upgrade's thread, and in Catch up for whoever's turn it is. Nothing starts by itself.
+
+1. Choose "Start the playbook".
+2. Change the name if you want to. It starts as "GitLab 18.2.0 on dev".
+3. Choose "Start run". You own the run.
+4. Work through the tasks, then finish the run.
+5. Choose "Mark it done" to mark the step. The offer is in the run, on the upgrade and in Catch up.
+
+- The run is in the upgrade's channel. A playbook that makes a channel for each run still does. A playbook that names a channel of its own uses it only when the upgrade has no channel.
+- A step has one run under way. Whoever starts second is taken to the first run. If it is in a channel they are not in, they are told who owns it.
+- People who cannot open the run's channel see that there is a run and who owns it, not its name or progress.
+- Finishing a run marks nothing. Marking the step after a run is the same action as marking it by hand. The offer is there only while the line is at the step, nothing holds it, and its pause has begun. If tasks were left open, the offer says how many.
+- Take a step back and the earlier run stays in the history. It no longer offers to mark the step, and you can start a new run.
+- If the playbook is removed, the stage says so and works as it did without one.
+- Sign-offs and pauses do not offer a playbook.
+- Catch up shows these offers to the people who hold the step's role. A step with no role has nobody's turn, so its offers are on the upgrade and in the thread only.
+
+## Stop or finish
+
+An upgrade cannot be stopped or finished while its own pause is on, because nobody could lift the pause afterwards. Lift the pause first. When you choose "Stop tracking", Muster offers to lift it.
 
 ## Report what the environments run
 

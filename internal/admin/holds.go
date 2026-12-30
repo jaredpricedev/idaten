@@ -30,6 +30,7 @@ const holdSelect = `SELECT h.id,h.name,h.reason,h.user_ids,h.channel_ids,h.start
  (SELECT count(*) FROM (
     SELECT m.id,m.created_at FROM messages m WHERE m.user_id=ANY(h.user_ids)
     UNION SELECT m.id,m.created_at FROM messages m WHERE m.channel_id=ANY(h.channel_ids)
+    UNION SELECT m.id,m.created_at FROM messages m JOIN message_moves v ON v.message_id=m.id WHERE v.from_channel=ANY(h.channel_ids)
     UNION SELECT m.id,m.created_at FROM messages m WHERE m.channel_id IN (SELECT c.id FROM channels c JOIN channel_members cm ON cm.channel_id=c.id WHERE c.team_id IS NULL AND cm.user_id=ANY(h.user_ids))
   ) x WHERE (h.starts_at IS NULL OR x.created_at>=h.starts_at) AND (h.ends_at IS NULL OR x.created_at<=h.ends_at))
  FROM legal_holds h `

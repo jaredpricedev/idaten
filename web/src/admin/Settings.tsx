@@ -71,6 +71,7 @@ function Site(p: Props) {
       <option value="any">At any time</option><option value="limit">For a limited time</option><option value="never">Never</option></Select>}</Field>
     {windowMode === 'limit' && <Field label="Minutes a message can be edited">{(a) => <Input {...a} type="number" min={1} value={Math.round(v.editWindowSeconds / 60)} onChange={(e) => f.change({ editWindowSeconds: Math.max(1, Number(e.target.value)) * 60 })} />}</Field>}
     <Check label="Allow messages that disappear after reading" checked={v.allowBurnOnRead} onChange={(x) => f.change({ allowBurnOnRead: x })} />
+    <Check label="Allow channels to show who has read messages" checked={v.allowReceipts} onChange={(x) => f.change({ allowReceipts: x })} />
     {who('Who can create teams', 'teamCreation')}{who('Who can create public channels', 'publicChannelCreation')}{who('Who can create private channels', 'privateChannelCreation')}
     <Field label="Largest channel where @channel works" hint="In bigger channels @channel is refused, so one person cannot interrupt everyone.">{(a) => <Input {...a} type="number" min={1} value={v.channelMentionLimit} onChange={(e) => f.change({ channelMentionLimit: Number(e.target.value) })} />}</Field>
   </Form>
@@ -105,7 +106,7 @@ function Classification(p: Props) {
         <td><Input aria-label={`Key of marking ${i + 1}`} className="mono" value={m.key} onChange={(e) => mark(i, { key: e.target.value })} /></td>
         <td><Input aria-label={`Label of marking ${i + 1}`} value={m.label} onChange={(e) => mark(i, { label: e.target.value })} /></td>
         <td><input type="color" aria-label={`Background of ${m.label}`} value={m.background} onChange={(e) => mark(i, { background: e.target.value })} /></td>
-        <td><input type="color" aria-label={`Text colour of ${m.label}`} value={m.color} onChange={(e) => mark(i, { color: e.target.value })} /></td>
+        <td><input type="color" aria-label={`Text color of ${m.label}`} value={m.color} onChange={(e) => mark(i, { color: e.target.value })} /></td>
         <td><span className="adm-marking" style={{ background: m.background, color: m.color }}>{m.label}</span></td>
         <td><IconButton label={`Remove ${m.label}`} onClick={() => f.change({ markings: v.markings.filter((_, n) => n !== i) })}><Trash2 size={15} /></IconButton></td>
       </tr>)}

@@ -19,6 +19,7 @@ type Site struct {
 	EditWindowSeconds      int    `json:"editWindowSeconds"` // -1 = no limit
 	AllowBurnOnRead        bool   `json:"allowBurnOnRead"`
 	TeamCreation           string `json:"teamCreation"` // admins | members
+	AllowReceipts          bool   `json:"allowReceipts"`
 	PublicChannelCreation  string `json:"publicChannelCreation"`
 	PrivateChannelCreation string `json:"privateChannelCreation"`
 	ChannelMentionLimit    int    `json:"channelMentionLimit"` // @channel is refused above this many members
@@ -71,7 +72,7 @@ const (
 // Defaults is what applies until an administrator saves something else.
 func Defaults() Settings {
 	return Settings{
-		Site:   Site{Name: "Muster", EditWindowSeconds: -1, AllowBurnOnRead: true, TeamCreation: "admins", PublicChannelCreation: "members", PrivateChannelCreation: "members", ChannelMentionLimit: 250},
+		Site:   Site{Name: "Muster", EditWindowSeconds: -1, AllowBurnOnRead: true, AllowReceipts: true, TeamCreation: "admins", PublicChannelCreation: "members", PrivateChannelCreation: "members", ChannelMentionLimit: 250},
 		Banner: Banner{Tone: "info", Dismissible: true},
 		Classification: Classification{System: "unclassified", Markings: []Marking{
 			{"unclassified", "UNCLASSIFIED", "#007a33", "#ffffff"},
@@ -271,6 +272,7 @@ type publicSettings struct {
 	MaxUploadBytes    int64          `json:"maxUploadBytes"`
 	EditWindowSeconds int            `json:"editWindowSeconds"`
 	AllowBurnOnRead   bool           `json:"allowBurnOnRead"`
+	AllowReceipts     bool           `json:"allowReceipts"`
 	TeamCreation      string         `json:"teamCreation"`
 	OIDC              struct {
 		Enabled      bool   `json:"enabled"`
@@ -292,7 +294,7 @@ func (s *service) public(c *core.Ctx) error {
 		SiteName: v.Site.Name, Banner: v.Banner, Classification: v.Classification,
 		LinkPreviews: cfg.LinkPreviews, CallsEnabled: cfg.Calls.Enabled, AIEnabled: cfg.AI.BaseURL != "", JiraEnabled: cfg.Jira.URL != "",
 		PushPublicKey: cfg.Push.VAPIDPublic, MaxUploadBytes: cfg.MaxUploadBytes,
-		EditWindowSeconds: v.Site.EditWindowSeconds, AllowBurnOnRead: v.Site.AllowBurnOnRead, TeamCreation: v.Site.TeamCreation,
+		EditWindowSeconds: v.Site.EditWindowSeconds, AllowBurnOnRead: v.Site.AllowBurnOnRead, AllowReceipts: v.Site.AllowReceipts, TeamCreation: v.Site.TeamCreation,
 		LocalLogin: cfg.LocalLogin, Version: core.Version,
 	}
 	p.OIDC.Enabled, p.OIDC.Name, p.OIDC.AutoRedirect = cfg.OIDC.Issuer != "", cfg.OIDC.Name, cfg.OIDC.AutoRedirect

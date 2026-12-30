@@ -111,7 +111,7 @@ func TestResolvedAlertUpdatesTheOriginal(t *testing.T) {
 		t.Fatal("repeats posted more than one message")
 	}
 	e.send(h, "application/json", strings.ReplaceAll(alertmanagerFiring, `"status":"firing"`, `"status":"resolved"`))
-	if e.count(q, e.open, "%") != 1 || e.count(q, e.open, "[RESOLVED]%") != 1 {
+	if e.count(q, e.open, "%") != 1 || e.count(q, e.open, "Resolved: %") != 1 {
 		t.Fatal("resolved did not edit the original")
 	}
 	e.send(h, "application/json", alertmanagerFiring)
@@ -276,6 +276,12 @@ func TestSlashCommands(t *testing.T) {
 	run(e.pat, e.secret, "/ping", 404) // cannot run commands in a channel you cannot see
 	if r := run(e.sam, e.open, "/shrug well", 200); r.Message == nil || !strings.Contains(r.Message.Body, "ツ") {
 		t.Fatal(r)
+	}
+	if r := run(e.sam, e.open, "/jira create  Create CSR for Taco Truck ", 200); r.Open != "jira:new:Create CSR for Taco Truck" {
+		t.Fatalf("create with a summary: %+v", r)
+	}
+	if r := run(e.sam, e.open, "/jira create", 200); r.Open != "jira:new:" {
+		t.Fatalf("create: %+v", r)
 	}
 	if r := run(e.sam, e.open, "/jira view abc-12", 200); r.Open != "jira:view:ABC-12" {
 		t.Fatal(r)

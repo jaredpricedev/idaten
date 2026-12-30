@@ -23,15 +23,22 @@ export function waiting(u: Upgrade, now: number): string {
 export const windowOver = (u: Upgrade, now: number) => !!u.currentId && !!u.endsAt && +new Date(u.endsAt) < now
 export const unconfirmed = (u: Upgrade) => u.steps.filter((s) => s.state === 'unsure')
 
-const SAID: Record<UpgradeEvent['action'], string> = { start: 'started tracking it', done: 'marked done', saw: 'read it as done', undo: 'took back', lift: 'lifted', blocked: 'said it waits', unblocked: 'said it no longer waits', ticket: 'linked', path: 'changed the path to', finish: 'finished it', cancel: 'stopped tracking it', reopen: 'opened it again' }
+const SAID: Record<UpgradeEvent['action'], string> = { start: 'started tracking it', done: 'marked done', saw: 'read it as done', undo: 'took back', lift: 'lifted', blocked: 'said it waits', unblocked: 'said it no longer waits', ticket: 'linked', path: 'changed the path to', finish: 'finished it', cancel: 'stopped tracking it', reopen: 'opened it again', run: 'started a run for' }
 export function historyLine(e: UpgradeEvent, u: Upgrade): string {
   const step = u.steps.find((s) => s.id === e.step)?.label ?? ''
   const what = e.action === 'ticket' ? (e.data.ticket ? `linked ${e.step.startsWith('ticket:') ? `the ${e.step.slice(7)} ticket ` : ''}${ticketName(e.data.ticket)}` : 'removed a ticket')
-    : e.action === 'path' ? `${SAID.path} ${(e.data.versions ?? []).join(', ')}` : ['done', 'saw', 'undo', 'lift'].includes(e.action) ? `${SAID[e.action]}: ${step || e.step}` : SAID[e.action]
+    : e.action === 'path' ? `${SAID.path} ${(e.data.versions ?? []).join(', ')}` : ['done', 'saw', 'undo', 'lift', 'run'].includes(e.action) ? `${SAID[e.action]}: ${step || e.step}${e.action === 'done' && e.data.run ? ', after its run' : ''}` : SAID[e.action]
   return [what + (e.data.for ? ` for the ${e.data.for}` : ''), span(e.data.from ?? null, e.data.to ?? null), e.text].filter(Boolean).join('. ')
 }
 /** What to call a ticket: its key, also when it is an address in another Jira. */
 export const ticketName = (t: string) => (t.includes(':') ? (/\/browse\/([A-Z][A-Z0-9_]+-\d+)/.exec(t)?.[1] ?? 'Ticket') : t)
+
+/** A pause of this upgrade that is still on. It has to be lifted before the upgrade is stopped or finished. */
+export const heldPauses = (u: Upgrade, now: number) => u.steps.filter((s) => s.kind === 'pause' && s.mark && !s.liftedAt && (!s.mark.to || +new Date(s.mark.to) > now))
+/** "dev on 18.2.0", also when a path without stops labels the step "dev upgraded". */
+export const stepName = (label: string, stepId: string) => label.replace(/ upgraded$/, ' on ' + stepId.split(':').slice(2).join(':'))
+/** "6 of 9 done" */
+export const progress = (r: { done: number; total: number }) => (r.total ? `${r.done} of ${r.total} done` : 'no tasks')
 
 /** Plain text for an email or a status report. */
 export function brief(u: Upgrade, now: number, href: string): string {
@@ -61,7 +68,7 @@ export function fromQuirk(text: string, now: UpgradeFlow): UpgradeFlow {
   const str = (v: unknown) => (typeof v === 'string' ? v.trim() : ''); const ids: string[] = []; const names = new Set<string>([str(u.ticket_by), str(u.approved_by)])
   const stages: UpgradeStage[] = u.stages.map((s: any) => {
     const old = now.stages.find((x) => x.name === str(s.name)); const id = old && !ids.includes(old.id) ? old.id : slug(str(s.name), [...ids, ...now.stages.map((x) => x.id)]); ids.push(id); names.add(str(s.pause_by)); names.add(str(s.upgrade_by))
-    return { id, name: str(s.name), environments: Array.isArray(s.environments) ? s.environments.map(str).filter(Boolean) : [], pauseName: str(s.pause_name) || 'PAUSE', pauseRole: str(s.pause_by), upgradeRole: str(s.upgrade_by), signoffs: old?.signoffs ?? [] }
+    return { id, name: str(s.name), environments: Array.isArray(s.environments) ? s.environments.map(str).filter(Boolean) : [], pauseName: str(s.pause_name) || 'PAUSE', pauseRole: str(s.pause_by), upgradeRole: str(s.upgrade_by), signoffs: old?.signoffs ?? [], playbookId: old?.playbookId ?? null }
   })
   for (const s of stages) for (const g of s.signoffs) names.add(g.role)
   names.delete('')

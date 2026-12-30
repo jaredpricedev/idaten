@@ -30,6 +30,7 @@ func registerUpgrades(app *core.App) {
 	app.Handle("POST /api/v1/pauses/{id}/lift", s.liftPause, core.NoGuests(), core.Rate(60))
 	app.Handle("GET /api/v1/upgrades/{id}", s.get, core.NoGuests())
 	app.Handle("POST /api/v1/upgrades/{id}/events", s.act, core.NoGuests(), core.Rate(120))
+	app.Handle("POST /api/v1/upgrades/{id}/runs", s.startRun, core.NoGuests(), core.Rate(20)) // upgrade_runs.go
 	app.Job("upgrade-turns", 30*time.Second, s.tellTurns)
 	app.Job("upgrade-tickets", 2*time.Minute, s.readTickets)
 }
@@ -171,6 +172,9 @@ func (s *upgradeSvc) list(c *core.Ctx) error {
 			}
 		}
 	}
+	if err := s.withRuns(ctx, db, c.User, flow, events, ups...); err != nil {
+		return err
+	}
 	slices.SortStableFunc(ups, func(a, b *upgradeView) int { return a.Since.Compare(b.Since) }) // the longest wait first
 	if ups == nil {
 		ups = []*upgradeView{}
@@ -216,12 +220,15 @@ func (s *upgradeSvc) get(c *core.Ctx) error {
 	if err != nil {
 		return err
 	}
-	u, _, _, _, err := s.view(c.Context(), s.app.DB, id, "")
+	u, flow, _, _, err := s.view(c.Context(), s.app.DB, id, "")
 	if err != nil {
 		return err
 	}
 	if _, err := s.app.TeamRole(c.Context(), c.User, u.TeamID); err != nil {
 		return core.NotFound("That upgrade")
+	}
+	if err := s.withRuns(c.Context(), s.app.DB, c.User, flow, map[core.ID][]upgradeEvent{id: u.Events}, u); err != nil {
+		return err
 	}
 	return c.OK(u)
 }
@@ -537,6 +544,7 @@ func (s *upgradeSvc) act(c *core.Ctx) error {
 		From     *time.Time `json:"from"`
 		To       *time.Time `json:"to"`
 		Versions []string   `json:"versions"`
+		Run      core.ID    `json:"run"` // with done: the finished run whose offer this takes up
 	}
 	if err := c.Bind(&in); err != nil {
 		return err
@@ -565,6 +573,7 @@ func (s *upgradeSvc) act(c *core.Ctx) error {
 		}
 	}
 	var before int64
+	var after *upgradeFlow
 	err = s.app.Tx(ctx, func(tx *core.Tx) error {
 		var flow *upgradeFlow
 		var fold *upgradeFold
@@ -606,6 +615,18 @@ func (s *upgradeSvc) act(c *core.Ctx) error {
 					return core.Invalid("to", "The end is already past.")
 				}
 				e.Data.From, e.Data.To = in.From, in.To
+			}
+			if !in.Run.IsZero() { // taking up a run's offer asks for all that the offer does, on top of the above
+				if err := s.withRuns(ctx, tx, nil, flow, map[core.ID][]upgradeEvent{id: u.Events}, u); err != nil {
+					return err
+				}
+				if err := u.reached(st); err != nil {
+					return err
+				}
+				if st.Offer != "confirm" || st.Run.ID != in.Run {
+					return core.Conflict("That run no longer offers to mark %q. Look at the line again.", st.Label)
+				}
+				e.Data.Run = &in.Run
 			}
 			if h := flow.holders(st.Role); len(h) > 0 && !slices.Contains(h, c.User.ID) {
 				e.Data.For = st.Role // people stand in for each other, and the line says so
@@ -661,10 +682,16 @@ func (s *upgradeSvc) act(c *core.Ctx) error {
 				}
 			}
 		case "finish":
+			if err := u.heldBy("finish it"); err != nil {
+				return err
+			}
 			if u.CurrentID != "" {
 				return core.Conflict("A step is still open. Stop tracking the upgrade if it will not go on.")
 			}
 		case "cancel":
+			if err := u.heldBy("stop tracking it"); err != nil {
+				return err
+			}
 		case "reopen":
 			if fold.ended == nil {
 				return core.BadRequest("It is already open.")
@@ -684,15 +711,32 @@ func (s *upgradeSvc) act(c *core.Ctx) error {
 		if err := addEvent(ctx, tx, id, e); err != nil {
 			return err
 		}
-		u, err = s.settle(ctx, tx, id)
-		return err
+		if u, err = s.settle(ctx, tx, id); err != nil {
+			return err
+		}
+		after = flow
+		return nil
 	})
 	if err != nil {
+		return err
+	}
+	if err := s.withRuns(ctx, s.app.DB, c.User, after, map[core.ID][]upgradeEvent{id: u.Events}, u); err != nil {
 		return err
 	}
 	s.app.Audit(c, "upgrade."+in.Action, "upgrade", id.String(), map[string]any{"app": u.App, "step": e.Step, "for": e.Data.For}, "")
 	s.say(ctx, u, before)
 	return c.OK(u)
+}
+
+// heldBy refuses to end an upgrade whose own pause is still on: the pause would leave the screen with it, and nobody
+// could lift it.
+func (u *upgradeView) heldBy(before string) error {
+	for _, st := range u.Steps {
+		if st.Kind == "pause" && st.Mark != nil && st.LiftedAt == nil && (st.Mark.To == nil || st.Mark.To.After(time.Now())) {
+			return core.Conflict("The %s is still on. Lift it, then %s.", st.Label, before)
+		}
+	}
+	return nil
 }
 
 // ───────── the flow
@@ -721,13 +765,30 @@ func (s *upgradeSvc) saveFlow(c *core.Ctx) error {
 		if err != nil {
 			return err
 		}
-		if x.Channel.TeamID != team {
+		if !x.Channel.InTeam(team) {
 			return core.Invalid("channelId", "Choose a channel of this team.")
 		}
 	}
 	var people []core.ID
 	for _, r := range f.Roles {
 		people = append(people, r.UserIDs...)
+	}
+	// A newly named playbook must be a live one of this team. One that was already named may since have been removed.
+	before, err := s.flow(ctx, s.app.DB, team)
+	if err != nil {
+		return err
+	}
+	for _, st := range f.Stages {
+		if st.PlaybookID.IsZero() || slices.ContainsFunc(before.Stages, func(x upgradeStage) bool { return x.PlaybookID == st.PlaybookID }) {
+			continue
+		}
+		var ok bool
+		if err := s.app.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM playbooks WHERE id=$1 AND team_id=$2 AND archived_at IS NULL)`, st.PlaybookID, team).Scan(&ok); err != nil {
+			return err
+		}
+		if !ok {
+			return core.Invalid("stages", "Choose a playbook of this team for "+st.Name+".")
+		}
 	}
 	version := f.Version
 	err = s.app.Tx(ctx, func(tx *core.Tx) error {

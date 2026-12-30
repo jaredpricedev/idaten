@@ -3,7 +3,7 @@ import { AlarmClock, BookmarkX } from 'lucide-react'
 import { api, type List } from '@/api/client'
 import type { Saved } from '@/api/types'
 import { Avatar, Empty, IconButton, Menu, toast } from '@/ui'
-import { displayName, need, putMessages, saveMessage, useStore } from '@/state/store'
+import { displayName, faceOf, need, putMessages, saveMessage, useStore } from '@/state/store'
 import { on } from '@/state/socket'
 import { full, stamp } from '@/lib/time'
 import { remindTimes, whenText } from '@/chat/actions'
@@ -25,7 +25,7 @@ export function SavedView() {
 }
 function SavedRow({ x, remind, choose, drop }: { x: Saved; remind: (d: Date | null) => void; choose: () => void; drop: () => void }) {
   const m = x.message, u = useStore((s) => s.users[m.userId]); const past = x.remindAt && +new Date(x.remindAt) < Date.now()
-  return <li className="sh-list-row" data-list-row={m.id}><Avatar user={u} size={32} /><button className="sh-list-main" data-open-row onClick={() => go('/m/' + m.id)}><span className="cu-line"><span className="cu-who truncate"><b>{m.props?.overrideName || displayName(u)}</b> <span className="cu-where in"><ChannelIcon kind={x.channel.kind} size={13} />{placeName(x.channel)}</span></span><time className="cu-at num" title={full(m.createdAt)}>{stamp(m.createdAt)}</time></span><span className="cu-snip">{plain(m)}</span>{x.remindAt && <span className="small muted row"><AlarmClock size={13} aria-hidden />{past ? 'Reminded' : 'Reminder'} {whenText(new Date(x.remindAt))}</span>}</button>
+  return <li className="sh-list-row" data-list-row={m.id}><Avatar {...faceOf(m, u)} size={32} /><button className="sh-list-main" data-open-row onClick={() => go('/m/' + m.id)}><span className="cu-line"><span className="cu-who truncate"><b>{m.props?.overrideName || displayName(u)}</b> <span className="cu-where in"><ChannelIcon kind={x.channel.kind} size={13} />{placeName(x.channel)}</span></span><time className="cu-at num" title={full(m.createdAt)}>{stamp(m.createdAt)}</time></span><span className="cu-snip">{plain(m)}</span>{x.remindAt && <span className="small muted row"><AlarmClock size={13} aria-hidden />{past ? 'Reminded' : 'Reminder'} {whenText(new Date(x.remindAt))}</span>}</button>
     <Menu align="end" trigger={<button className="icon-btn sm" aria-label="Set a reminder"><AlarmClock size={16} /></button>} items={[...remindTimes().map(([label, d]) => ({ label, onSelect: () => remind(d) })), { label: 'Choose a time', onSelect: choose }, { label: 'Remove the reminder', hidden: !x.remindAt, onSelect: () => remind(null) }]} />
     <IconButton small label="Remove from saved" onClick={drop}><BookmarkX size={16} /></IconButton></li>
 }

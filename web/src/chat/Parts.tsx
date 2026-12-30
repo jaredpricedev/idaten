@@ -1,16 +1,16 @@
 // The pieces under a message's text.
-import { Check, Eye, Flame, Phone, SmilePlus, ListChecks, Milestone } from 'lucide-react'
+import { Check, CircleCheck, CornerUpRight, Eye, Flame, Phone, SmilePlus, Stamp, ListChecks, Milestone } from 'lucide-react'
 import { Component, Suspense, lazy, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { api, Failure } from '@/api/client'
 import type { Attachment, ChannelMember, Message, MessageProps } from '@/api/types'
 import { Emoji } from '@/lib/emoji'
-import { Markdown, appPath } from '@/lib/markdown'
+import { Markdown, appPath, plainText } from '@/lib/markdown'
 import { clock, full, stamp } from '@/lib/time'
 import { openDialog, openPanel } from '@/state/panel'
 import { go } from '@/shell/nav'
 import { displayName, get, need, putMessages, useMe, useShared, useStore } from '@/state/store'
 import { Avatar, Button, Popover, Spinner, Tip, cx } from '@/ui'
-import { acknowledge, startCall, toggleReaction, useMemberCount } from './actions'
+import { acknowledge, openThread, startCall, toggleReaction, useMemberCount } from './actions'
 
 /** Another area's part. If it fails to load or breaks, the message stays readable. */
 class Quiet extends Component<{ children: ReactNode }, { bad: boolean }> { state = { bad: false }; static getDerivedStateFromError() { return { bad: true } } componentDidCatch(e: Error) { console.error(e) } render() { return this.state.bad ? null : this.props.children } }
@@ -25,9 +25,29 @@ export function Cards({ m }: { m: Message }) {
     {!!p.jiraKeys?.length && <Slot><JiraCards keys={p.jiraKeys} /></Slot>}
     {p.pageId && <Slot><PageCard pageId={p.pageId} /></Slot>}
     {p.upgradeId && !m.rootId && <Button small onClick={() => go('/work/upgrades/' + p.upgradeId)}><Milestone size={15} aria-hidden />Open upgrade</Button>}
+    {p.upgradeId && p.upgradeStep && <Button small onClick={() => openDialog({ kind: 'run-start', upgradeId: p.upgradeId, step: p.upgradeStep })}><ListChecks size={15} aria-hidden />Start the playbook</Button>}
     {p.runId && <Button small onClick={() => openPanel({ kind: 'run', runId: p.runId! })}><ListChecks size={15} aria-hidden />Open run</Button>}
     {p.suggestPlaybookId && <Button small onClick={() => openDialog({ kind: 'run-start', playbookId: p.suggestPlaybookId, messageId: m.rootId ?? m.id })}><ListChecks size={15} aria-hidden />Start this run</Button>}
   </>
+}
+/** What settled something carries a word for it, and who said so. */
+export function MarkTag({ m }: { m: Message }) {
+  const k = m.props.mark, who = useStore((s) => (k ? displayName(s.users[k.by]) : '')); if (!k) return null
+  const by = `Marked by ${who}, ${full(k.at)}`
+  if (k.kind === 'answer') return <span className="msg-mark good" title={by}><CircleCheck size={14} aria-hidden />Answer</span>
+  return k.ended ? <span className="msg-mark" title={`No longer stands since ${full(k.ended)}. ${by}`}><Stamp size={14} aria-hidden />Earlier decision</span> : <span className="msg-mark firm" title={by}><Stamp size={14} aria-hidden />Decision</span>
+}
+export function MovedTag({ m }: { m: Message }) {
+  const v = m.props.moved, from = useStore((s) => (v?.channelId ? s.channels[v.channelId]?.name : undefined)), who = useStore((s) => (v ? displayName(s.users[v.by]) : '')); if (!v) return null
+  const by = `Moved by ${who}, ${full(v.at)}`
+  if (v.rootId) return <button type="button" className="msg-mark link" title={by} onClick={() => go('/m/' + v.rootId)}><CornerUpRight size={14} aria-hidden />Split from another conversation</button>
+  return <span className="msg-mark" title={by}><CornerUpRight size={14} aria-hidden />Moved here{from ? ` from ${from}` : ''}</span>
+}
+/** On a question: that it has an answer, and what it says once that reply is known here. */
+export function Answered({ m }: { m: Message }) {
+  const id = m.props.answered, a = useStore((s) => (id ? s.messages[id] : undefined)), who = useStore((s) => (a ? displayName(s.users[a.userId]) : '')); if (!id) return null
+  const text = a && !a.deletedAt ? plainText(a.body).split('\n')[0] : ''
+  return <button type="button" className="answered" onClick={() => openThread(m, id)}><CircleCheck size={15} aria-hidden /><strong>Answered</strong>{text && <span className="truncate">{who}: {text}</span>}</button>
 }
 export function CallNote({ m }: { m: Message }) {
   const mine = useStore((s) => s.myCall === m.channelId), live = useStore((s) => !!m.props.callId && s.channels[m.channelId]?.liveCallId === m.props.callId); const { endedAt, durationSeconds: d } = m.props as { endedAt?: string; durationSeconds?: number }

@@ -8,4 +8,5 @@ func Register(app *core.App) {
 	registerBoards(app)    // boards.go
 	registerPlaybooks(app) // playbooks.go, runs.go
 	registerUpgrades(app)  // upgrades*.go
+	app.Handle("GET /api/v1/me/work", mine(app))
 }

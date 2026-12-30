@@ -5,7 +5,7 @@ import { useEffect, useId, useImperativeHandle, useRef, useState, type Clipboard
 import { api } from '@/api/client'
 import type { ID, SlashCommand, User } from '@/api/types'
 import { Emoji, searchEmoji, usedEmoji } from '@/lib/emoji'
-import { addUsers, displayName, get, useMe } from '@/state/store'
+import { addUsers, displayName, get, inTeam, myTeamIn, useMe } from '@/state/store'
 import { on } from '@/state/socket'
 import { Avatar, Button, cx } from '@/ui'
 import { asTable, format, inFence, newline, pastedTable, replace, type Mark } from './insert'
@@ -29,14 +29,14 @@ const userHit = (u: User, outside: boolean): Hit => ({ key: u.id, insert: `@${u.
 async function answer(a: Ask, channelId: ID, signal: AbortSignal, show: (h: Hit[]) => void) {
   const s = get(), c = s.channels[channelId], direct = c?.kind === 'dm' || c?.kind === 'group'
   if (a.kind === ':') return show(searchEmoji(a.q).map((e) => ({ key: e.name, insert: `:${e.name}: `, icon: <Emoji name={e.name} size={18} />, label: `:${e.name}:` })))
-  if (a.kind === '~') return show(Object.values(s.channels).filter((x) => x.teamId && x.teamId === c?.teamId && starts(a.q, x.slug, x.name)).sort((x, y) => x.name.localeCompare(y.name)).slice(0, 8).map((x) => ({ key: x.id, insert: `~${x.slug} `, icon: x.kind === 'private' ? <Lock size={16} /> : <Hash size={16} />, label: x.name, detail: x.purpose })))
-  if (a.kind === '/') { if (!c?.teamId) return show([]); const l = await teamCommands(c.teamId).catch(() => []); return show(l.filter((x) => x.trigger.startsWith(a.q)).slice(0, 30).map((x) => ({ key: x.trigger, insert: `/${x.trigger} `, icon: <SquareSlash size={16} />, label: `/${x.trigger}${x.hint ? ' ' + x.hint : ''}`, detail: x.description }))) }
+  if (a.kind === '~') return show(Object.values(s.channels).filter((x) => inTeam(x, myTeamIn(c)) && starts(a.q, x.slug, x.name)).sort((x, y) => x.name.localeCompare(y.name)).slice(0, 8).map((x) => ({ key: x.id, insert: `~${x.slug} `, icon: x.kind === 'private' ? <Lock size={16} /> : <Hash size={16} />, label: x.name, detail: x.purpose })))
+  if (a.kind === '/') { if (!c?.teamId) return show([]); const l = await teamCommands(myTeamIn(c)!).catch(() => []); return show(l.filter((x) => x.trigger.startsWith(a.q)).slice(0, 30).map((x) => ({ key: x.trigger, insert: `/${x.trigger} `, icon: <SquareSlash size={16} />, label: `/${x.trigger}${x.hint ? ' ' + x.hint : ''}`, detail: x.description }))) }
   const groups: Hit[] = Object.values(s.groups).filter((g) => g.mentionable && starts(a.q, g.name, g.displayName)).slice(0, 4).map((g) => ({ key: g.id, insert: `@${g.name} `, icon: <Users size={16} />, label: g.displayName || g.name, detail: `@${g.name}, ${g.memberCount} people` }))
   const wide: Hit[] = direct ? [] : ([['channel', 'Everyone in this channel'], ['here', 'Everyone here who is online now']] as const).filter(([n]) => n.startsWith(a.q)).map(([n, d]) => ({ key: n, insert: `@${n} `, icon: <AtSign size={16} />, label: '@' + n, detail: d }))
   const merge = (inside: User[], known: boolean, others: User[] = []) => { const ids = new Set(inside.map((u) => u.id)); show([...inside.slice(0, 7).map((u) => userHit(u, false)), ...groups, ...wide, ...others.filter((u) => !ids.has(u.id)).slice(0, 4).map((u) => userHit(u, known))]) }
   const local = people(a.q, channelId); const mine = direct ? local.filter((u) => c.memberIds.includes(u.id)) : local; merge(mine, false); if (direct) return
   await new Promise((r) => setTimeout(r, 110)); if (signal.aborted) return
-  const [inside, all] = await Promise.all([api.get<{ items: User[] }>('/users', { q: a.q, channelId, limit: 8 }, signal), a.q ? api.get<{ items: User[] }>('/users', { q: a.q, teamId: c?.teamId, limit: 8 }, signal) : { items: [] }])
+  const [inside, all] = await Promise.all([api.get<{ items: User[] }>('/users', { q: a.q, channelId, limit: 8 }, signal), a.q ? api.get<{ items: User[] }>('/users', { q: a.q, teamId: myTeamIn(c) ?? undefined, limit: 8 }, signal) : { items: [] }])
   addUsers([...inside.items, ...all.items]); const rank = new Map(local.map((u, i) => [u.id, i])); inside.items.sort((x, y) => (rank.get(x.id) ?? 99) - (rank.get(y.id) ?? 99)); merge(inside.items, true, all.items)
 }
 
@@ -78,7 +78,10 @@ export function Editor({ ref, value, onChange, onSubmit, onEscape, onUp, onFiles
     if (files.length && onFiles && !(text && html)) { e.preventDefault(); onFiles(files); return } // spreadsheets also offer a picture of the cells; the text is what is wanted
     if (!text) return; const a = t.selectionStart, b = t.selectionEnd
     if (/^https?:\/\/\S+$/.test(text.trim()) && a !== b && !/^https?:\/\//.test(t.value.slice(a, b))) { e.preventDefault(); const sel = t.value.slice(a, b); replace(t, a, b, `[${sel}](${text.trim()})`); return }
-    if (inFence(t.value, a)) return; const table = pastedTable(html, text), log = text.length > LOG_CHARS || text.split('\n').length > LOG_LINES
+    if (inFence(t.value, a)) return
+    // The address of an issue becomes its key, still a link; the message shows the issue below.
+    const issue = /^https?:\/\/\S+\/browse\/([A-Z][A-Z0-9_]{1,9}-\d+)$/.exec(text.trim()); if (issue && a === b && get().settings?.jiraEnabled && t.value.slice(a - 2, a) !== '](') { e.preventDefault(); return replace(t, a, b, `[${issue[1]}](${text.trim()})`) }
+    const table = pastedTable(html, text), log = text.length > LOG_CHARS || text.split('\n').length > LOG_LINES
     if (table || log) { e.preventDefault(); replace(t, a, b, text); setPasted({ start: a, text, table: table && table.length <= 200 ? table : null }) }
   }
   const still = pasted && value.slice(pasted.start, pasted.start + pasted.text.length) === pasted.text ? pasted : null

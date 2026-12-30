@@ -43,6 +43,7 @@ type incoming struct {
 	// Set for alerts and Flux events: a later payload with the same Key edits the message.
 	Key      string
 	Resolved bool
+	Firing   bool // something is wrong now and somebody can take it on; a Flux object merely progressing is not
 }
 
 var errPayload = errors.New("The payload has no text or attachments. Send Mattermost or Slack JSON, or a payload= form field.")
@@ -246,17 +247,20 @@ func parseAlerts(body []byte) *incoming {
 	if name == "" {
 		name = fmt.Sprintf("%d alerts", len(g.Alerts))
 	}
-	head := fmt.Sprintf("[FIRING %d] %s", firing, name)
+	head := "Firing: " + name
+	if firing > 1 {
+		head = fmt.Sprintf("%d firing: %s", firing, name)
+	}
 	color := "#d32f2f"
 	switch {
 	case resolved:
-		head, color = "[RESOLVED] "+name, "#2e7d32"
+		head, color = "Resolved: "+name, "#2e7d32"
 	case g.CommonLabels["severity"] == "warning":
 		color = "#ed6c02"
 	case g.CommonLabels["severity"] == "info" || g.CommonLabels["severity"] == "none":
 		color = "#1976d2"
 	}
-	at := attachment{Color: color, Title: head, TitleLink: webURL(g.ExternalURL), Fallback: head, Footer: source}
+	at := attachment{Color: color, Title: head, TitleLink: webURL(g.ExternalURL), Fallback: head}
 	var lines []string
 	for i, a := range g.Alerts {
 		if i == 20 {
@@ -273,18 +277,21 @@ func parseAlerts(body []byte) *incoming {
 		}
 		var where []string
 		for _, k := range slices.Sorted(maps.Keys(a.Labels)) {
-			if _, common := g.CommonLabels[k]; !common || k == "instance" || k == "pod" {
+			if _, common := g.CommonLabels[k]; !common || (k == "instance" || k == "pod") && len(g.Alerts) > 1 {
 				if k != "alertname" && len(where) < 6 {
-					where = append(where, k+"="+a.Labels[k])
+					where = append(where, k+" "+a.Labels[k])
 				}
 			}
 		}
 		line := mark + "**" + summary + "**"
+		if summary == name && mark == "" { // the title says it already
+			line = ""
+		}
 		if len(where) > 0 {
-			line += " (" + strings.Join(where, ", ") + ")"
+			line = strings.TrimSpace(line + " " + strings.Join(where, ", "))
 		}
 		if d := a.Annotations["description"]; d != "" {
-			line += "\n" + clip(d, 500)
+			line = strings.TrimSpace(line + "\n" + clip(d, 500))
 		}
 		if a.ValueString != "" {
 			line += "\n`" + clip(strings.ReplaceAll(a.ValueString, "`", "'"), 200) + "`"
@@ -304,12 +311,12 @@ func parseAlerts(body []byte) *incoming {
 		lines = append(lines, fmt.Sprintf("%d alerts were left out by the sender.", g.TruncatedAlerts))
 	}
 	at.Text = clip(strings.Join(lines, "\n\n"), maxText)
-	for _, k := range []string{"severity", "cluster", "namespace", "job", "service"} {
-		if v := g.CommonLabels[k]; v != "" {
-			at.Fields = append(at.Fields, field{k, v, true})
+	for _, k := range []string{"severity", "cluster", "namespace", "pod", "instance", "job", "service"} {
+		if v := g.CommonLabels[k]; v != "" && len(at.Fields) < 6 && (len(g.Alerts) == 1 || k != "pod" && k != "instance") {
+			at.Fields = append(at.Fields, field{strings.ToUpper(k[:1]) + k[1:], v, true})
 		}
 	}
-	return &incoming{Username: source, Attachments: []attachment{at}, Key: prefix + g.GroupKey, Resolved: resolved}
+	return &incoming{Username: source, Attachments: []attachment{at}, Key: prefix + g.GroupKey, Resolved: resolved, Firing: !resolved}
 }
 
 func clip(s string, n int) string {
@@ -342,7 +349,7 @@ func parseFlux(body []byte) *incoming {
 	}
 	at := attachment{Color: color, Title: title, Fallback: title, Text: clip(e.Message, maxText), Footer: "Flux"}
 	if e.Controller != "" {
-		at.Footer += " · " + e.Controller
+		at.Footer = e.Controller
 	}
 	for _, k := range slices.Sorted(maps.Keys(e.Metadata)) {
 		short := k[strings.LastIndex(k, "/")+1:]
@@ -351,7 +358,7 @@ func parseFlux(body []byte) *incoming {
 		}
 	}
 	// "Progressing" is an intermediate state and must not mark a failure as recovered.
-	return &incoming{Username: "Flux", Attachments: []attachment{at}, Key: "flux:" + obj, Resolved: !failing && !strings.HasPrefix(e.Reason, "Progressing")}
+	return &incoming{Username: "Flux", Attachments: []attachment{at}, Key: "flux:" + obj, Resolved: !failing && !strings.HasPrefix(e.Reason, "Progressing"), Firing: failing}
 }
 
 // ───────── long text

@@ -153,7 +153,7 @@ func (s *jiraSvc) create(c *core.Ctx) error {
 			return err
 		}
 		if msg.BurnSeconds != nil {
-			return core.BadRequest("Burn-on-read messages cannot be copied into Jira.")
+			return core.BadRequest("Messages that disappear after reading cannot be copied into Jira.")
 		}
 		// A thread root with replies, or a request to keep syncing, brings the whole thread.
 		text, err := s.threadText(ctx, msg, in.LinkThread || msg.ReplyCount > 0)
@@ -417,7 +417,7 @@ func (s *jiraSvc) attachThread(c *core.Ctx) error {
 		return err
 	}
 	if msg.BurnSeconds != nil {
-		return core.BadRequest("Burn-on-read messages cannot be copied into Jira.")
+		return core.BadRequest("Messages that disappear after reading cannot be copied into Jira.")
 	}
 	text, err := s.threadText(ctx, msg, true)
 	if err != nil {

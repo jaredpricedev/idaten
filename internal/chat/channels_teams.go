@@ -49,10 +49,11 @@ type siteRules struct {
 	TeamCreation           string `json:"teamCreation"`
 	PublicChannelCreation  string `json:"publicChannelCreation"`
 	PrivateChannelCreation string `json:"privateChannelCreation"`
+	AllowReceipts          bool   `json:"allowReceipts"`
 }
 
 func siteSetting(ctx context.Context, app *core.App) (siteRules, error) {
-	s := siteRules{"admins", "members", "members"}
+	s := siteRules{"admins", "members", "members", true}
 	err := app.Setting(ctx, "site", &s)
 	return s, err
 }
@@ -511,7 +512,7 @@ func removeTeamMember(c *core.Ctx, teamID, uid core.ID) error {
 			JOIN channel_members me ON me.channel_id=c.id AND me.user_id=$2 AND me.role='admin'
 			JOIN LATERAL (SELECT m.user_id FROM channel_members m JOIN users u ON u.id=m.user_id
 			  WHERE m.channel_id=c.id AND m.user_id<>$2 AND NOT u.is_guest AND u.deactivated_at IS NULL ORDER BY m.joined_at, m.user_id LIMIT 1) heir ON true
-			WHERE c.team_id=$1 AND c.kind='private' AND c.archived_at IS NULL
+			WHERE `+core.LosesChannel+` AND c.kind='private' AND c.archived_at IS NULL
 			AND NOT EXISTS(SELECT 1 FROM channel_members m JOIN users u ON u.id=m.user_id WHERE m.channel_id=c.id AND m.user_id<>$2 AND m.role='admin' AND u.deactivated_at IS NULL)`, teamID, uid)
 		if err != nil {
 			return err
@@ -554,7 +555,7 @@ func removeTeamMember(c *core.Ctx, teamID, uid core.ID) error {
 		if self {
 			system(ctx, app, c.User, general, "leave", "@"+c.User.Username+" left the team.", map[string]any{"userId": uid})
 		} else {
-			system(ctx, app, c.User, general, "removed", usernames(ctx, app, []core.ID{uid})+" was removed from the team.", map[string]any{"userId": uid})
+			system(ctx, app, c.User, general, "removed", usernames(ctx, app, []core.ID{uid})+" is no longer on the team.", map[string]any{"userId": uid})
 		}
 	}
 	return c.NoContent()

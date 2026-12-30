@@ -5,14 +5,18 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"hash/crc32"
 	"image"
 	"image/color"
 	"image/jpeg"
 	"image/png"
 	"io"
+	"io/fs"
 	"mime/multipart"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -206,6 +210,76 @@ func TestUploadAndAccess(t *testing.T) {
 	}
 	if r, _ := get(e, alice, path+"/thumb"); r.StatusCode != 404 {
 		t.Error("deleted message thumb")
+	}
+
+	// A busy channel is deleted: all of its files go in one run, not in one batch.
+	e.Exec(`INSERT INTO files(id,user_id,channel_id,purpose,name,mime,size,sha256,storage_key,deleted_at)
+		SELECT gen_random_uuid(),$1,$2,'message','f','text/plain',1,'x','files/2026/01/'||gen_random_uuid(),now() FROM generate_series(1,1203)`, alice.ID, ch)
+	if err := s.cleanup(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	e.App.DB.QueryRow(context.Background(), `SELECT count(*) FROM files WHERE deleted_at IS NOT NULL AND storage_key<>''`).Scan(&left)
+	if left != 0 {
+		t.Errorf("%d deleted files still take room", left)
+	}
+}
+
+// failing stores nothing of a file whose name ends in the given word, after writing half of it.
+type failing struct {
+	core.Blobs
+	fail string
+}
+
+func (f failing) Put(ctx context.Context, key string, r io.Reader, size int64, mime string) error {
+	if strings.HasSuffix(key, f.fail) {
+		f.Blobs.Put(ctx, key, io.LimitReader(r, size/2), -1, mime)
+		return errors.New("the disk is full")
+	}
+	return f.Blobs.Put(ctx, key, r, size, mime)
+}
+
+func TestAnUploadThatDiesHalfwayLeavesNothing(t *testing.T) {
+	e, s := setup(t)
+	alice := e.User("alice")
+	ch := e.Channel(e.Team("t", alice), "public", "c", alice)
+	up, ctx := "/files?channelId="+ch.String(), context.Background()
+	good, count := e.App.Blobs, func(q string) (n int) { e.App.DB.QueryRow(ctx, q).Scan(&n); return }
+	onDisk := func() (n int) {
+		filepath.WalkDir(good.(*disk).root, func(_ string, d fs.DirEntry, _ error) error {
+			if d != nil && !d.IsDir() {
+				n++
+			}
+			return nil
+		})
+		return
+	}
+
+	e.App.Blobs = failing{good, ""}
+	if code := post(e, alice, up, "a.txt", []byte("some text"), nil, nil); code < 500 {
+		t.Fatalf("a full disk answered %d", code)
+	}
+	e.App.Blobs = good
+	if n, rows := onDisk(), count(`SELECT count(*) FROM files`); n != 0 || rows != 0 {
+		t.Errorf("a failed upload left %d files and %d rows", n, rows)
+	}
+
+	// The pod is killed while it writes: the row and half a file are there, and nobody is left to tidy up.
+	id := core.NewID()
+	key := "files/2026/01/" + id.String()
+	e.Exec(`INSERT INTO files(id,user_id,channel_id,purpose,name,mime,size,sha256,storage_key,deleted_at) VALUES($1,$2,$3,'message','b','text/plain',9,'x',$4,now()+interval '1 day')`, id, alice.ID, ch, key)
+	p, _ := good.(*disk).path(key)
+	os.MkdirAll(filepath.Dir(p), 0o750)
+	os.WriteFile(p+part, []byte("half"), 0o600)
+	if r, _ := get(e, alice, "/files/"+id.String()); r.StatusCode != 404 {
+		t.Errorf("half a file was served: %d", r.StatusCode)
+	}
+	if s.cleanup(ctx); onDisk() != 1 {
+		t.Error("an upload that may still be running was removed")
+	}
+	e.Exec(`UPDATE files SET deleted_at=now()-interval '1 minute' WHERE id=$1`, id) // a day later
+	if err := s.cleanup(ctx); err != nil || onDisk() != 0 {
+		t.Errorf("after cleanup %d files are left, %v", onDisk(), err)
 	}
 }
 

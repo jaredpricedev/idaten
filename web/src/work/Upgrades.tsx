@@ -12,7 +12,8 @@ import { Button, Dialog, Empty, Field, Flag, IconButton, Input, Menu, TextArea, 
 import { Loading, copy, errText, failed, toLocalInput, useLoad, useNow, useReloadOn } from './common'
 import { Calendar } from './UpgradeCalendar'
 import { FlowDialog } from './UpgradeFlow'
-import { SYMBOL, WORD, brief, historyLine, holders, isMine, isOn, reportAge, runningFor, span, target, ticketName, unconfirmed, waiting, when, windowOver } from './upgrades'
+import { RunOfStep } from './UpgradeRun'
+import { SYMBOL, WORD, brief, heldPauses, historyLine, holders, isMine, isOn, progress, reportAge, runningFor, span, target, ticketName, unconfirmed, waiting, when, windowOver } from './upgrades'
 import './upgrades.css'
 
 const loadBoard = (team: ID, ended = false) => api.get<UpgradeBoard>(`/teams/${team}/upgrades`, { ended: ended || undefined })
@@ -72,6 +73,7 @@ function Line({ u, flow, picked, onPick }: { u: Upgrade; flow: UpgradeFlow; pick
     return <li key={s.id} className="up-step" data-state={s.state} aria-current={s.id === u.currentId ? 'step' : undefined}><button type="button" aria-pressed={picked === s.id} aria-label={[s.label, WORD[s.state], whoWhen(s, users)].filter(Boolean).join(', ')} onClick={() => onPick(s.id)}>
       <span className="up-dot" aria-hidden>{SYMBOL[s.state] || n}</span><b>{s.label}</b><small>{whoWhen(s, users)}</small>
       {s.kind === 'pause' && s.mark?.to && !s.liftedAt && <small>{span(s.mark.from, s.mark.to)}</small>}
+      {s.run && s.run.canOpen && <small>Run: {s.run.status === 'finished' ? 'finished, ' : ''}{progress(s.run)}</small>}
       {s.differs && <small className="up-warn">▲ {s.kind === 'approved' ? s.differs : 'The report differs'}</small>}{s.state === 'unsure' && <small className="up-warn">Not confirmed</small>}</button></li> })}</ol></div>)}</div>
 }
 
@@ -90,7 +92,13 @@ function UpgradeCard({ u, board, now, single, apply }: { u: Upgrade; board: Upgr
   const stage = flow.stages.find((s) => s.id === step.stageId); const who = holders(flow, step.role); const current = step.id === u.currentId; const gaps = unconfirmed(u); const mine = isMine(u, flow, me, now)
   const names = who.map((i) => displayName(users[i])).join(', '); const standIn = who.length > 0 && !who.includes(me)
   const iso = (v?: string) => (v ? new Date(v).toISOString() : null); const reports = step.kind === 'upgraded' && stage ? runningFor(u, stage, running) : []
-  const mark = () => send('done', step.id, { text: d.text ?? '', ...(step.kind === 'pause' ? { from: iso(d.from ?? toLocalInput(step.liftedAt ? null : (step.mark?.from ?? null))), to: iso(d.to ?? toLocalInput(step.liftedAt ? null : (step.mark?.to ?? null))) } : {}) })
+  const held = heldPauses(u, now)
+  // Stopping or finishing with a pause on would take the pause off the screen with nobody able to lift it.
+  const stop = async () => {
+    if (held.length) { if (await ask({ title: `Lift the ${held[0].label} first`, body: `It is still on. An upgrade cannot be stopped or finished while its own pause is on, because nobody could lift it afterwards.`, action: `Lift the ${held[0].label}` })) await send('lift', held[0].id); return }
+    if (await ask({ title: `Stop tracking ${u.app} ${target(u)}?`, body: 'Its history is kept under Past, and you can open it again. Nothing changes on any cluster.', action: 'Stop tracking', danger: true })) void send('cancel')
+  }
+  const mark = () => send('done', step.id, { text: d.text ?? '', ...(step.offer === 'confirm' && step.run ? { run: step.run.id } : {}), ...(step.kind === 'pause' ? { from: iso(d.from ?? toLocalInput(step.liftedAt ? null : (step.mark?.from ?? null))), to: iso(d.to ?? toLocalInput(step.liftedAt ? null : (step.mark?.to ?? null))) } : {}) })
   const verb = step.kind === 'approved' ? 'Mark approved' : step.kind === 'pause' ? `Set the ${stage?.pauseName ?? 'PAUSE'}` : step.kind === 'signoff' ? 'Sign off' : 'Mark upgraded'
   const pauseOn = step.kind === 'pause' && !!step.mark && !step.liftedAt && (!step.mark.to || +new Date(step.mark.to) > now)
   const loadHistory = async (o: boolean) => { if (o && !events) try { setEvents((await api.get<Upgrade>('/upgrades/' + u.id)).events) } catch (e) { failed(e) } }
@@ -105,7 +113,7 @@ function UpgradeCard({ u, board, now, single, apply }: { u: Upgrade; board: Upgr
         <IconButton label="Copy as text" small onClick={() => void copy(brief(u, now, `${location.origin}/work/upgrades/${u.id}`))}><Copy size={16} /></IconButton>
         <Menu align="end" trigger={<button type="button" className="icon-btn sm" aria-label="More"><MoreHorizontal size={17} /></button>} items={[
           { label: 'Change the path', onSelect: () => setPath(true), disabled: !!u.ended }, ...(u.messageId ? [{ label: 'Open its thread', onSelect: () => openPanel({ kind: 'thread' as const, rootId: u.messageId! }) }] : []),
-          ...(u.ended ? [{ label: 'Open it again', onSelect: () => void send('reopen') }] : ['sep' as const, { label: 'Stop tracking', danger: true, onSelect: async () => { if (await ask({ title: `Stop tracking ${u.app} ${target(u)}?`, body: 'Its history is kept under Past, and you can open it again. Nothing changes on any cluster.', action: 'Stop tracking', danger: true })) void send('cancel') } }])]} /></span>
+          ...(u.ended ? [{ label: 'Open it again', onSelect: () => void send('reopen') }] : ['sep' as const, { label: 'Stop tracking', danger: true, onSelect: () => void stop() }])]} /></span>
     </header>
     <Line u={u} flow={flow} picked={step.id} onPick={(id) => { setErr(''); setPick(id === u.currentId ? '' : id) }} />
     {u.ended ? <p className="small muted">{u.how === 'finish' ? 'Finished' : 'Stopped'} by {displayName(u.ended.userId ? users[u.ended.userId] : null)}, {when(u.ended.at)}{gaps.length > 0 && `, with ${gaps.length} not confirmed: ${gaps.map((s) => s.label).join(', ')}`}{u.ended.text && `. ${u.ended.text}`}</p> : <div className="up-next">
@@ -117,21 +125,23 @@ function UpgradeCard({ u, board, now, single, apply }: { u: Upgrade; board: Upgr
       {step.differs && <p className="up-warn">▲ Marked done, and what is read now differs. {step.differs}</p>}
       {step.state === 'unsure' && <p className="muted">A later step is done and nobody confirmed this one.</p>}
       {reports.length > 0 ? <ul className="wk-checks">{reports.map(({ env, r }) => <li key={env}><strong>{env}</strong> {r ? <><span className="mono">{r.versions.join(' and ')}</span> <span className="muted">reported {reportAge(r)}</span></> : <span className="muted">no version reported</span>}</li>)}</ul>
-        : step.kind === 'upgraded' && step.state !== 'done' && <p className="muted">Nothing reports the version on {stage?.name}, so somebody marks this.</p>}
+        : step.kind === 'upgraded' && step.state !== 'done' && <p className="muted">Nothing reports the version on {stage?.name}, so mark this by hand.</p>}
       {step.kind === 'pause' && !step.mark && <p className="muted">Leave the times empty and it is on from now until somebody lifts it. This writes down what you agreed; nothing is paused for you.</p>}
+      {(step.run || step.playbook) && <RunOfStep u={u} step={step} teamId={u.teamId} />}
       <form className="up-form" onSubmit={(e) => { e.preventDefault(); if (step.kind === 'ticket') void send('ticket', '', { ticket: d.text ?? '' }); else if (step.state !== 'done' || pauseOn) void mark() }}>
         {(step.state !== 'done' || step.kind === 'ticket' || pauseOn || !u.currentId) && <Input aria-label={step.kind === 'ticket' ? 'Ticket' : 'Note'} placeholder={step.kind === 'ticket' ? 'OPS-120, or the ticket’s address' : 'Note for the others (optional)'} maxLength={300} value={d.text ?? ''} onChange={(e) => draft({ text: e.target.value })} />}
         {step.kind === 'pause' && (step.state !== 'done' || pauseOn) && (['from', 'to'] as const).map((k) => <label key={k}>{k === 'from' ? 'From' : 'Until'}<Input type="datetime-local" value={d[k] ?? toLocalInput(step.mark?.[k] ?? null)} onChange={(e) => draft({ [k]: e.target.value })} /></label>)}
         {step.kind === 'ticket' ? <Button type="submit" kind={u.ticket ? undefined : 'primary'} busy={busy} disabled={!d.text?.trim()}>{u.ticket ? 'Link another ticket' : 'Link the ticket'}</Button> : <>
-          {step.state !== 'done' && <Button type="submit" kind={standIn || !current ? undefined : 'primary'} busy={busy}>{verb}{standIn && `, for the ${step.role}`}</Button>}
+          {step.state !== 'done' && <Button type="submit" kind={standIn || !current || step.offer === 'start' ? undefined : 'primary'} busy={busy}>{verb}{standIn && `, for the ${step.role}`}</Button>}
           {pauseOn && (d.from !== undefined || d.to !== undefined) && <Button type="submit" busy={busy}>Change the times</Button>}
           {pauseOn && <Button kind={u.liftable.includes(step.id) ? 'primary' : undefined} busy={busy} onClick={() => void send('lift', step.id, { text: d.text ?? '' })}>Lift it</Button>}
-          {current && !u.blocked && <Button kind="quiet" disabled={busy} onClick={() => (d.text?.trim() ? void send('blocked', step.id, { text: d.text }) : setErr('Say in the note what it is waiting for.'))}>It is waiting for something</Button>}
+          {current && !u.blocked && <Button kind="quiet" disabled={busy} onClick={() => (d.text?.trim() ? void send('blocked', step.id, { text: d.text }) : setErr('Say in the note what it is waiting for.'))}>Report a blocker</Button>}
           {current && u.blocked && <Button disabled={busy} onClick={() => void send('unblocked')}>No longer waiting</Button>}
           {step.state === 'done' && <Button kind="quiet" disabled={busy} onClick={() => void send('undo', step.id, { text: d.text ?? '' })}>Take it back</Button>}</>}
-        {!u.currentId && !u.liftable.length && <Button kind={gaps.length ? undefined : 'primary'} busy={busy} onClick={() => void send('finish', '', { text: d.text ?? '' })}>{gaps.length ? `Finish with ${gaps.length} not confirmed` : 'Finish'}</Button>}
+        {!u.currentId && !u.liftable.length && !held.length && <Button kind={gaps.length ? undefined : 'primary'} busy={busy} onClick={() => void send('finish', '', { text: d.text ?? '' })}>{gaps.length ? `Finish with ${gaps.length} not confirmed` : 'Finish'}</Button>}
       </form>
       {u.liftable.filter((id) => id !== step.id).map((id) => { const s = u.steps.find((x) => x.id === id)!, st = flow.stages.find((x) => x.id === s.stageId); return <div key={id} className="up-rowline"><span><span className="up-warn">▲</span> {st?.name} is upgraded and its {st?.pauseName} is still on.</span><Button small disabled={busy} onClick={() => void send('lift', id)}>Lift it</Button></div> })}
+      {!u.currentId && held.filter((s) => !u.liftable.includes(s.id) && s.id !== step.id).map((s) => <div key={s.id} className="up-rowline"><span><span className="up-warn">▲</span> The {s.label} is still on. Lift it before you finish.</span><Button small disabled={busy} onClick={() => void send('lift', s.id)}>Lift the {s.label}</Button></div>)}
       {stage && (step.kind === 'signoff' || step.kind === 'pause' || step.kind === 'upgraded') && !stage.environments.length && <StageTicket name={stage.name} value={u.stageTickets[stage.id] ?? ''} save={(t) => send('ticket', 'ticket:' + stage.id, { ticket: t })} />}
       {err && <p className="wk-bad" role="alert">{err}</p>}
     </div>}

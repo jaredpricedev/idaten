@@ -227,6 +227,9 @@ type stored struct {
 }
 
 // save writes the blob (and thumbnail) and then calls insert in a transaction. Blobs are removed if that fails.
+//
+// The row comes first, marked as deleted a day from now, and is cleared once everything is in place. So a pod that dies
+// halfway leaves a row that cleanup finds, and never bytes that nothing refers to.
 func (s *service) save(ctx context.Context, userID, channelID core.ID, purpose, name, mimeType, sum string, r io.ReadSeeker, size int64, thumb bool, insert func(*core.Tx, *stored) error) (*stored, error) {
 	id := core.NewID()
 	f := &stored{File: core.File{ID: id, Name: name, Mime: mimeType, Size: size}, key: "files/" + time.Now().UTC().Format("2006/01") + "/" + id.String()}
@@ -245,14 +248,20 @@ func (s *service) save(ctx context.Context, userID, channelID core.ID, purpose, 
 	if _, err := r.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
-	if err := s.app.Blobs.Put(ctx, f.key, r, size, mimeType); err != nil {
+	if _, err := s.app.DB.Exec(ctx, `INSERT INTO files(id,user_id,channel_id,purpose,name,mime,size,sha256,width,height,has_thumb,storage_key,deleted_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now()+interval '1 day')`,
+		id, userID, channelID, purpose, f.Name, f.Mime, f.Size, sum, f.Width, f.Height, f.HasThumb, f.key); err != nil {
 		return nil, err
 	}
 	discard := func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
-		s.app.Blobs.Delete(ctx, f.key)
-		s.app.Blobs.Delete(ctx, f.key+".thumb")
+		if errors.Join(s.app.Blobs.Delete(ctx, f.key), s.app.Blobs.Delete(ctx, f.key+".thumb")) == nil { // otherwise cleanup tries again
+			s.app.DB.Exec(ctx, `DELETE FROM files WHERE id=$1 AND deleted_at IS NOT NULL`, id)
+		}
+	}
+	if err := s.app.Blobs.Put(ctx, f.key, r, size, mimeType); err != nil {
+		discard()
+		return nil, err
 	}
 	if small != nil {
 		if err := s.app.Blobs.Put(ctx, f.key+".thumb", bytes.NewReader(small), int64(len(small)), http.DetectContentType(small)); err != nil {
@@ -261,8 +270,10 @@ func (s *service) save(ctx context.Context, userID, channelID core.ID, purpose, 
 		}
 	}
 	err := s.app.Tx(ctx, func(tx *core.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO files(id,user_id,channel_id,purpose,name,mime,size,sha256,width,height,has_thumb,storage_key) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-			id, userID, channelID, purpose, f.Name, f.Mime, f.Size, sum, f.Width, f.Height, f.HasThumb, f.key)
+		tag, err := tx.Exec(ctx, `UPDATE files SET deleted_at=NULL WHERE id=$1 AND storage_key=$2`, id, f.key)
+		if err == nil && tag.RowsAffected() == 0 {
+			err = errors.New("the upload was cleaned away while it was being stored")
+		}
 		if err != nil || insert == nil {
 			return err
 		}
@@ -667,9 +678,20 @@ func (s *service) cleanup(ctx context.Context) error {
 		AND NOT EXISTS(SELECT 1 FROM drafts d WHERE d.user_id=f.user_id AND strpos(d.props::text, f.id::text)>0)`); err != nil {
 		return err
 	}
+	// In small batches until nothing is left: deleting a busy channel retires thousands at once, and they take disk until
+	// they are gone. A batch that could not remove something ends the run, so that a store in trouble is not hammered.
+	for {
+		n, err := s.removeRetired(ctx, 500)
+		if err != nil || n < 500 {
+			return err
+		}
+	}
+}
+
+func (s *service) removeRetired(ctx context.Context, most int) (n int, err error) {
 	var failed error
-	err := s.app.Tx(ctx, func(tx *core.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT id,storage_key FROM files WHERE deleted_at IS NOT NULL AND storage_key<>'' ORDER BY deleted_at LIMIT 500 FOR UPDATE SKIP LOCKED`)
+	err = s.app.Tx(ctx, func(tx *core.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT id,storage_key FROM files WHERE deleted_at<=now() AND storage_key<>'' ORDER BY deleted_at LIMIT $1 FOR UPDATE SKIP LOCKED`, most)
 		if err != nil {
 			return err
 		}
@@ -681,6 +703,7 @@ func (s *service) cleanup(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		n = len(items)
 		for _, it := range items {
 			if err := errors.Join(s.app.Blobs.Delete(ctx, it.Key), s.app.Blobs.Delete(ctx, it.Key+".thumb")); err != nil {
 				failed = err // keep the row as it is and try again next time
@@ -692,5 +715,5 @@ func (s *service) cleanup(ctx context.Context) error {
 		}
 		return nil
 	})
-	return errors.Join(err, failed)
+	return n, errors.Join(err, failed)
 }

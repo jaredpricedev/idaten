@@ -4,7 +4,7 @@ import { Bell, Bookmark, ChevronDown, ChevronRight, Ellipsis, Hash, KanbanSquare
 import { useLocation } from 'wouter'
 import type { ID } from '@/api/types'
 import { ask, Avatar, keepDialogFocus, Button, cx, Dialog, Field, Flag, Input, Menu, toast, Tip, edge } from '@/ui'
-import { can, channelTitle, displayName, get, useMe, useShared, useStore } from '@/state/store'
+import { can, channelTitle, displayName, get, inTeam, useMe, useShared, useStore } from '@/state/store'
 import { openDialog } from '@/state/panel'
 import { useLink } from '@/state/socket'
 import { closeDrawer, currentTeam, foldDefault, go, goChannel, mod, saveSections, sortDefault, switchTeam, useNav, useTeamId } from './nav'
@@ -33,9 +33,9 @@ function Top() {
   const team = useTeamId(); const teams = useStore((s) => s.teams); const guest = useStore((s) => !!s.me?.isGuest)
   const mine = useMemo(() => Object.values(teams).filter((t) => t.role && !t.archivedAt).sort((a, b) => a.name.localeCompare(b.name)), [teams])
   // "id:mentions:unread" per team; a string keeps this from re-rendering on every message
-  const state = useShared((s) => { const m = new Map<ID, [number, boolean]>(); for (const c of Object.values(s.channels)) if (c.teamId && !c.archivedAt) { const v = m.get(c.teamId) ?? [0, false]; m.set(c.teamId, [v[0] + c.mentionCount, v[1] || isUnread(c)]) } return [...m].map(([k, [n, u]]) => `${k}:${n}:${u ? 1 : 0}`) })
+  const state = useShared((s) => { const m = new Map<ID, [number, boolean]>(); for (const c of Object.values(s.channels)) if (c.teamId && !c.archivedAt) for (const t of [c.teamId, ...(c.sharedTeamIds ?? [])]) { const v = m.get(t) ?? [0, false]; m.set(t, [v[0] + c.mentionCount, v[1] || isUnread(c)]) } return [...m].map(([k, [n, u]]) => `${k}:${n}:${u ? 1 : 0}`) })
   const by = useMemo(() => new Map(state.map((x) => { const [k, n, u] = x.split(':'); return [k, { n: +n, u: u === '1' }] })), [state])
-  const others = mine.filter((t) => t.id !== team); const n = others.reduce((a, t) => a + (by.get(t.id)?.n ?? 0), 0); const unread = others.some((t) => by.get(t.id)?.u)
+  const others = mine.filter((t) => t.id !== team); const n = useStore((s) => Object.values(s.channels).reduce((a, c) => a + (c.teamId && !c.archivedAt && !inTeam(c, team) ? c.mentionCount : 0), 0)); const unread = others.some((t) => by.get(t.id)?.u)
   return <>
     <div className="side-top">
       <M.Root modal={false}><M.Trigger asChild><button className="side-team" aria-label={`Team: ${teams[team ?? '']?.name ?? 'none'}.${n ? ` ${n} mentions in other teams.` : unread ? ' Unread messages in other teams.' : ''} Switch team`}>
@@ -96,10 +96,10 @@ const Section = memo(function Section({ s, here, tab, team, quiet }: { s: Layout
   const sort = (v: LayoutSection['sort']) => { if (!s.custom) sortDefault(s.key, v); else if (team) void saveSections(team, (get().sections[team] ?? []).map((x) => (x.id === s.key ? { ...x, sort: v } : x))) }
   return <section className="side-sec" data-sec={s.key} aria-label={s.name}>
     <div className="side-head"><button className="side-fold" data-stop tabIndex={tab === 's:' + s.key ? 0 : -1} aria-expanded={!s.folded} onFocus={() => useNav.setState({ stop: 's:' + s.key })} onClick={fold}><ChevronRight size={14} aria-hidden /><span className="truncate">{s.name}</span></button>
-      {!s.custom && (s.key === 'direct' || (team && !guest)) && <button className="icon-btn sm side-more" aria-label={s.key === 'direct' ? 'New message' : 'Browse or create channels'} onClick={() => openDialog({ kind: s.key === 'direct' ? 'direct' : 'channel-browse' })}><Plus size={15} /></button>}
+      {!s.custom && (s.key === 'direct' || (team && !guest)) && <button className="icon-btn sm side-more" aria-label={s.key === 'direct' ? 'New message' : 'Find or add a channel'} onClick={() => openDialog({ kind: s.key === 'direct' ? 'direct' : 'channel-browse' })}><Plus size={15} /></button>}
       <Menu align="end" trigger={<button className="icon-btn sm side-more" aria-label={`Options for ${s.name}`}><Ellipsis size={15} /></button>} items={[
         { heading: 'Order' }, { label: 'As I arrange them', hidden: !s.custom, checked: s.sort === 'manual', onSelect: () => sort('manual') }, { label: 'By name', checked: s.sort === 'alpha', onSelect: () => sort('alpha') }, { label: 'Most recent first', checked: s.sort === 'recent', onSelect: () => sort('recent') }, 'sep',
-        { label: 'Mark all as read', onSelect: () => void markSection(s) },
+        { label: 'Mark all read', onSelect: () => void markSection(s) },
         { label: 'Rename section', hidden: !s.custom, onSelect: () => renameSection(s.key) }, { label: 'Move section up', hidden: !s.custom, onSelect: () => team && void saveSections(team, moveSection(get().sections[team] ?? [], s.key, -1)) }, { label: 'Move section down', hidden: !s.custom, onSelect: () => team && void saveSections(team, moveSection(get().sections[team] ?? [], s.key, 1)) },
         { label: 'New section', hidden: !team, onSelect: () => newSection() }, { label: 'Delete section', danger: true, hidden: !s.custom, onSelect: () => void deleteSection(s) }]} /></div>
     {s.ids.map((id) => <Row key={id} id={id} here={here === id} stop={tab === id} />)}

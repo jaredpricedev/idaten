@@ -1,7 +1,9 @@
 // What the sidebar shows, worked out from state. Pure, so it can be tested and cached.
 import type { ID, MyChannel, SidebarSection } from '@/api/types'
-import { channelTitle, type State } from '@/state/store'
+import { channelTitle, inTeam, type State } from '@/state/store'
 
+// One comparer for all of it: localeCompare with options builds a new one for every pair, and this runs on every message.
+const byName = new Intl.Collator(undefined, { numeric: true }).compare
 export type Sort = SidebarSection['sort']
 export interface LayoutSection { key: string; name: string; custom: boolean; sort: Sort; folded: boolean; ids: ID[]; total: number }
 export interface LayoutUI { unreadOnly: boolean; folded: Record<string, boolean>; sort: Record<string, Sort> }
@@ -14,10 +16,10 @@ const shown = (c: MyChannel, viewing: ID | null) => (!c.archivedAt || c.id === v
 const recent = (c: MyChannel) => c.lastMessageAt ?? c.createdAt
 
 export function buildLayout(s: Src, team: ID | null, ui: LayoutUI): LayoutSection[] {
-  const mine = Object.values(s.channels).filter((c) => (isDirect(c) || c.teamId === team) && shown(c, s.viewing))
+  const mine = Object.values(s.channels).filter((c) => (isDirect(c) || inTeam(c, team)) && shown(c, s.viewing))
   const byId = new Map(mine.map((c) => [c.id, c])); const taken = new Set<ID>()
   const title = new Map<ID, string>(); const name = (c: MyChannel) => { let t = title.get(c.id); if (t === undefined) title.set(c.id, (t = channelTitle(c, s as State).toLowerCase())); return t }
-  const order = (l: MyChannel[], sort: Sort) => sort === 'alpha' ? l.sort((a, b) => name(a).localeCompare(name(b), undefined, { numeric: true })) : sort === 'recent' ? l.sort((a, b) => (recent(b) < recent(a) ? -1 : recent(b) > recent(a) ? 1 : 0)) : l
+  const order = (l: MyChannel[], sort: Sort) => sort === 'alpha' ? l.sort((a, b) => byName(name(a), name(b))) : sort === 'recent' ? l.sort((a, b) => (recent(b) < recent(a) ? -1 : recent(b) > recent(a) ? 1 : 0)) : l
   const make = (key: string, label: string, custom: boolean, l: MyChannel[], sort: Sort, folded: boolean): LayoutSection => {
     const keep = ui.unreadOnly || folded ? l.filter((c) => isUnread(c) || c.id === s.viewing) : l
     return { key, name: label, custom, sort, folded, ids: order([...keep], sort).map((c) => c.id), total: l.length }

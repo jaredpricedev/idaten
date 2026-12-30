@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import type { Pause, UpgradeFlow } from '@/api/types'
 import { fromQuirk, overlaps, slug } from './upgrades'
-const flow: UpgradeFlow = { approvedStatuses: ['Approved'], ticketRole: '', approvedRole: '', channelId: 'c', version: 3, roles: [{ name: 'Lab manager', userIds: ['bob'] }], stages: [{ id: 'first', name: 'dev', environments: [], pauseName: 'PAUSE', pauseRole: '', upgradeRole: '', signoffs: [] }] }
+const flow: UpgradeFlow = { approvedStatuses: ['Approved'], ticketRole: '', approvedRole: '', channelId: 'c', version: 3, roles: [{ name: 'Lab manager', userIds: ['bob'] }], stages: [{ id: 'first', name: 'dev', environments: [], pauseName: 'PAUSE', pauseRole: '', upgradeRole: '', signoffs: [], playbookId: 'p1' }] }
 test('QUIRK stages keep the marks and people this team already has', () => {
   const f = fromQuirk(JSON.stringify({ upgrades: { approved_statuses: ['Approved'], ticket_by: 'Overall lead', stages: [{ name: 'dev', environments: ['dev1', 'dev2'], pause_name: 'ASI', pause_by: 'Lab manager', upgrade_by: 'Kubernetes lead' }, { name: 'prod', environments: [] }] } }), flow)
   expect(f.stages.map((s) => [s.id, s.pauseName, s.environments.length])).toEqual([['first', 'ASI', 2], ['prod', 'PAUSE', 0]])

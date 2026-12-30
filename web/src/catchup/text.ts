@@ -7,9 +7,11 @@ export function plain(m: Pick<Message, 'body' | 'props' | 'files'> & Partial<Pic
   if (m.deletedAt) return 'This message was deleted.'
   if (m.burned) return 'A message that disappears after reading.'
   const t = strip(m.body); if (t) return named(t)
-  const a = m.props?.attachments?.[0]; const s = a && strip([a.pretext, a.title, a.text].filter(Boolean).join(' ') || a.fallback || ''); if (s) return s
+  const a = m.props?.attachments?.[0]; const s = a && sentences(a.pretext, a.title, a.text) || (a && strip(a.fallback || '')); if (s) return s
   return m.files?.length ? m.files.map((f) => f.name).join(', ') : ''
 }
+/** Parts of a card on one line. Each gets a full stop unless it ends with a mark of its own. */
+const sentences = (...l: (string | undefined)[]) => l.flatMap((x) => (x ?? '').split('\n')).filter((x) => !/^(\[[^\]]+\]\([^)]*\)(, )?)+$/.test(x)).map(strip).filter(Boolean).map((x, i, all) => (i < all.length - 1 && !/[.!?:,;…]$/.test(x) ? x + '.' : x)).join(' ')
 export function strip(body: string): string {
   return body.slice(0, 4000)
     .replace(/```[^\n`]*\n([\s\S]*?)(```|$)/g, ' $1 ').replace(/`([^`]+)`/g, '$1')

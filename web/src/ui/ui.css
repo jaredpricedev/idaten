@@ -5,7 +5,7 @@
 .btn.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); } .btn.danger.primary { background: var(--danger); color: var(--surface); }
 .btn.quiet { border-color: transparent; background: transparent; } .btn.quiet:hover:not(:disabled) { background: var(--hover); }
 .btn.sm { height: 28px; padding: 0 10px; }
-.icon-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; flex: none; border: 0; border-radius: var(--r2); background: transparent; color: var(--ink-2); }
+.icon-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; flex: none; padding: 0; border: 0; border-radius: var(--r2); background: transparent; color: var(--ink-2); }
 .icon-btn:hover:not(:disabled) { background: var(--hover); color: var(--ink); } .icon-btn[aria-pressed='true'], .icon-btn[data-state='open'] { background: var(--selected); color: var(--ink); } .icon-btn:disabled { opacity: .4; } .icon-btn.sm { width: 26px; height: 26px; }
 .field { display: flex; flex-direction: column; gap: 5px; } .field > label, .field > .label { font-weight: 600; font-size: var(--t-sm); } .field .hint { color: var(--ink-2); font-size: var(--t-sm); } .field .error { color: var(--danger); font-size: var(--t-sm); }
 .input { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: var(--r2); background: var(--sunken); } .input:focus { outline: 2px solid var(--accent); outline-offset: -1px; background: var(--surface); } .input[aria-invalid='true'] { border-color: var(--danger); } textarea.input { resize: vertical; line-height: 1.5; } .input::placeholder { color: var(--ink-3); }

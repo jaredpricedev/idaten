@@ -16,6 +16,7 @@ import { PeoplePicker } from './People'
 import { Switcher } from './Switcher'
 
 const Work = lazy(() => import('@/work').then((m) => ({ default: m.WorkDialogs as unknown as (p: { dialog: AppDialog; onClose: () => void }) => ReactNode })))
+const Everyday = lazy(() => import('@/chat/dialogs').then((m) => ({ default: m.ChatDialogs })))
 const Markdown = lazy(() => import('@/lib/markdown').then((m) => ({ default: m.Markdown })))
 const EmojiPicker = lazy(() => import('@/lib/emoji').then((m) => ({ default: m.EmojiPicker })))
 const Emoji = lazy(() => import('@/lib/emoji').then((m) => ({ default: m.Emoji })))
@@ -33,6 +34,7 @@ export function Dialogs() {
     case 'status': return <Status onClose={onClose} />
     case 'team-create': return <TeamDialog onClose={onClose} />
     case 'shortcuts': return <Shortcuts onClose={onClose} />
+    case 'move': case 'readers': case 'share': return <Suspense><Everyday dialog={dialog} onClose={onClose} /></Suspense>
     case 'forward': return <Forward onClose={onClose} id={dialog.messageId} />
     case 'revisions': return <Revisions onClose={onClose} id={dialog.messageId} />
     case 'summary': return <Summary onClose={onClose} channelId={dialog.channelId} rootId={dialog.rootId} />
@@ -70,7 +72,7 @@ function Browse({ onClose }: P) {
   const join = async (x: Listing) => { setBusy(x.channel.id); try { if (!x.joined && !x.channel.archivedAt) { await api.post(`/channels/${x.channel.id}/join`); putChannel(await api.get<MyChannel>('/channels/' + x.channel.id)) } onClose(); goChannel(x.channel.id) } catch (e) { fail(e) } finally { setBusy('') } }
   return <Dialog open onClose={onClose} title="Browse channels" width={620} footer={<><label className="row grow small"><Switch label="Show archived channels" checked={archived} onChange={setArchived} />Show archived</label>{!get().me!.isGuest && <Button onClick={() => useDialog.setState({ dialog: { kind: 'channel-create' } })}>New channel</Button>}</>}>
     <Input type="search" autoFocus aria-label="Find a channel" placeholder="Name or purpose" value={q} onChange={(e) => setQ(e.target.value)} />
-    <div className="sh-browse"><Load from={l} lines={5}>{() => items.length ? <>{items.map((x) => <div key={x.channel.id} className="sh-browse-row"><span className="sh-pick-icon">{x.channel.kind === 'private' ? <Lock size={16} /> : <Hash size={17} />}</span><span className="grow"><button className="sh-browse-name" onClick={() => { onClose(); goChannel(x.channel.id) }}>{x.channel.name}</button><span className="small muted truncate sh-block">{x.channel.purpose || (x.channel.archivedAt ? 'Archived' : 'No purpose set')}</span></span><span className="small muted num row"><Users size={14} aria-hidden />{x.memberCount}<span className="sr"> members</span></span><Button small busy={busy === x.channel.id} onClick={() => void join(x)}>{x.joined ? 'Open' : x.channel.archivedAt ? 'Read' : 'Join'}</Button></div>)}{cursor && <Button onClick={() => void next()}>Show more</Button>}</>
+    <div className="sh-browse"><Load from={l} lines={5}>{() => items.length ? <>{items.map((x) => <div key={x.channel.id} className="sh-browse-row"><span className="sh-pick-icon">{x.channel.kind === 'private' ? <Lock size={16} /> : <Hash size={17} />}</span><span className="grow"><button className="sh-browse-name" onClick={() => { onClose(); goChannel(x.channel.id) }}>{x.channel.name}</button><span className="small muted truncate sh-block">{x.channel.teamId !== team && <>Shared by {get().teams[x.channel.teamId!]?.name ?? 'another team'}{x.channel.purpose ? '. ' : ''}</>}{x.channel.purpose || (x.channel.teamId !== team ? '' : x.channel.archivedAt ? 'Archived' : 'No purpose set')}</span></span><span className="small muted num row"><Users size={14} aria-hidden />{x.memberCount}<span className="sr"> members</span></span><Button small busy={busy === x.channel.id} onClick={() => void join(x)}>{x.joined ? 'Open' : x.channel.archivedAt ? 'Read' : 'Join'}</Button></div>)}{cursor && <Button onClick={() => void next()}>Show more</Button>}</>
       : <p className="muted">{dq ? `No channel matches “${dq}”.` : 'There are no public channels here yet. Create the first one.'}</p>}</Load></div>
   </Dialog>
 }
@@ -85,7 +87,7 @@ function Invite({ onClose, channelId, teamId }: P & { channelId?: ID; teamId?: I
   const c = useStore((s) => (channelId ? s.channels[channelId] : undefined)); const t = useStore((s) => (teamId ? s.teams[teamId] : c?.teamId ? s.teams[c.teamId] : undefined)); const [l, setL] = useState<User[]>([]); const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
   const name = c ? c.name : (t?.name ?? 'the team')
   const add = async () => { if (!l.length) return; setBusy(true); setErr(''); try { await api.post(c ? `/channels/${c.id}/members` : `/teams/${teamId}/members`, { userIds: l.map((u) => u.id) }); toast(l.length === 1 ? `${displayName(l[0])} was added to ${name}.` : `${l.length} people were added to ${name}.`); onClose() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) } }
-  return <Dialog open onClose={onClose} title={`Add people to ${name}`} onSubmit={() => void add()} footer={<><Button onClick={onClose}>Cancel</Button><Button type="submit" kind="primary" busy={busy} disabled={!l.length}>{l.length > 1 ? `Add ${l.length} people` : 'Add'}</Button></>}><PeoplePicker autoFocus label="People" value={l} onChange={(x) => { setL(x); setErr('') }} query={c ? { teamId: c.teamId ?? undefined, notInChannelId: c.id } : undefined} hint={c?.accessPolicy ? 'This channel has access rules. People who do not match them cannot be added.' : undefined} /><Err>{err}</Err></Dialog>
+  return <Dialog open onClose={onClose} title={`Add people to ${name}`} onSubmit={() => void add()} footer={<><Button onClick={onClose}>Cancel</Button><Button type="submit" kind="primary" busy={busy} disabled={!l.length}>{l.length > 1 ? `Add ${l.length} people` : 'Add'}</Button></>}><PeoplePicker autoFocus label="People" value={l} onChange={(x) => { setL(x); setErr('') }} query={c ? { notInChannelId: c.id } : undefined} hint={c?.accessPolicy ? 'This channel has access rules. People who do not match them cannot be added.' : undefined} /><Err>{err}</Err></Dialog>
 }
 
 const PRESETS: { emoji: string; text: string; mins: number | 'day' | 'week' | null }[] = [{ emoji: 'calendar', text: 'In a meeting', mins: 60 }, { emoji: 'pager', text: 'On call', mins: 'week' }, { emoji: 'no_entry', text: 'Focus time', mins: 120 }, { emoji: 'house', text: 'Working remotely', mins: 'day' }, { emoji: 'palm_tree', text: 'On leave', mins: null }]
@@ -123,6 +125,7 @@ function TeamDialog({ onClose }: P) {
 export const KEYS: { name: string; keys: [string, string][] }[] = [
   { name: 'Anywhere', keys: [[mod + 'K', 'Find a channel, person, page or command'], [mod + 'Shift+F', 'Search messages'], ['Alt+↑ ↓', 'Previous or next channel'], ['Alt+Shift+↑ ↓', 'Previous or next unread channel'], [mod + '/', 'This list'], ['Esc', 'Close the panel, menu or dialog']] },
   { name: 'Catch up', keys: [['J K', 'Next or previous'], ['Enter', 'Open in its channel'], ['R', 'Reply'], ['E', 'Done, and go to the next'], ['A', 'Acknowledge'], ['U', 'Undo'], ['Shift+E', 'Clear this one and everything below']] },
+  { name: 'On a message', keys: [['↑ ↓', 'Move between messages'], ['R', 'Reply in thread'], ['E', 'React'], ['S', 'Save for later'], ['P', 'Pin'], ['D', 'Mark as a decision'], ['V', 'Move or split'], ['M', 'Mark unread from here']] },
   { name: 'Lists of channels', keys: [['↑ ↓', 'Move'], ['Enter', 'Open'], ['Shift+F10', 'Options for the channel']] },
   { name: 'Writing', keys: [['↑', 'Edit your last message, when the box is empty'], [mod + 'B', 'Bold'], [mod + 'I', 'Italic'], ['Shift+Enter', 'New line'], ['@', 'Mention a person or group'], [':', 'Emoji'], ['/', 'Commands']] },
 ]

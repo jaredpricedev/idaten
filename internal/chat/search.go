@@ -182,6 +182,10 @@ func (p *searchQuery) conditions(a *sqlArgs, user core.ID, channels []core.ID, f
 			w = append(w, "(m.root_id IS NOT NULL OR m.reply_count>0)")
 		case "saved":
 			w = append(w, "m.id IN (SELECT message_id FROM saved_messages WHERE user_id="+a.add(user)+")")
+		case "decision", "answer":
+			w = append(w, "m.props ? 'mark' AND m.props->'mark'->>'kind'="+a.add(v))
+		case "answered":
+			w = append(w, "m.props ? 'answered'")
 		case "unread":
 			w = append(w, "EXISTS(SELECT 1 FROM channel_members cm WHERE cm.channel_id=m.channel_id AND cm.user_id="+a.add(user)+" AND m.seq>cm.last_read_seq)")
 		default:
@@ -345,7 +349,7 @@ func (s *messages) search(c *core.Ctx) error {
 	if team := c.QueryID("teamId"); !team.IsZero() {
 		ids = ids[:0]
 		for id, ch := range chans {
-			if ch.TeamID == team || ch.TeamID.IsZero() {
+			if ch.TeamID.IsZero() || ch.inTeam(team) {
 				ids = append(ids, id)
 			}
 		}

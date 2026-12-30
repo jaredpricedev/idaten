@@ -42,7 +42,11 @@ const (
 	insertBatch  = 300
 )
 
-// ───────── the export's shapes (server/channels/app/imports/import_types.go in Mattermost)
+// ───────── the export's shapes: field names and JSON types as the file holds them
+//
+// Checked on December 28, 2026 against an export made with `mmctl export create` on Mattermost Team Edition 11.11.6,
+// which holds every field below except priority, requested_ack, acknowledgements and acknowledged_at: those need a paid
+// licence, and are named as Mattermost's public API reference names them. See docs/PROVENANCE.md before adding a field.
 
 type mmLine struct {
 	Type          string     `json:"type"`

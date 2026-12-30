@@ -3,18 +3,24 @@ import { Copy, Plus, Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { api, Failure, type List } from '@/api/client'
 import type { ID, IncomingWebhook, OutgoingWebhook, SlashCommand } from '@/api/types'
+import { openPanel } from '@/state/panel'
 import { useStore } from '@/state/store'
 import { ago } from '@/lib/time'
 import { Button, Field, IconButton, Input, Switch, Tabs, ask, toast } from '@/ui'
+import { Alerts, OnCall } from './Alerts'
 import { ErrorBox, Loading, copy, failed, useLoad } from './common'
 
 export function ChannelIntegrations({ channelId, teamId }: { channelId: ID; teamId: ID }) {
   return <div className="wk-integrations">
     <Incoming channelId={channelId} teamId={teamId} />
+    <section><h3>Alerts</h3><p className="muted small">Anything Alertmanager, Grafana or Flux posts here becomes an alert one person can take. A rota says who hears about it first.</p>
+      <div><Button small onClick={() => openPanel({ kind: 'channel', channelId, tab: 'alerts' })}>Alerts and on call</Button></div></section>
     <Outgoing channelId={channelId} teamId={teamId} />
     <Commands teamId={teamId} />
   </div>
 }
+
+export function ChannelAlerts({ channelId }: { channelId: ID }) { return <div className="wk-integrations"><OnCall channelId={channelId} /><Alerts channelId={channelId} /></div> }
 
 function Section({ title, about, add, children }: { title: string; about: string; add: (close: () => void) => ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(false)
@@ -60,18 +66,13 @@ function Setup({ url, channelId }: { url: string; channelId: ID }) {
     {tool === 'curl' && <Code label="curl command" text={`curl -sS -H 'Content-Type: application/json' \\\n  -d '{"text":"Test from the command line"}' \\\n  '${url}'`} />}
     {tool === 'alertmanager' && <Code label="Alertmanager receiver" text={`receivers:
   - name: muster
-    slack_configs:
-      - api_url: '${url}'
-        channel: '#${slug}'
+    webhook_configs:
+      - url: '${url}'
         send_resolved: true
-        title: '{{ .Status | toUpper }}: {{ .CommonLabels.alertname }}'
-        text: |-
-          {{ range .Alerts }}{{ .Labels.severity }} {{ .Annotations.summary }}
-          {{ end }}
 route:
   receiver: muster`} />}
     {tool === 'gitlab' && <><ol className="wk-steps"><li>In the project or group, open Settings, then Integrations.</li><li>Choose Mattermost notifications and turn it on.</li><li>Pick the events, paste the address below as the webhook, and save. Use Test settings to check it.</li></ol><Code label="GitLab webhook address" text={url} /></>}
-    {tool === 'grafana' && <><ol className="wk-steps"><li>Open Alerting, then Contact points, then Add contact point.</li><li>Choose the Slack integration.</li><li>Paste the address below as Webhook URL, press Test, and save.</li></ol><Code label="Grafana webhook URL" text={url} /></>}
+    {tool === 'grafana' && <><ol className="wk-steps"><li>Open Alerting, then Contact points, then Add contact point.</li><li>Choose the Webhook integration.</li><li>Paste the address below as URL, press Test, and save.</li></ol><Code label="Grafana webhook URL" text={url} /></>}
     {tool === 'flux' && <Code label="Flux notification manifests" text={`apiVersion: v1
 kind: Secret
 metadata:
@@ -86,8 +87,7 @@ metadata:
   name: muster
   namespace: flux-system
 spec:
-  type: slack
-  channel: ${slug}
+  type: generic
   secretRef:
     name: muster-webhook
   # With a private CA, add certSecretRef pointing at a Secret that holds ca.crt.
@@ -100,7 +100,7 @@ metadata:
 spec:
   providerRef:
     name: muster
-  eventSeverity: error
+  eventSeverity: info # recoveries are info events; errors alone would leave alerts firing
   eventSources:
     - kind: Kustomization
       name: '*'

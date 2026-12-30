@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"muster/internal/config"
 )
@@ -94,13 +95,71 @@ func (t *Tx) LockOrder(ctx context.Context) error {
 	if t.locked {
 		return nil
 	}
-	// Everyone who publishes waits for the holder, so the holder's transaction gets firm limits: it cannot sit behind a
-	// row lock, run a slow statement, or stay open when its pod is cut off.
-	_, err := t.Exec(ctx, `WITH w AS MATERIALIZED (SELECT set_config('lock_timeout','20s',true)), l AS MATERIALIZED (SELECT pg_advisory_xact_lock($1) FROM w)
-		SELECT set_config('lock_timeout','5s',true), set_config('statement_timeout','30s',true), set_config('idle_in_transaction_session_timeout','30s',true) FROM l`, eventLock)
+	_, err := t.Exec(ctx, lockSQL, eventLock)
 	t.locked = err == nil
 	return err
 }
+
+// Everyone who publishes waits for the holder, so the holder's transaction gets firm limits: it cannot sit behind a
+// row lock, run a slow statement, or stay open when its pod is cut off.
+const lockSQL = `WITH w AS MATERIALIZED (SELECT set_config('lock_timeout','20s',true)), l AS MATERIALIZED (SELECT pg_advisory_xact_lock($1) FROM w)
+	SELECT set_config('lock_timeout','5s',true), set_config('statement_timeout','30s',true), set_config('idle_in_transaction_session_timeout','30s',true) FROM l`
+
+// LockOrderThen takes the lock and runs one query under it in the same round trip, so the lock is held for less time.
+func (t *Tx) LockOrderThen(ctx context.Context, sql string, args []any, dest ...any) error {
+	b := &pgx.Batch{}
+	if !t.locked {
+		b.Queue(lockSQL, eventLock)
+	}
+	b.Queue(sql, args...).QueryRow(func(r pgx.Row) error { return r.Scan(dest...) })
+	err := t.SendBatch(ctx, b).Close()
+	t.locked = t.locked || err == nil
+	return err
+}
+
+// Writes collects statements and sends them in one round trip. While the event lock is held everybody else who
+// publishes is waiting, and each separate statement would add a trip to the database to that wait. Nothing has happened
+// until Send returns, so a statement here cannot use the result of another.
+type Writes struct {
+	b pgx.Batch
+	t *Tx
+}
+
+func (t *Tx) Writes() *Writes { return &Writes{t: t} }
+
+// Exec queues a statement. It has the shape of Tx.Exec so that the same helper can write either way; the tag is empty.
+func (w *Writes) Exec(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	w.b.Queue(sql, args...)
+	return pgconn.CommandTag{}, nil
+}
+
+// Need queues a statement that must change exactly n rows, or everything fails with err.
+func (w *Writes) Need(n int64, err error, sql string, args ...any) {
+	w.b.Queue(sql, args...).Exec(func(tag pgconn.CommandTag) error {
+		if tag.RowsAffected() != n {
+			return err
+		}
+		return nil
+	})
+}
+
+func (w *Writes) Emit(to Audience, typ string, data any) {
+	w.b.Queue(emitSQL, typ, to.Kind, nullID(to.Target), nullID(to.Except), data)
+}
+
+func (w *Writes) Send(ctx context.Context) error {
+	if err := w.t.LockOrder(ctx); err != nil {
+		return err
+	}
+	return w.t.SendBatch(ctx, &w.b).Close()
+}
+
+// Execer is a transaction, or statements being collected for one.
+type Execer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+const emitSQL = `WITH e AS (INSERT INTO events(type,audience,target,except_user,data) VALUES($1,$2,$3,$4,$5) RETURNING id) SELECT pg_notify('muster_ev', '') FROM e`
 
 type Audience struct {
 	Kind   string
@@ -122,8 +181,7 @@ func (t *Tx) Emit(ctx context.Context, to Audience, typ string, data any) error 
 	if data == nil {
 		data = struct{}{}
 	}
-	_, err := t.Exec(ctx, `WITH e AS (INSERT INTO events(type,audience,target,except_user,data) VALUES($1,$2,$3,$4,$5) RETURNING id) SELECT pg_notify('muster_ev', '') FROM e`,
-		typ, to.Kind, nullID(to.Target), nullID(to.Except), data)
+	_, err := t.Exec(ctx, emitSQL, typ, to.Kind, nullID(to.Target), nullID(to.Except), data)
 	return err
 }
 

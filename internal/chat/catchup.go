@@ -37,6 +37,11 @@ type upgradeItem struct { // an upgrade whose next step is mine
 	App       string    `json:"app"`
 	Label     string    `json:"label"`
 	At        time.Time `json:"at"`
+	// The step's playbook run, if it has one or its stage names one.
+	StepID    string  `json:"stepId"`
+	Offer     string  `json:"offer"` // "" | start | running | confirm
+	RunID     core.ID `json:"runId"`
+	OpenTasks int     `json:"openTasks"`
 }
 type mentionItem struct {
 	Type    string        `json:"type"`
@@ -88,21 +93,15 @@ func registerCatchUp(s *messages) {
 
 // pendingItems collects, groups and orders everything waiting on u, without loading message bodies.
 func (s *messages) pendingItems(ctx context.Context, u *core.User, ids []core.ID) ([]pending, error) {
-	db := s.app.DB
+	b := &pgx.Batch{} // one trip for all of it
 	var out []pending
 
 	// Acknowledgements I owe: messages that asked and addressed me.
 	owed := map[core.ID]bool{}
-	rows, err := db.Query(ctx, `SELECT m.id,m.created_at,m.priority='urgent' FROM mentions n JOIN messages m ON m.id=n.message_id
-		WHERE n.user_id=$1 AND n.reason<>'thread' AND m.ack_requested AND m.deleted_at IS NULL AND m.channel_id=ANY($2) AND m.created_at>now()-interval '30 days'
-		AND NOT EXISTS(SELECT 1 FROM acknowledgements a WHERE a.message_id=m.id AND a.user_id=$1) ORDER BY n.seq DESC LIMIT 200`, u.ID, ids)
-	if err != nil {
-		return nil, err
-	}
 	var mid, root, ch core.ID
 	var at time.Time
 	var urgent bool
-	if _, err := pgx.ForEachRow(rows, []any{&mid, &at, &urgent}, func() error {
+	each(b, []any{&mid, &at, &urgent}, func() error {
 		owed[mid] = true
 		tier := tierAck*2 + 1
 		if urgent {
@@ -110,22 +109,16 @@ func (s *messages) pendingItems(ctx context.Context, u *core.User, ids []core.ID
 		}
 		out = append(out, pending{tier: tier, at: at, kind: "ack", msg: mid})
 		return nil
-	}); err != nil {
-		return nil, err
-	}
+	}, `SELECT m.id,m.created_at,m.priority='urgent' FROM messages m JOIN mentions n ON n.message_id=m.id AND n.user_id=$1 AND n.reason<>'thread'
+		WHERE m.ack_requested AND m.deleted_at IS NULL AND m.created_at>now()-interval '30 days' AND m.channel_id=ANY($2)
+		AND NOT EXISTS(SELECT 1 FROM acknowledgements a WHERE a.message_id=m.id AND a.user_id=$1) ORDER BY n.seq DESC LIMIT 200`, u.ID, ids)
 
 	// A reminder about a run task or an upgrade names it in props; the task is on the list itself, so the reminder is left out.
 	// Mentions, grouped by thread, or by conversation for direct messages. Rows come newest first.
-	rows, err = db.Query(ctx, `SELECT m.id,m.root_id,m.channel_id,n.reason,m.created_at,c.kind IN ('dm','group'),m.priority='urgent' FROM mentions n
-		JOIN messages m ON m.id=n.message_id JOIN channels c ON c.id=m.channel_id
-		WHERE n.user_id=$1 AND n.done_at IS NULL AND m.deleted_at IS NULL AND m.channel_id=ANY($2) AND NOT m.props ?| array['taskId','upgradeId'] ORDER BY n.seq DESC LIMIT 500`, u.ID, ids)
-	if err != nil {
-		return nil, err
-	}
 	var reason string
 	var direct bool
 	groups := map[core.ID]int{}
-	if _, err := pgx.ForEachRow(rows, []any{&mid, &root, &ch, &reason, &at, &direct, &urgent}, func() error {
+	each(b, []any{&mid, &root, &ch, &reason, &at, &direct, &urgent}, func() error {
 		if owed[mid] {
 			return nil
 		}
@@ -152,66 +145,56 @@ func (s *messages) pendingItems(ctx context.Context, u *core.User, ids []core.ID
 			g.tier, g.reason = tier, reason
 		}
 		return nil
-	}); err != nil {
-		return nil, err
-	}
+	}, `SELECT m.id,m.root_id,m.channel_id,n.reason,m.created_at,c.kind IN ('dm','group'),m.priority='urgent' FROM mentions n
+		JOIN messages m ON m.id=n.message_id JOIN channels c ON c.id=m.channel_id
+		WHERE n.user_id=$1 AND n.done_at IS NULL AND m.deleted_at IS NULL AND m.channel_id=ANY($2) AND NOT m.props ?| array['taskId','upgradeId'] ORDER BY n.seq DESC LIMIT 500`, u.ID, ids)
 
-	rows, err = db.Query(ctx, `SELECT m.id,s.remind_at FROM saved_messages s JOIN messages m ON m.id=s.message_id
-		WHERE s.user_id=$1 AND s.remind_at<=now() AND m.deleted_at IS NULL AND m.channel_id=ANY($2) ORDER BY s.remind_at DESC LIMIT 100`, u.ID, ids)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := pgx.ForEachRow(rows, []any{&mid, &at}, func() error {
+	each(b, []any{&mid, &at}, func() error {
 		out = append(out, pending{tier: tierReminder * 2, at: at, kind: "reminder", msg: mid})
 		return nil
-	}); err != nil {
-		return nil, err
-	}
+	}, `SELECT m.id,s.remind_at FROM saved_messages s JOIN messages m ON m.id=s.message_id
+		WHERE s.user_id=$1 AND s.remind_at<=now() AND m.deleted_at IS NULL AND m.channel_id=ANY($2) ORDER BY s.remind_at DESC LIMIT 100`, u.ID, ids)
 
-	rows, err = db.Query(ctx, `SELECT r.id,r.name,t.id,t.title,t.due_at,COALESCE(t.due_at,r.started_at) FROM run_tasks t JOIN runs r ON r.id=t.run_id
-		JOIN team_members tm ON tm.team_id=r.team_id AND tm.user_id=$1
-		WHERE t.assignee_id=$1 AND t.state IN ('open','in_progress') AND r.status='active' AND (r.channel_id IS NULL OR r.channel_id=ANY($2))
-		ORDER BY t.due_at NULLS LAST LIMIT 100`, u.ID, ids)
-	if err != nil {
-		return nil, err
-	}
 	task := taskItem{Type: "task"}
-	if _, err := pgx.ForEachRow(rows, []any{&task.RunID, &task.RunName, &task.TaskID, &task.Title, &task.DueAt, &task.At}, func() error {
+	each(b, []any{&task.RunID, &task.RunName, &task.TaskID, &task.Title, &task.DueAt, &task.At}, func() error {
 		v := task
 		out = append(out, pending{tier: tierTask * 2, at: v.At, kind: "task", work: v})
 		task.DueAt = nil
 		return nil
-	}); err != nil {
-		return nil, err
-	}
+	}, `SELECT r.id,r.name,t.id,t.title,t.due_at,COALESCE(t.due_at,r.started_at) FROM run_tasks t JOIN runs r ON r.id=t.run_id
+		WHERE t.assignee_id=$1 AND t.state IN ('open','in_progress') AND r.status='active' AND r.channel_id=ANY($2)
+		ORDER BY t.due_at NULLS LAST LIMIT 100`, u.ID, ids)
 
-	rows, err = db.Query(ctx, `SELECT t.upgrade_id,u.team_id,u.app,t.label,GREATEST(t.since,t.starts_at) FROM upgrade_turns t JOIN upgrades u ON u.id=t.upgrade_id
-		JOIN team_members tm ON tm.team_id=u.team_id AND tm.user_id=$1 WHERE t.user_id=$1 AND u.ended_at IS NULL AND t.starts_at<=now() ORDER BY 5 LIMIT 100`, u.ID)
-	if err != nil {
-		return nil, err
-	}
+	// A turn is at the step the line has reached, so what a run offers there can be read in the same query. The rule is
+	// withRuns' (internal/work/upgrade_runs.go). Every join is per turn: without one, none of them runs.
 	up := upgradeItem{Type: "upgrade"}
-	if _, err := pgx.ForEachRow(rows, []any{&up.UpgradeID, &up.TeamID, &up.App, &up.Label, &up.At}, func() error {
+	each(b, []any{&up.UpgradeID, &up.TeamID, &up.App, &up.Label, &up.At, &up.StepID, &up.Offer, &up.RunID, &up.OpenTasks}, func() error {
 		out = append(out, pending{tier: tierTask * 2, at: up.At, kind: "upgrade", work: up})
 		return nil
-	}); err != nil {
-		return nil, err
-	}
+	}, `SELECT t.upgrade_id,u.team_id,u.app,t.label,GREATEST(t.since,t.starts_at),t.step,
+		CASE WHEN r.status='active' THEN 'running' WHEN r.status='finished' THEN 'confirm' WHEN p.id IS NOT NULL THEN 'start' ELSE '' END,r.id,COALESCE(r.open,0)
+		FROM upgrade_turns t JOIN upgrades u ON u.id=t.upgrade_id JOIN team_members tm ON tm.team_id=u.team_id AND tm.user_id=$1
+		LEFT JOIN upgrade_flows f ON f.team_id=u.team_id AND t.step LIKE 'upgraded:%'
+		LEFT JOIN playbooks p ON p.team_id=u.team_id AND p.archived_at IS NULL
+			AND p.id::text=jsonb_path_query_first(f.definition,'$.stages[*] ? (@.id == $s).playbookId',jsonb_build_object('s',split_part(t.step,':',2)))#>>'{}'
+		LEFT JOIN LATERAL (SELECT r.id,r.status,(SELECT count(*) FROM run_tasks k WHERE k.run_id=r.id AND k.state IN ('open','in_progress')) AS open
+			FROM upgrade_runs x JOIN runs r ON r.id=x.run_id WHERE x.upgrade_id=t.upgrade_id AND x.step=t.step AND t.step LIKE 'upgraded:%'
+			AND (r.status='active' OR r.finished_at>COALESCE((SELECT max(e.at) FROM upgrade_events e WHERE e.upgrade_id=t.upgrade_id AND e.step=t.step AND e.action IN ('done','undo')),'-infinity'))
+			ORDER BY r.status,r.finished_at DESC LIMIT 1) r ON true
+		WHERE t.user_id=$1 AND u.ended_at IS NULL AND t.starts_at<=now() ORDER BY 5 LIMIT 100`, u.ID)
 
-	rows, err = db.Query(ctx, `SELECT b.id,b.name,c.id,c.title,c.due_on::text,c.due_on::timestamptz FROM cards c JOIN boards b ON b.id=c.board_id
-		JOIN team_members tm ON tm.team_id=b.team_id AND tm.user_id=$1
-		WHERE c.assignee_id=$1 AND c.done_at IS NULL AND b.archived_at IS NULL AND c.due_on<=current_date+2 AND (b.channel_id IS NULL OR b.channel_id=ANY($2))
-		ORDER BY c.due_on LIMIT 100`, u.ID, ids)
-	if err != nil {
-		return nil, err
-	}
 	card := cardItem{Type: "card"}
-	if _, err := pgx.ForEachRow(rows, []any{&card.BoardID, &card.BoardName, &card.CardID, &card.Title, &card.DueOn, &card.At}, func() error {
+	each(b, []any{&card.BoardID, &card.BoardName, &card.CardID, &card.Title, &card.DueOn, &card.At}, func() error {
 		v := card
 		out = append(out, pending{tier: tierCard * 2, at: v.At, kind: "card", work: v})
 		card.DueOn = nil
 		return nil
-	}); err != nil {
+	}, `SELECT b.id,b.name,c.id,c.title,c.due_on::text,c.due_on::timestamptz FROM cards c JOIN boards b ON b.id=c.board_id
+		JOIN team_members tm ON tm.team_id=b.team_id AND tm.user_id=$1
+		WHERE c.assignee_id=$1 AND c.done_at IS NULL AND b.archived_at IS NULL AND c.due_on<=current_date+2 AND (b.channel_id IS NULL OR b.channel_id=ANY($2))
+		ORDER BY c.due_on LIMIT 100`, u.ID, ids)
+
+	if err := s.app.DB.SendBatch(ctx, b).Close(); err != nil {
 		return nil, err
 	}
 
@@ -226,12 +209,8 @@ func (s *messages) pendingItems(ctx context.Context, u *core.User, ids []core.ID
 }
 
 // catchUpCount is the number of entries in the list, for bootstrap.
-func catchUpCount(ctx context.Context, app *core.App, u *core.User) (int, error) {
-	_, ids, err := readable(ctx, app.DB, u)
-	if err != nil {
-		return 0, err
-	}
-	p, err := (&messages{app}).pendingItems(ctx, u, ids)
+func catchUpCount(ctx context.Context, app *core.App, u *core.User, readable []core.ID) (int, error) {
+	p, err := (&messages{app}).pendingItems(ctx, u, readable)
 	return len(p), err
 }
 
@@ -371,30 +350,8 @@ func (s *messages) catchUpDone(c *core.Ctx) error {
 		} else if _, err := tx.Exec(ctx, `UPDATE saved_messages SET remind_at=NULL WHERE user_id=$1 AND remind_at<=now() AND ($2 OR message_id=ANY($3))`, c.User.ID, in.All, in.MessageIDs); err != nil {
 			return err
 		}
-		// Badges follow: what is still unread and still open.
-		if len(touched) > 0 {
-			rows, err := tx.Query(ctx, `UPDATE channel_members cm SET mention_count=(SELECT count(*) FROM mentions n JOIN messages m ON m.id=n.message_id
-				WHERE n.user_id=$1 AND n.done_at IS NULL AND n.reason<>'thread' AND m.channel_id=cm.channel_id AND n.seq>cm.last_read_seq AND (m.root_id IS NULL OR m.props ? 'broadcast'))
-				FROM channels c WHERE c.id=cm.channel_id AND cm.user_id=$1 AND cm.channel_id=ANY($2) RETURNING cm.channel_id,cm.last_read_seq,cm.mention_count,
-				`+unreadSQL, c.User.ID, touched)
-			if err != nil {
-				return err
-			}
-			type read struct {
-				ChannelID    core.ID `json:"channelId"`
-				Seq          int64   `json:"seq"`
-				MentionCount int     `json:"mentionCount"`
-				Unread       int     `json:"unread"`
-			}
-			changed, err := pgx.CollectRows(rows, pgx.RowToStructByPos[read])
-			if err != nil {
-				return err
-			}
-			for _, r := range changed {
-				if err := tx.Emit(ctx, core.ToUser(c.User.ID), "channel.read", r); err != nil {
-					return err
-				}
-			}
+		if err := recount(ctx, tx, c.User.ID, touched); err != nil {
+			return err
 		}
 		return tx.Emit(ctx, core.ToUser(c.User.ID), "catchup.changed", nil)
 	})
@@ -402,4 +359,34 @@ func (s *messages) catchUpDone(c *core.Ctx) error {
 		return err
 	}
 	return c.NoContent()
+}
+
+// recount makes the badges of these channels follow what is still unread and still open, and says so to the person.
+func recount(ctx context.Context, tx *core.Tx, user core.ID, channels []core.ID) error {
+	if len(channels) == 0 {
+		return nil
+	}
+	rows, err := tx.Query(ctx, `UPDATE channel_members cm SET mention_count=(SELECT count(*) FROM mentions n JOIN messages m ON m.id=n.message_id
+		WHERE n.user_id=$1 AND n.done_at IS NULL AND n.reason<>'thread' AND m.channel_id=cm.channel_id AND n.seq>cm.last_read_seq AND (m.root_id IS NULL OR m.props ? 'broadcast'))
+		FROM channels c WHERE c.id=cm.channel_id AND cm.user_id=$1 AND cm.channel_id=ANY($2) RETURNING cm.channel_id,cm.last_read_seq,cm.mention_count,
+		`+unreadSQL, user, channels)
+	if err != nil {
+		return err
+	}
+	type read struct {
+		ChannelID    core.ID `json:"channelId"`
+		Seq          int64   `json:"seq"`
+		MentionCount int     `json:"mentionCount"`
+		Unread       int     `json:"unread"`
+	}
+	changed, err := pgx.CollectRows(rows, pgx.RowToStructByPos[read])
+	if err != nil {
+		return err
+	}
+	for _, r := range changed {
+		if err := tx.Emit(ctx, core.ToUser(user), "channel.read", r); err != nil {
+			return err
+		}
+	}
+	return nil
 }

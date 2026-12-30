@@ -204,7 +204,7 @@ func (s *runs) checkChannels(c *core.Ctx, team core.ID, d *definition, before *d
 		if err != nil {
 			return err
 		}
-		if x.Channel.TeamID != team {
+		if !x.Channel.InTeam(team) {
 			return core.Invalid("definition", "Playbook channels must belong to the same team.")
 		}
 	}

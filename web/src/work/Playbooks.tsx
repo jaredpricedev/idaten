@@ -5,7 +5,7 @@ import { Link, useLocation } from 'wouter'
 import { api, Failure, type List } from '@/api/client'
 import type { ID, Playbook, PlaybookDefinition, User } from '@/api/types'
 import { openDialog } from '@/state/panel'
-import { addUsers, displayName, need, useShared, useStore } from '@/state/store'
+import { addUsers, displayName, inTeam, need, useShared, useStore } from '@/state/store'
 import { Avatar, Button, Empty, Field, IconButton, Input, Select, TextArea, ask, toast } from '@/ui'
 import { ErrorBox, Loading, Picker, failed, teamMembers, useLoad, useReloadOn } from './common'
 import { useJiraStatus } from './jira'
@@ -50,7 +50,7 @@ function Editor({ teamId, playbook }: { teamId: ID; playbook?: Playbook }) {
   const [jira, setJira] = useState(def.createJira ?? { project: '', issueType: '' }); const [phrases, setPhrases] = useState(def.triggerPhrases.join('\n')); const [welcome, setWelcome] = useState(def.welcome)
   const [busy, setBusy] = useState(false); const [error, setError] = useState<Failure>()
   const readOnly = playbook ? !playbook.canEdit : false
-  const channels = useShared((s) => Object.values(s.channels).filter((c) => c.teamId === teamId && !c.archivedAt).sort((a, b) => a.name.localeCompare(b.name)))
+  const channels = useShared((s) => Object.values(s.channels).filter((c) => inTeam(c, teamId) && !c.archivedAt).sort((a, b) => a.name.localeCompare(b.name)))
   const groups = useShared((s) => Object.values(s.groups).sort((a, b) => a.name.localeCompare(b.name)))
   const members = useLoad('members' + teamId, () => teamMembers(teamId))
   const jiraOn = useJiraStatus()?.linked

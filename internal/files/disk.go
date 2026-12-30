@@ -37,6 +37,9 @@ func (d *disk) path(key string) (string, error) {
 	return filepath.Join(d.root, filepath.FromSlash(key)), nil
 }
 
+// part marks a file that is still being written. Its name follows from the key, so Delete finds what a crash left.
+const part = ".part"
+
 func (d *disk) Put(_ context.Context, key string, r io.Reader, size int64, _ string) error {
 	p, err := d.path(key)
 	if err != nil {
@@ -45,7 +48,7 @@ func (d *disk) Put(_ context.Context, key string, r io.Reader, size int64, _ str
 	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(filepath.Dir(p), ".put-*")
+	f, err := os.OpenFile(p+part, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
@@ -146,8 +149,10 @@ func (d *disk) Delete(_ context.Context, key string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+	for _, name := range []string{p, p + part} {
+		if err := os.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
 	}
 	return nil
 }

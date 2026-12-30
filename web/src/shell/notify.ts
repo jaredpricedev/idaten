@@ -33,10 +33,31 @@ export function chime() {
 }
 
 export function openMessage(id: ID) { window.focus(); if (location.pathname !== '/m/' + id) navigate('/m/' + id) }
-async function show(title: string, body: string, tag: string, open: () => void, url: string, stay: boolean) {
-  const o: NotificationOptions = { body, tag, icon: '/icon.svg', data: { url }, silent: true, requireInteraction: stay }
-  const sw = await navigator.serviceWorker?.getRegistration().catch(() => undefined)
-  if (sw?.active) return void sw.showNotification(title, o)
+/** What a notification on screen is about, so that it can be acted on and closed. Ids only. */
+export interface About { id: ID; channelId: ID; rootId: ID | null; seq: number; threadOnly: boolean; keep?: boolean }
+type Act = 'read' | 'ack' | ''
+/** Has this much been read? A reply that is only in its thread is read with the thread, not the channel. */
+export function covered(d: Partial<About> | null | undefined, read: { channelId?: ID; rootId?: ID; seq: number }): boolean {
+  if (!d || d.keep || d.seq === undefined || d.seq > read.seq) return false
+  return read.rootId ? d.rootId === read.rootId || d.id === read.rootId : d.channelId === read.channelId && !d.threadOnly
+}
+/** The button a notification gets. An owed acknowledgement is never cleared by "Mark read"; where "Acknowledge" would
+ * be pressed without having seen the words, there is no button. */
+export function actionFor(m: Pick<Message, 'ackRequested' | 'userId' | 'acks' | 'burned' | 'burnSeconds'>, reason: string, me: ID): Act {
+  if (!m.ackRequested || m.userId === me || m.acks.some((a) => a.userId === me) || ['all', 'thread', 'keyword'].includes(reason)) return 'read'
+  return m.burned || m.burnSeconds ? '' : 'ack'
+}
+const about = (m: Message): About => ({ id: m.id, channelId: m.channelId, rootId: m.rootId, seq: m.seq, threadOnly: !!m.rootId && !m.props?.broadcast })
+const registration = async () => navigator.serviceWorker?.getRegistration().catch(() => undefined)
+async function closeRead(read: { channelId?: ID; rootId?: ID; seq: number }) {
+  for (const n of (await (await registration())?.getNotifications?.()) ?? []) if (covered(n.data, read)) n.close()
+}
+async function show(title: string, body: string, tag: string, open: () => void, data: About & { url: string }, act: Act, stay: boolean) {
+  const o: NotificationOptions = { body, tag, icon: '/icon.svg', data: { ...data, act }, silent: true, requireInteraction: stay }
+  const sw = await registration()
+  // Only a notification shown by the service worker can carry a button.
+  const max = (window.Notification as unknown as { maxActions?: number })?.maxActions ?? 0
+  if (sw?.active) return void sw.showNotification(title, act && max > 0 ? ({ ...o, actions: [{ action: act, title: act === 'ack' ? 'Acknowledge' : 'Mark read' }] } as NotificationOptions) : o)
   try { const n = new Notification(title, o); n.onclick = () => { n.close(); window.focus(); open() } } catch { /* some mobile browsers only allow the service worker */ }
 }
 
@@ -50,7 +71,7 @@ async function announce(m: Message, reason: string) {
   if (!canNotify()) return
   let u: User | undefined = s.users[m.userId]; if (!u) try { u = await api.get<User>('/users/' + m.userId); addUsers([u]) } catch { /* named below */ }
   const who = m.props?.overrideName || displayName(u); const where = !c || c.kind === 'dm' ? '' : channelTitle(c)
-  await show(where ? `${who} in ${where}` : who, m.burned ? 'Sent a message that disappears after reading.' : plain(m).slice(0, 220) || (reason === 'reminder' ? 'Reminder' : 'Sent a file.'), 'm-' + m.id, () => openMessage(m.id), '/m/' + m.id, m.persistent)
+  await show(where ? `${who} in ${where}` : who, m.burned ? 'Sent a message that disappears after reading.' : plain(m).slice(0, 220) || (reason === 'reminder' ? 'Reminder' : 'Sent a file.'), 'm-' + m.id, () => openMessage(m.id), { ...about(m), url: '/m/' + m.id }, actionFor(m, reason, me.id), m.persistent)
 }
 
 let icon: HTMLImageElement | null = null, drawn = -1
@@ -75,10 +96,12 @@ export function startNotifications() {
   const countThreads = () => { clearTimeout(threads); threads = window.setTimeout(async () => { try { const r = await api.get<{ items: unknown[] }>('/threads', { filter: 'unread' }); useStore.setState({ threadUnread: r.items.length }) } catch { /* the next event tries again */ } }, 600) }
   const early = new Map<ID, Message>() // 'mention' may arrive just before or after 'message.new'
   const offs = [
-    on('message.new', ({ message: m }: { message: Message }) => {
+    on('channel.read', (d: { channelId: ID; seq: number }) => void closeRead(d)),
+    on('thread.read', (d: { rootId: ID; seq: number }) => void closeRead(d)),
+    on('message.new', ({ message: m, mentions }: { message: Message; mentions?: ID[] }) => {
       early.set(m.id, m); if (early.size > 50) early.delete(early.keys().next().value!)
       const s = get(), c = s.channels[m.channelId]; if (!c || m.rootId || m.kind === 'system') return
-      const level = c.notify === 'default' ? (s.me?.prefs.notifyDesktop ?? 'mentions') : c.notify; if (level === 'all') void announce(m, 'all')
+      const level = c.notify === 'default' ? (s.me?.prefs.notifyDesktop ?? 'mentions') : c.notify; if (level === 'all') void announce(m, mentions?.includes(s.me!.id) ? 'direct' : 'all')
     }),
     on('mention', async (d: { messageId: ID; reason: string }) => { if (d.reason === 'thread') countThreads(); try { void announce(early.get(d.messageId) ?? get().messages[d.messageId] ?? (await api.get<Message>('/messages/' + d.messageId)), d.reason) } catch { /* removed already, or no access any more */ } }),
     on('reminder', (d: { message: Message }) => void announceReminder(d.message)),
@@ -90,4 +113,4 @@ export function startNotifications() {
   navigator.serviceWorker?.addEventListener('message', sw); title()
   return () => { offs.forEach((f) => f()); for (const e of ['popstate', 'pushState', 'replaceState']) removeEventListener(e, title); navigator.serviceWorker?.removeEventListener('message', sw); badge(0) }
 }
-async function announceReminder(m: Message) { const s = get(); if (!(await claim('r-' + m.id, false))) return; if (s.me?.prefs.sound) chime(); if (canNotify()) await show('Reminder', plain(m).slice(0, 220), 'r-' + m.id, () => openMessage(m.id), '/m/' + m.id, true) }
+async function announceReminder(m: Message) { const s = get(); if (!(await claim('r-' + m.id, false))) return; if (s.me?.prefs.sound) chime(); if (canNotify()) await show('Reminder', plain(m).slice(0, 220), 'r-' + m.id, () => openMessage(m.id), { ...about(m), url: '/m/' + m.id, keep: true }, 'read', true) }

@@ -11,6 +11,7 @@ import { CannotPost, Composer, type ComposerHandle } from './Composer'
 import { DropZone } from './DropZone'
 import { Bookmarks, Header, Marking } from './Header'
 import { MessageHost } from './Host'
+import { useReceipts } from './Receipts'
 import { Timeline, type TimelineHandle } from './Timeline'
 import { canEdit, heldUnread } from './actions'
 import './chat.css'
@@ -31,6 +32,7 @@ function Channel({ c }: { c: MyChannel }) {
   const search = new URLSearchParams(useSearch()).get('m'), settings = useStore((s) => s.settings)
   const [editing, setEditing] = useState<ID | null>(null), [marking, setMarking] = useState(false); const line = useRef<TimelineHandle>(null), composer = useRef<ComposerHandle>(null)
   const [opened, setOpened] = useState(false)
+  useReceipts(c)
   useEffect(() => { // before the timeline mounts, so it knows where the New line goes
     openChannel(c.id); setOpened(true); const p = usePanel.getState().panel; const at = p?.kind === 'thread' ? get().messages[p.rootId]?.channelId : p?.kind === 'channel' ? p.channelId : c.id; if (at && at !== c.id) openPanel(null)
     return () => { heldUnread.delete(c.id); if (get().viewing === c.id) openChannel(null) }

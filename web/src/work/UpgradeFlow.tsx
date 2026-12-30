@@ -1,19 +1,20 @@
 // The stages an upgrade goes through, and who does each step.
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { api } from '@/api/client'
-import type { ID, UpgradeFlow, UpgradeStage } from '@/api/types'
-import { displayName, need, useShared, useStore } from '@/state/store'
+import { api, type List } from '@/api/client'
+import type { ID, Playbook, UpgradeFlow, UpgradeStage } from '@/api/types'
+import { displayName, inTeam, need, useShared, useStore } from '@/state/store'
 import { Button, Dialog, Field, IconButton, Input, Select, TextArea, toast } from '@/ui'
-import { Picker, errText, peopleOptions } from './common'
+import { Picker, errText, peopleOptions, useLoad } from './common'
 import { fromQuirk, slug } from './upgrades'
 
 const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean)
 export function FlowDialog({ teamId, flow, openCount, onClose }: { teamId: ID; flow: UpgradeFlow; openCount: number; onClose: (saved: boolean) => void }) {
   const [f, setF] = useState(flow); const [statuses, setStatuses] = useState(flow.approvedStatuses.join(', ')); const [envs, setEnvs] = useState<Record<string, string>>(() => Object.fromEntries(flow.stages.map((s) => [s.id, s.environments.join(', ')])))
   const [quirk, setQuirk] = useState<string | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const users = useStore((s) => s.users)
-  const channels = useShared((s) => Object.values(s.channels).filter((c) => c.teamId === teamId && !c.archivedAt && c.canPost).sort((a, b) => a.name.localeCompare(b.name)))
+  const channels = useShared((s) => Object.values(s.channels).filter((c) => inTeam(c, teamId) && !c.archivedAt && c.canPost).sort((a, b) => a.name.localeCompare(b.name)))
   useEffect(() => need(f.roles.flatMap((r) => r.userIds)), [f.roles])
+  const books = useLoad('books' + teamId, async () => (await api.get<List<Playbook>>(`/teams/${teamId}/playbooks`)).items)
   const put = (p: Partial<UpgradeFlow>) => setF((o) => ({ ...o, ...p })); const stage = (i: number, p: Partial<UpgradeStage>) => put({ stages: f.stages.map((s, n) => (n === i ? { ...s, ...p } : s)) })
   const move = (i: number, d: number) => { const l = [...f.stages]; const [x] = l.splice(i, 1); l.splice(i + d, 0, x); put({ stages: l }) }
   const rename = (i: number, name: string) => { const old = f.roles[i].name; const re = (r: string) => (r === old && old ? name : r); setF((o) => ({ ...o, ticketRole: re(o.ticketRole), approvedRole: re(o.approvedRole), roles: o.roles.map((r, n) => (n === i ? { ...r, name } : r)), stages: o.stages.map((s) => ({ ...s, pauseRole: re(s.pauseRole), upgradeRole: re(s.upgradeRole), signoffs: s.signoffs.map((g) => ({ ...g, role: re(g.role) })) })) })) }
@@ -37,9 +38,10 @@ export function FlowDialog({ teamId, flow, openCount, onClose }: { teamId: ID; f
       {f.stages.map((s, i) => <div key={s.id} className="up-stagebox"><div className="up-rowline"><Input aria-label="Stage name" value={s.name} onChange={(e) => stage(i, { name: e.target.value })} /><IconButton small label="Move up" disabled={!i} onClick={() => move(i, -1)}><ArrowUp size={15} /></IconButton><IconButton small label="Move down" disabled={i === f.stages.length - 1} onClick={() => move(i, 1)}><ArrowDown size={15} /></IconButton><IconButton small label={`Remove ${s.name}`} disabled={f.stages.length === 1} onClick={() => put({ stages: f.stages.filter((_, n) => n !== i) })}><X size={15} /></IconButton></div>
         <Field label="Environments that report their version" hint="Separate them with commas. Leave empty and people mark the upgrade.">{(a) => <Input {...a} placeholder="dev1, dev2" value={envs[s.id] ?? ''} onChange={(e) => setEnvs({ ...envs, [s.id]: e.target.value })} />}</Field>
         <div className="wk-two"><Field label="What a pause is called">{(a) => <Input {...a} value={s.pauseName} onChange={(e) => stage(i, { pauseName: e.target.value })} />}</Field><Field label="Who pauses">{() => role(s.pauseRole, (v) => stage(i, { pauseRole: v }), 'Who pauses')}</Field><Field label="Who upgrades">{() => role(s.upgradeRole, (v) => stage(i, { upgradeRole: v }), 'Who upgrades')}</Field></div>
+        <Field label="Playbook for this stage" hint="Optional. Offered to whoever upgrades it; nothing starts by itself.">{(a) => <Select {...a} value={s.playbookId ?? ''} onChange={(e) => stage(i, { playbookId: e.target.value || null })}><option value="">None</option>{s.playbookId && books.data && !books.data.some((p) => p.id === s.playbookId) && <option value={s.playbookId}>The playbook was removed</option>}{(books.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>}</Field>
         {s.signoffs.map((g, j) => <div key={g.id} className="up-rowline"><Input aria-label="Sign-off" placeholder="Security sign-off" value={g.name} onChange={(e) => stage(i, { signoffs: s.signoffs.map((x, n) => (n === j ? { ...x, name: e.target.value } : x)) })} />{role(g.role, (v) => stage(i, { signoffs: s.signoffs.map((x, n) => (n === j ? { ...x, role: v } : x)) }), 'Who signs off')}<IconButton small label="Remove the sign-off" onClick={() => stage(i, { signoffs: s.signoffs.filter((_, n) => n !== j) })}><X size={15} /></IconButton></div>)}
         <div><Button small kind="quiet" onClick={() => stage(i, { signoffs: [...s.signoffs, { id: slug('signoff', s.signoffs.map((x) => x.id)), name: '', role: '' }] })}><Plus size={14} aria-hidden />Add a sign-off before the pause</Button></div></div>)}
-      <div><Button small onClick={() => put({ stages: [...f.stages, { id: slug('stage', [...f.stages, ...flow.stages].map((s) => s.id)), name: '', environments: [], pauseName: 'PAUSE', pauseRole: '', upgradeRole: '', signoffs: [] }] })}><Plus size={14} aria-hidden />Add a stage</Button></div>
+      <div><Button small onClick={() => put({ stages: [...f.stages, { id: slug('stage', [...f.stages, ...flow.stages].map((s) => s.id)), name: '', environments: [], pauseName: 'PAUSE', pauseRole: '', upgradeRole: '', signoffs: [], playbookId: null }] })}><Plus size={14} aria-hidden />Add a stage</Button></div>
       {removed.length > 0 && openCount > 0 && <p className="small up-warn">▲ Removing {removed.map((s) => s.name).join(', ')} takes its steps off every open upgrade. The history keeps them.</p>}</section>
     <Field label="Post updates to" hint="Each upgrade gets one thread there, and whoever is next is mentioned in it.">{(a) => <Select {...a} value={f.channelId ?? ''} onChange={(e) => put({ channelId: e.target.value || null })}><option value="">Nowhere, Catch up only</option>{channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>}</Field>
   </Dialog>

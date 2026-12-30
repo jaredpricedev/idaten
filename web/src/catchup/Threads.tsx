@@ -3,7 +3,7 @@ import { CheckCheck } from 'lucide-react'
 import { api } from '@/api/client'
 import type { ID, ThreadSummary, User } from '@/api/types'
 import { Avatar, Button, cx, Empty, Flag, IconButton, Tabs } from '@/ui'
-import { addUsers, displayName, putMessages, useStore } from '@/state/store'
+import { addUsers, displayName, faceOf, putMessages, useStore } from '@/state/store'
 import { openPanel, usePanel } from '@/state/panel'
 import { on } from '@/state/socket'
 import { full, stamp } from '@/lib/time'
@@ -32,7 +32,7 @@ export function ThreadsView() {
 function ThreadRow({ t }: { t: ThreadSummary }) {
   const root = useStore((s) => s.users[t.root.userId]), last = useStore((s) => (t.lastReply ? s.users[t.lastReply.userId] : undefined)); const open = usePanel((s) => s.panel?.kind === 'thread' && s.panel.rootId === t.root.id); const n = Math.max(t.root.replyCount, 0)
   return <li className={cx('sh-list-row', t.unread > 0 && 'unread', open && 'on')} data-list-row={t.root.id}>{t.mentionCount > 0 && <span className="sh-edge"><Flag count={t.mentionCount} label={`${t.mentionCount} mentions`} /></span>}
-    <Avatar user={root} size={32} /><button className="sh-list-main" data-open-row onClick={() => openPanel({ kind: 'thread', rootId: t.root.id })}>
+    <Avatar {...faceOf(t.root, root)} size={32} /><button className="sh-list-main" data-open-row onClick={() => openPanel({ kind: 'thread', rootId: t.root.id })}>
       <span className="cu-line"><span className="cu-who truncate"><b>{t.root.props?.overrideName || displayName(root)}</b> <span className="cu-where in"><ChannelIcon kind={t.channel.kind} size={13} />{placeName(t.channel)}</span></span><time className="cu-at num" title={full(t.root.lastReplyAt ?? t.root.createdAt)}>{stamp(t.root.lastReplyAt ?? t.root.createdAt)}</time></span>
       <span className="cu-snip one">{plain(t.root)}</span>{t.lastReply && <span className="cu-snip one reply"><b>{t.lastReply.props?.overrideName || displayName(last)}</b> {plain(t.lastReply)}</span>}
       <span className="small muted num">{t.unread ? <b className="sh-list-new">{t.unread > 99 ? '99+' : t.unread} new</b> : null}{t.unread ? ' of ' : ''}{n} {n === 1 ? 'reply' : 'replies'}</span></button>

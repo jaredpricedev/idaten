@@ -134,6 +134,16 @@ type Messages interface {
 	Get(ctx context.Context, viewer *User, id ID) (*Message, error)     // access-checked
 }
 
+// TxMessages is the part of the chat package that joins a caller's transaction, for changes that must land together
+// with rows of the caller's own. App.Messages implements it.
+type TxMessages interface {
+	UpdatePropsTx(ctx context.Context, tx *Tx, id ID, props map[string]any) error
+	// Address puts a message on a person's Catch up and queues a notification saying why: "oncall" or "handover".
+	Address(ctx context.Context, tx *Tx, msg, user ID, why string) error
+	// Unaddress takes it off again and drops the notification if it has not gone yet.
+	Unaddress(ctx context.Context, tx *Tx, msg, user ID) error
+}
+
 // Blobs stores file bytes.
 type Blobs interface {
 	Put(ctx context.Context, key string, r io.Reader, size int64, mime string) error

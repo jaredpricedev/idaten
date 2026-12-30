@@ -11,14 +11,14 @@ import { ErrorBox, Loading, Picker, errText, useLoad } from './common'
 import { AssigneeControl, LinkJira, PriorityControl, StatusControl, TypeIcon, assigneeOptions } from './JiraControls'
 import { fetchDetail, looksLikeJql, patchIssue, searchIssues, transitionIssue, useJira, useJiraStatus } from './jira'
 import { TransitionDialog, type Ask } from './fields'
-import { addFilter, useFilters } from './filters'
+import { CREATED, MINE, addFilter, useFilters } from './filters'
 
 export function JiraSearch() {
   const st = useJiraStatus()
   const [, go] = useLocation(); const query = new URLSearchParams(useSearch()).get('q') ?? ''
   const [text, setText] = useState(query)
   useEffect(() => setText(query), [query])
-  const jql = query || 'assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC'
+  const jql = query || MINE.jql
   const q = useLoad(st?.configured ? jql : null, () => searchIssues(looksLikeJql(jql) ? { jql, limit: 100 } : { q: jql, limit: 100 }))
   const filters = useFilters()
   const submit = () => { const t = text.trim(); if (t === query) void q.reload(); else go('/work/jira' + (t ? '?q=' + encodeURIComponent(t) : '')) }
@@ -29,7 +29,7 @@ export function JiraSearch() {
       <Button type="submit" kind="primary"><Search size={14} aria-hidden />Search</Button>
       {query && <Button onClick={() => { addFilter(query); toast('Search saved. It is listed under My work.') }}><Star size={14} aria-hidden />Save</Button>}
     </form>
-    {filters.length > 0 && <div className="wk-filters" role="group" aria-label="Saved searches">{filters.map((f) => <button key={f.id} type="button" className="wk-filter" aria-pressed={query === f.jql} onClick={() => go('/work/jira?q=' + encodeURIComponent(f.jql))}>{f.name}</button>)}</div>}
+    <div className="wk-filters" role="group" aria-label="Which issues">{[MINE, CREATED, ...filters].map((f) => <button key={f.id} type="button" className="wk-filter" aria-pressed={jql === f.jql} onClick={() => go('/work/jira' + (f === MINE ? '' : '?q=' + encodeURIComponent(f.jql)))}>{f.name}</button>)}</div>
     {st && !st.linked ? <div className="wk-pad"><p>Link your Jira account to search.</p><LinkJira /></div>
       : <Loading q={q} lines={10}>{(list) => <IssueTable list={list} reload={q.reload} />}</Loading>}
   </div>

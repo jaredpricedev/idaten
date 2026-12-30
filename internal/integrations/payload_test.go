@@ -41,12 +41,12 @@ func parse(t *testing.T, ct, body string) *incoming {
 func TestPayloadsFromRealTools(t *testing.T) {
 	am := parse(t, "application/json", alertmanagerFiring)
 	a := am.Attachments[0]
-	if am.Key == "" || am.Resolved || a.Title != "[FIRING 1] KubePodCrashLooping" || a.Color != "#d32f2f" ||
-		!strings.Contains(a.Text, "Pod is crash looping** (pod=api-7f9)") || !strings.Contains(a.Text, "[Runbook](https://runbooks.example/crash)") {
+	if am.Key == "" || am.Resolved || a.Title != "Firing: KubePodCrashLooping" || a.Color != "#d32f2f" ||
+		!strings.Contains(a.Text, "Pod is crash looping** pod api-7f9") || !strings.Contains(a.Text, "[Runbook](https://runbooks.example/crash)") {
 		t.Errorf("alertmanager: %+v", a)
 	}
 	res := parse(t, "application/json", strings.ReplaceAll(alertmanagerFiring, `"status":"firing"`, `"status":"resolved"`))
-	if !res.Resolved || res.Key != am.Key || !strings.HasPrefix(res.Attachments[0].Title, "[RESOLVED]") {
+	if !res.Resolved || res.Key != am.Key || !strings.HasPrefix(res.Attachments[0].Title, "Resolved: ") {
 		t.Errorf("resolved: %+v", res)
 	}
 	if g := parse(t, "application/json", grafanaFiring); g.Username != "Grafana" || !strings.HasPrefix(g.Key, "grafana:") || !strings.Contains(g.Attachments[0].Text, "value=2.4") {

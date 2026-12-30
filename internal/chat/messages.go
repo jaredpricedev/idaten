@@ -42,11 +42,16 @@ func registerMessages(app *core.App) {
 	h("PUT /api/v1/messages/{id}/pin", s.pin)
 	h("DELETE /api/v1/messages/{id}/pin", s.pin)
 	h("POST /api/v1/messages/{id}/ack", s.ack)
+	h("POST /api/v1/messages/{id}/read", s.readMessage)
 	h("POST /api/v1/messages/{id}/reveal", s.reveal)
 	h("POST /api/v1/messages/{id}/forward", s.forward, core.Rate(60))
 	h("PUT /api/v1/messages/{id}/saved", s.save)
 	h("DELETE /api/v1/messages/{id}/saved", s.unsave)
 	h("GET /api/v1/saved", s.saved)
+	h("PUT /api/v1/messages/{id}/mark", s.mark, core.Rate(60))
+	h("DELETE /api/v1/messages/{id}/mark", s.unmark, core.Rate(60))
+	h("GET /api/v1/channels/{id}/marks", s.marks)
+	h("POST /api/v1/messages/move", s.move, core.Rate(30))
 	registerThreads(s)
 	registerSearch(s)
 	registerCatchUp(s)
@@ -168,10 +173,11 @@ func (s *messages) post(c *core.Ctx) error {
 		return err
 	}
 	// Access is checked before the idempotency lookup, so a client id never answers for a channel the caller cannot use.
-	if _, err := s.app.CanPost(c.Context(), c.User, ch); err != nil {
+	x, err := s.app.CanPost(c.Context(), c.User, ch)
+	if err != nil {
 		return err
 	}
-	m, err := s.Post(c.Context(), c.User, core.PostInput{ChannelID: ch, RootID: in.RootID, Body: in.Body, FileIDs: in.FileIDs, Priority: in.Priority,
+	m, err := s.postTo(c.Context(), c.User, &x.Channel, core.PostInput{ChannelID: ch, RootID: in.RootID, Body: in.Body, FileIDs: in.FileIDs, Priority: in.Priority,
 		AckRequested: in.AckRequested, Persistent: in.Persistent, BurnSeconds: in.BurnSeconds, ClientID: in.ClientID, Broadcast: in.Broadcast, Props: callerProps(c.User, in.Props)})
 	if err != nil {
 		return err
@@ -421,7 +427,7 @@ func (s *messages) reveal(c *core.Ctx) error {
 		return err
 	}
 	if m.BurnSeconds == nil {
-		return core.BadRequest("That is not a burn-on-read message.")
+		return core.BadRequest("That message does not disappear after reading.")
 	}
 	gone := &core.Error{Status: 410, Code: "burned", Msg: "This message has burned and can no longer be read."}
 	if m.DeletedAt != nil || (m.ExpiresAt != nil && !m.ExpiresAt.After(time.Now())) {
@@ -471,11 +477,11 @@ func (s *messages) forward(c *core.Ctx) error {
 	case m.DeletedAt != nil:
 		return core.Conflict("That message was deleted.")
 	case m.BurnSeconds != nil:
-		return core.Forbidden("Burn-on-read messages cannot be forwarded.")
+		return core.Forbidden("Messages that disappear after reading cannot be forwarded.")
 	case m.Kind == "system":
 		return core.BadRequest("System messages cannot be forwarded.")
 	}
-	if src.Channel.ID != dst.Channel.ID && (src.Channel.Policy != nil || (src.Channel.Classification != "" && src.Channel.Classification != dst.Channel.Classification)) {
+	if !mayLeave(&src.Channel, &dst.Channel) {
 		s.app.Audit(c, "message.forward", "message", id.String(), map[string]any{"from": src.Channel.ID, "to": dst.Channel.ID}, "denied")
 		return core.Forbidden("This channel is marked or access restricted, so its messages cannot be forwarded to a channel with a different marking or rule.")
 	}

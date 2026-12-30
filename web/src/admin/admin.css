@@ -57,7 +57,7 @@
 .adm-health li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: 5px 0; border-bottom: 1px solid var(--line); font-size: var(--t-sm); }
 .adm-health strong { min-width: 110px; }
 .adm-health li > span:last-child { flex: 1 1 140px; min-width: 0; }
-.adm-health .ok svg { color: var(--ok); } .adm-health .bad { color: var(--danger); }
+.adm-health .ok svg { color: var(--ok); } .adm-health .off { color: var(--ink-2); } .adm-health .bad { color: var(--danger); }
 .adm-chart { margin: 0; max-width: 760px; }
 .adm-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
 .adm-chart text { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }

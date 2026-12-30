@@ -85,8 +85,8 @@ func registerPeople(app *core.App) {
 					return err
 				}
 				where = append(where, `u.deactivated_at IS NULL AND NOT EXISTS(SELECT 1 FROM channel_members x WHERE x.user_id=u.id AND x.channel_id=`+arg(id)+`)`)
-				if team := x.Channel.TeamID; !team.IsZero() {
-					where = append(where, `EXISTS(SELECT 1 FROM team_members x WHERE x.user_id=u.id AND x.team_id=`+arg(team)+`)`)
+				if ch := x.Channel; !ch.Direct() {
+					where = append(where, `EXISTS(SELECT 1 FROM team_members x WHERE x.user_id=u.id AND x.team_id=ANY(`+arg(append(ch.SharedWith, ch.TeamID))+`))`)
 				}
 			}
 		}

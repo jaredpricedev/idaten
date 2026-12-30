@@ -73,7 +73,7 @@ export function Avatar({ user, size = 36, presence, src }: { user?: Pick<User, '
   const name = user?.displayName || user?.username || '?'
   const url = src ?? (user?.avatarFileId ? `/api/v1/users/${user.id}/avatar?v=${user.avatarFileId}` : '')
   useEffect(() => setBad(false), [url])
-  let h = 0; for (const c of user?.id ?? name) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  let h = 0x811c9dc5; for (const c of user?.id ?? name) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193); h = (h ^ (h >>> 16)) >>> 0 // ids share a long prefix, so mix it all
   const words = name.trim().split(/[\s._-]+/); const initials = ((words[0]?.[0] ?? '') + (words.length > 1 ? words.at(-1)![0] : '')).toUpperCase()
   return <span className="avatar" style={{ ['--sz' as string]: size + 'px', background: HUES[h % HUES.length] }} aria-hidden>{url && !bad ? <img src={url} alt="" loading="lazy" onError={() => setBad(true)} /> : initials}{presence && <span className={'presence ' + presence} />}</span>
 }

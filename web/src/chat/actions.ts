@@ -6,10 +6,10 @@ import { copyText, plainText, userByName } from '@/lib/markdown'
 import { clock, dayName } from '@/lib/time'
 import { openPanel } from '@/state/panel'
 import { on } from '@/state/socket'
-import { addUsers, deleteMessage, get, markUnread, react, saveMessage, set, type LocalMessage } from '@/state/store'
+import { addUsers, deleteMessage, get, markUnread, putMessages, react, saveMessage, set, type LocalMessage } from '@/state/store'
 import { ask, toast } from '@/ui'
 
-export const fail = (e: unknown) => toast((e as Error)?.message || 'Something went wrong. Try again.', { error: true })
+export const fail = (e: unknown) => toast((e as Error)?.message || 'That did not work. Try again.', { error: true })
 export const patchMessage = (id: ID, p: Partial<LocalMessage>) => set((s) => (s.messages[id] ? { messages: { ...s.messages, [id]: { ...s.messages[id], ...p } } } : {}))
 
 /** Start the channel's call, or join the one that is running. The call dock owns everything after this. */
@@ -34,6 +34,12 @@ export async function togglePin(m: Message) {
   const on = !m.pinnedAt; patchMessage(m.id, { pinnedAt: on ? new Date().toISOString() : null })
   try { await (on ? api.put : api.del)(`/messages/${m.id}/pin`) } catch (e) { patchMessage(m.id, { pinnedAt: m.pinnedAt }); fail(e) }
 }
+export async function setMark(m: Message, kind: 'decision' | 'answer' | null, ended = false) {
+  const said = { decision: ended ? 'Marked as an earlier decision.' : 'Marked as a decision.', answer: 'Marked as the answer.' }
+  try { const r = await (kind ? api.put<Message>(`/messages/${m.id}/mark`, { kind, ended }) : api.del<Message>(`/messages/${m.id}/mark`)); putMessages([r]); toast(kind ? said[kind] : 'Mark removed.', kind ? { action: { label: 'Show the list', run: () => openPanel({ kind: 'channel', channelId: m.channelId, tab: 'decisions' }) } } : {}) } catch (e) { fail(e) }
+}
+/** Muster keeps some messages up to date where they are, so they cannot move. */
+export const canMove = (m: Message, c?: MyChannel) => ['user', 'bot', 'jira'].includes(m.kind) && !m.deletedAt && !m.burnSeconds && !isWaiting(m) && !m.props.runId && !m.props.upgradeId && !m.props.callId && !!c?.role && !c.archivedAt && (isMine(m) || !!c.canManage)
 export async function remove(m: Message) {
   const text = plainText(m.body).split('\n')[0].slice(0, 140)
   if (!(await ask({ title: 'Delete this message?', body: text ? `“${text}” is removed for everyone.` : 'It is removed for everyone, with its files.', action: 'Delete message', danger: true }))) return
