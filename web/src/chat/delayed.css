@@ -1,0 +1,14 @@
+.send-holds { position: fixed; z-index: 48; left: 50%; bottom: max(104px, env(safe-area-inset-bottom)); translate: -50% 0; display: grid; gap: var(--s2); justify-items: center; width: min(460px, calc(100vw - 20px)); max-height: 50dvh; overflow: auto; pointer-events: none; }
+.send-hold { display: flex; align-items: center; gap: 8px; background: var(--ink); color: var(--surface); font-size: var(--t-sm); pointer-events: auto; border-radius: var(--r2); padding: 5px 8px 5px 14px; width: 100%; min-width: 0; }
+.send-hold time { margin-left: auto; min-width: 2em; text-align: right; }
+.send-hold button { flex: none; font-weight: 650; display: inline-flex; gap: 4px; align-items: center; min-height: 36px; white-space: nowrap; padding-inline: 7px; border: none; border-radius: var(--r1); background: transparent; color: inherit; cursor: pointer; }
+.send-hold button:last-child { color: var(--ink); background: var(--surface); }
+.send-hold button:focus-visible { outline-color: var(--surface); outline-offset: 1px; }
+.send-hold button:hover { text-decoration: underline; }
+@media (max-width: 440px) {
+  .send-holds { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .send-hold { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; padding: 10px; }
+  .send-hold span { grid-column: 1 / -1; grid-row: 1; margin-right: 42px; }
+  .send-hold time { grid-column: 2; grid-row: 1; }
+  .send-hold button { min-height: 40px; justify-content: center; }
+}

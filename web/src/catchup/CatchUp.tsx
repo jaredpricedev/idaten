@@ -1,9 +1,10 @@
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useSearch } from 'wouter'
 import { create } from 'zustand'
-import { ArrowLeft, Check, CheckCheck, Hash, ListChecks, Lock, Milestone, SquareKanban, Undo2, Users } from 'lucide-react'
+import { Bookmark, BookmarkCheck, ArrowLeft, Check, CheckCheck, CircleCheckBig, Hash, ListChecks, Lock, MessagesSquare, Milestone, SquareKanban, Undo2, Users } from 'lucide-react'
 import type { CatchUpItem, Channel, ID } from '@/api/types'
 import { Avatar, Button, cx, IconButton } from '@/ui'
+import { Landscape } from '@/ui/Landscape'
 import { channelTitle, displayName, faceOf, get, refreshCatchUp, useShared, useStore } from '@/state/store'
 import { MOST_EDITS } from '@/state/changes'
 import { ago, clock, dayName, daysAgo, full, stamp } from '@/lib/time'
@@ -13,8 +14,10 @@ import { fail, Failed, typing, useLoad, useMedia, Wait } from '@/shell/hooks'
 import { go, sawCatchUp, useNav } from '@/shell/nav'
 import { FirstRun, useFirstRun } from '@/shell/FirstRun'
 import { Changes } from '@/chat/Changed'
+import { toggleSaved } from '@/chat/actions'
+import { FollowUp } from '@/chat/FollowUp'
 import { Context, type Around } from './Context'
-import { acknowledge, arrive, channelOf, clearFrom, currentRows, done, hasMessage, move, onlyChanged, rowsOf, select, undo, useQueue, type Row } from './queue'
+import { acknowledge, arrive, channelOf, clearFrom, currentRows, done, hasMessage, move, onlyChanged, rowsOf, select, undo, useQueue, useReviewed, type Row } from './queue'
 import { plain } from './text'
 
 const UpgradeEmbed = lazy(() => import('@/work').then((m) => ({ default: m.UpgradeEmbed as (p: { id: ID }) => ReactNode })))
@@ -27,7 +30,20 @@ export function CatchUpView() {
   const rows = rowsOf(data, gone, get().channels); const items = rows.filter((r) => r.kind === 'item'), chans = rows.filter((r) => r.kind === 'channel'); const cur = rows.find((r) => r.key === at) ?? rows[0]
   useEffect(() => { if (cur && cur.key !== at) select(cur.key); if (data && !rows.length && open) setOpen(false) }, [cur?.key, at, rows.length]) // eslint-disable-line react-hooks/exhaustive-deps
   const list = useRef<HTMLDivElement>(null); const first = useFirstRun(), hasUndo = useQueueHasUndo()
-  useEffect(() => { list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }) }, [cur?.key])
+  const wasOpen = useRef(open), returnFocus = useRef(false)
+  const focusCurrent = () => {
+    const row = list.current?.querySelector<HTMLElement>('[aria-current="true"] .cu-main')
+    const target = row ?? list.current?.querySelector<HTMLElement>('.cu-clear h2')
+    target?.focus({ preventScroll: true })
+  }
+  useEffect(() => {
+    const returning = wasOpen.current && !open
+    wasOpen.current = open
+    if (open && !wide) return
+    if (returning || returnFocus.current) focusCurrent()
+    returnFocus.current = false
+    list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [cur?.key, open, wide])
   // Opening it, or doing anything in it, ends the sidebar's pointer to it. Landing here at sign-in does not.
   const shownList = !!data && !(first && !items.length)
   useEffect(() => { if (shownList && !history.state?.landed) sawCatchUp() }, [shownList])
@@ -35,14 +51,24 @@ export function CatchUpView() {
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || typing(e) || (e.target as HTMLElement).closest('.ctx-list [data-row], .panel') || ((e.target as HTMLElement).closest('.side') && e.key.length > 1)) return
-      const l = currentRows(), r = l.find((x) => x.key === useQueue.getState().at) ?? l[0]; const onButton = (e.target as HTMLElement).closest('button, a') && !(e.target as HTMLElement).closest('.cu-row')
+      const l = currentRows(), r = l.find((x) => x.key === useQueue.getState().at) ?? l[0]
+      const target = e.target as HTMLElement
+      const onButton = target.closest('button, a') && !(wide && target.closest('.cu-main'))
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; const act: Record<string, () => void> = { j: () => move(1), k: () => move(-1), ArrowDown: () => move(1), ArrowUp: () => move(-1), u: () => void undo(), Home: () => l[0] && select(l[0].key), End: () => l.length && select(l.at(-1)!.key) }
       if (r) Object.assign(act, { e: () => (e.shiftKey ? void clearFrom(r.key) : void done(r)), a: () => void acknowledge(r), r: () => { if (!wide) setOpen(true); setTimeout(() => document.querySelector<HTMLElement>('.ctx-reply textarea')?.focus(), wide ? 0 : 60) }, ...(onButton ? {} : { Enter: () => openRow(r) }) })
-      if (act[k]) { e.preventDefault(); sawCatchUp(); act[k]() }
+      if (act[k]) {
+        e.preventDefault()
+        if (e.repeat && ['a', 'e', 'u'].includes(k)) return
+        sawCatchUp()
+        const before = useQueue.getState().at
+        act[k]()
+        // Keep keyboard focus on the entry the next Enter will open.
+        returnFocus.current = before !== useQueue.getState().at && (wide || !open)
+      }
     }
     addEventListener('keydown', f); return () => removeEventListener('keydown', f)
-  }, [wide, setOpen])
-  const back = () => { (document.activeElement as HTMLElement | null)?.blur?.(); list.current?.focus({ preventScroll: true }) }
+  }, [wide, open, setOpen])
+  const back = () => wide ? focusCurrent() : setOpen(false)
   const n = items.length, changed = chans.filter(onlyChanged).length, heading = !changed ? 'Unread channels' : changed < chans.length ? 'Unread or changed channels' : 'Changed since you read them'
   if (first && data && !n) return <><header className="view-head"><h1 className="grow">Get started</h1></header><FirstRun /></>
   return <div className="cu" onPointerDown={sawCatchUp} data-open={(open && !wide) || undefined} data-clear={(!!data && !rows.length) || undefined}>
@@ -56,8 +82,21 @@ export function CatchUpView() {
             <ul>{chans.map((r) => <Entry key={r.key} r={r} on={cur?.key === r.key} pick={() => { select(r.key); if (!wide) setOpen(true) }} />)}</ul></section>}
         </>}
       </div>
+      {wide && cur && <Shortcuts r={cur} />}
     </div>
     {(wide || open) && (!data || rows.length > 0) && <div className="cu-right">{cur && data ? <Detail key={cur.key} r={cur} back={wide ? undefined : () => setOpen(false)} onEscape={back} /> : null}</div>}
+  </div>
+}
+function Shortcuts({ r }: { r: Row }) {
+  const item = r.kind === 'item' ? r.item : null
+  const ch = channelOf(r)
+  const canReply = useStore((s) => !!ch && s.channels[ch]?.canPost)
+  const doneLabel = r.kind === 'item' ? 'Done' : onlyChanged(r) ? 'Mark seen' : 'Mark read'
+  return <div className="cu-keys">
+    <span><kbd>J</kbd><kbd>K</kbd> Move</span>
+    {item && hasMessage(item) && !!(item.message.rootId || item.message.replyCount) ? <span className="cu-key-open"><kbd>Space</kbd> Peek</span> : <span className="cu-key-open"><kbd>Enter</kbd> Open</span>}
+    {canReply && !onlyChanged(r) && <span><kbd>R</kbd> Reply</span>}
+    {item?.type === 'ack' ? <span><kbd>A</kbd> Acknowledge</span> : item?.type !== 'upgrade' && <span><kbd>E</kbd> {doneLabel}</span>}
   </div>
 }
 const useQueueHasUndo = () => useQueue((s) => s.undo.length > 0)
@@ -129,7 +168,8 @@ function describe(r: Row): { who: string; does: string; where?: ReactNode; text:
 function Entry({ r, on, pick }: { r: Row; on: boolean; pick: () => void }) {
   const u = useStore((s) => { const id = r.kind === 'item' && hasMessage(r.item) ? r.item.message.userId : r.kind === 'channel' ? r.latest?.userId : null; return id ? s.users[id] : undefined }); void u; const d = describe(r); const item = r.kind === 'item' ? r.item : null; const urgent = item && hasMessage(item) && item.message.priority
   const c = useStore((s) => (r.kind === 'channel' ? s.channels[r.channelId] : undefined))
-  return <li className={cx('cu-row', r.kind === 'item' && 'owed', on && 'on')} aria-current={on || undefined}>
+  return <li className={cx('cu-row', r.kind === 'item' && 'owed', on && 'on')} aria-current={on || undefined}
+    onFocus={(e) => { if (!on && e.target.matches(':focus-visible')) select(r.key) }}>
     <button className="cu-main" onClick={pick} onDoubleClick={() => openRow(r)}>
       <span className="cu-face">{item && hasMessage(item) ? <Avatar {...faceOf(item.message, u)} size={32} presence={item.channel.kind === 'dm' ? u?.presence : undefined} /> : c ? <ChannelIcon kind={c.kind} size={18} /> : item?.type === 'upgrade' ? <Milestone size={18} aria-hidden /> : item?.type === 'card' ? <SquareKanban size={18} aria-hidden /> : <ListChecks size={18} aria-hidden />}{c?.kind === 'dm' && <Avatar user={get().users[c.memberIds.find((i) => i !== get().me?.id) ?? '']} size={26} />}</span>
       <span className="cu-text"><span className="cu-line"><span className="cu-who truncate"><b>{d.who}</b>{d.does && <span className="muted"> {d.does}</span>}</span>{c && c.edited > 0 && <span className="cu-changed num">{c.edited >= MOST_EDITS ? c.edited + '+' : c.edited} changed</span>}{c && c.unread > 0 && !onlyChanged(r) && <span className="cu-n num">{c.unread > 99 ? '99+' : c.unread}<span className="sr"> unread</span></span>}{d.at && <time className="cu-at num" dateTime={d.at} title={full(d.at)}>{stamp(d.at)}</time>}</span>
@@ -140,21 +180,76 @@ function Entry({ r, on, pick }: { r: Row; on: boolean; pick: () => void }) {
   </li>
 }
 
-/** Zero. The mast stands, the flag is down. */
+function Reviewed() {
+  const history = useReviewed()
+  const channels = useStore((s) => s.channels), user = useStore((s) => s.me?.id)
+  const rows = history.rows.filter((r) => channels[r.channelId]?.role)
+  if (history.user !== user || !rows.length) return null
+  return <details className="cu-reviewed">
+    <summary>Reviewed this session ({rows.length})</summary>
+    {rows.map((row) => <button className="sh-pick" key={row.id} onClick={() => go('/m/' + row.id)}>
+      <Check size={15} aria-hidden />{channelTitle(channels[row.channelId])}
+      <span className="small muted">Open message</span>
+    </button>)}
+  </details>
+}
+
 function Clear({ rest }: { rest: number }) {
   const fresh = useStore((s) => !s.me?.isGuest && Object.values(s.channels).filter((c) => c.teamId).length < 2)
-  return <div className="cu-clear"><svg viewBox="0 0 64 96" width="56" height="84" aria-hidden><circle cx="16" cy="5" r="3" /><path d="M16 9v79M6 88h52" /><path className="cu-folded" d="M24 82V58l26 24z" /></svg><div><h2>Nothing is waiting on you</h2><p className="muted">{rest ? 'There is more to read below when you have time.' : 'You have read everything.'}</p>{fresh && <div className="row"><Button onClick={() => openDialog({ kind: 'channel-browse' })}>Browse channels</Button><Button onClick={showAround}>Show me around</Button></div>}</div></div>
+  return <div className="cu-clear">
+    {!rest && <Landscape scene="harbour" />}
+    {!rest && <CircleCheckBig className="cu-medal" size={32} aria-hidden />}
+    <h2 tabIndex={-1}>Nothing is waiting on you</h2>
+    <p className="muted">{rest ? 'There is more to read below when you have time.' : 'You have read everything.'}</p>
+    {!rest && <div className="row">
+      {fresh ? <><Button onClick={() => openDialog({ kind: 'channel-browse' })}>Browse channels</Button><Button onClick={showAround}>Show me around</Button></>
+        : <><Button onClick={() => openDialog({ kind: 'switcher' })}>Find a conversation</Button><Button kind="quiet" onClick={() => go('/saved')}>View saved</Button></>}
+    </div>}
+    {!rest && <Reviewed />}
+  </div>
 }
 
 function Detail({ r, back, onEscape }: { r: Row; back?: () => void; onEscape: () => void }) {
   const d = describe(r); const i = r.kind === 'item' ? r.item : null; const m = i && hasMessage(i) ? i.message : r.kind === 'channel' ? r.latest : null; const ch = r.kind === 'channel' ? r.channelId : i && hasMessage(i) ? i.channel.id : null
   const c = useStore((s) => (ch ? s.channels[ch] : undefined)); const inThread = !!m?.rootId; const kind = c?.kind
-  const around: Around | null = m && ch ? { channelId: ch, rootId: m.rootId, seq: m.seq, messageId: m.id, replyTo: m.rootId ?? (r.kind === 'channel' || kind === 'dm' || kind === 'group' ? null : m.id) } : null
-  const title = c ? (inThread ? `Thread in ${channelTitle(c)}` : channelTitle(c)) : d.who
+  // Put the instructions beside an acknowledgement request without marking the thread read.
+  const [switched, switchView] = useState(false), [peeking, peek] = useState(false)
+  const live = useStore((s) => m && s.messages[m.id]) ?? m
+  const root = useStore((s) => m?.rootId && s.messages[m.rootId])
+  const canPeek = !!(inThread || (live?.replyCount && c?.teamId))
+  const showThread = canPeek && ((inThread || i?.type === 'ack') !== (switched !== peeking))
+  const canSave = !!live && !live.burnSeconds && !live.burned && !live.deletedAt && live.kind === 'user'
+  const save = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    function hold(e: KeyboardEvent) {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || typing(e) || e.isComposing) return
+      const el = e.target as HTMLElement
+      if (el.closest('.side, .panel, .ctx-list [data-row], a, button:not(.cu-main)')) return
+      if (e.key === ' ' && canPeek) { e.preventDefault(); if (!e.repeat) peek(true) }
+      if (e.key.toLowerCase() === 's' && canSave) { e.preventDefault(); if (!e.repeat) save.current?.click() }
+    }
+    const stop = () => peek(false)
+    const release = (e: KeyboardEvent) => { if (e.key === ' ') stop() }
+    addEventListener('keydown', hold); addEventListener('keyup', release); addEventListener('blur', stop)
+    return () => { removeEventListener('keydown', hold); removeEventListener('keyup', release); removeEventListener('blur', stop) }
+  }, [canPeek, canSave])
+  const around: Around | null = m && ch ? { channelId: ch, rootId: showThread ? m.rootId ?? m.id : null, seq: !showThread && root ? root.seq : m.seq, messageId: !showThread && inThread ? m.rootId : m.id, replyTo: m.rootId ?? (r.kind === 'channel' || kind === 'dm' || kind === 'group' ? null : m.id) } : null
+  const title = c ? (showThread ? `Thread in ${channelTitle(c)}` : channelTitle(c)) : d.who
   return <>
-    <header className="view-head">{back && <IconButton label="Back to the list" onClick={back}><ArrowLeft size={18} /></IconButton>}<h2 className="grow truncate">{kind && !inThread && <ChannelIcon kind={kind} size={16} />}{title}</h2>
+    <header className="view-head">{back && <IconButton label="Back to the list" onClick={back}><ArrowLeft size={18} /></IconButton>}<h2 className="grow truncate">{kind && !showThread && <ChannelIcon kind={kind} size={16} />}{title}</h2>
+      {c?.teamId && <Landscape place={c.id} />}
+      {canPeek && <IconButton label={showThread ? 'Show channel context' : 'Show thread'} side="bottom" shortcut="Space" onClick={() => { switchView(!switched); peek(false) }}>
+        {showThread ? <Hash size={17} /> : <MessagesSquare size={17} />}
+      </IconButton>}
       <Button small kind="quiet" onClick={() => openRow(r)} title="Enter">Open</Button>
       {i?.type !== 'ack' && i?.type !== 'upgrade' && <Button small kind="primary" title="E" onClick={() => void done(r)}><Check size={15} aria-hidden />{onlyChanged(r) ? 'Mark as seen' : r.kind === 'channel' ? 'Mark read' : 'Done'}</Button>}</header>
+    {c?.teamId && <Landscape place={c.id} banner />}
+    {canSave && live && <div className="cu-tools">
+      <FollowUp message={live} />
+      <button ref={save} className="btn quiet sm" type="button" aria-pressed={!!live.saved} title="Save for later (S)" onClick={(e) => void toggleSaved(live, e.currentTarget)}>
+        {live.saved ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}{live.saved ? 'Saved' : 'Save'}
+      </button>
+    </div>}
     {around ? <Context around={around} onEscape={onEscape} onSent={i?.type === 'ack' ? undefined : () => void done(r, 'Replied and cleared.').catch(fail)} />
       : i?.type === 'task' ? <div className="cu-embed"><Suspense fallback={<Wait />}><RunPanel runId={i.runId} /></Suspense></div>
       : i?.type === 'upgrade' ? <div className="cu-embed"><Suspense fallback={<Wait />}><UpgradeEmbed id={i.upgradeId} /></Suspense></div>

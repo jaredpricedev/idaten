@@ -8,6 +8,7 @@ import { openPanel, usePanel } from '@/state/panel'
 import { on } from '@/state/socket'
 import { addUsers, deleteMessage, get, markUnread, putMessages, react, saveMessage, set, type LocalMessage } from '@/state/store'
 import { ask, toast } from '@/ui'
+import { bookmarkFrom } from '@/ui/UltraMotion'
 
 export const fail = (e: unknown) => toast((e as Error)?.message || 'That did not work. Try again.', { error: true })
 export const patchMessage = (id: ID, p: Partial<LocalMessage>) => set((s) => (s.messages[id] ? { messages: { ...s.messages, [id]: { ...s.messages[id], ...p } } } : {}))
@@ -28,7 +29,10 @@ export function canEdit(m: Message) {
 export const canDelete = (m: Message, c?: MyChannel) => !m.deletedAt && !isWaiting(m) && !c?.archivedAt && (isMine(m) || !!c?.canManage)
 
 export const toggleReaction = (id: ID, emoji: string) => { const m = get().messages[id]; if (m) react(m, emoji).catch(fail) }
-export async function toggleSaved(m: Message) { try { await saveMessage(m, !m.saved); toast(m.saved ? 'Removed from saved.' : 'Saved for later.') } catch (e) { fail(e) } }
+export async function toggleSaved(m: Message, source?: HTMLElement) {
+  const fly = m.saved ? undefined : bookmarkFrom(m.id, source)
+  try { await saveMessage(m, !m.saved); fly?.(); toast(m.saved ? 'Removed from saved.' : 'Saved for later.') } catch (e) { fail(e) }
+}
 export async function remind(m: Message, at: Date) { try { await saveMessage(m, true, at.toISOString()); toast(`Reminder set for ${whenText(at)}.`) } catch (e) { fail(e) } }
 export async function togglePin(m: Message) {
   const on = !m.pinnedAt; patchMessage(m.id, { pinnedAt: on ? new Date().toISOString() : null })
@@ -46,8 +50,14 @@ export async function remove(m: Message) {
   try { await deleteMessage(m.id) } catch (e) { fail(e) }
 }
 export async function acknowledge(m: Message) {
-  const me = get().me!.id; patchMessage(m.id, { acks: [...m.acks, { userId: me, at: new Date().toISOString() }] })
-  try { await api.post(`/messages/${m.id}/ack`) } catch (e) { patchMessage(m.id, { acks: get().messages[m.id]?.acks.filter((a) => a.userId !== me) ?? [] }); fail(e) }
+  const me = get().me!.id
+  try {
+    await api.post(`/messages/${m.id}/ack`)
+    // The socket may already have supplied the server's timestamp and other readers' acknowledgements.
+    const acks = get().messages[m.id]?.acks
+    if (acks && !acks.some((a) => a.userId === me)) patchMessage(m.id, { acks: [...acks, { userId: me, at: new Date().toISOString() }] })
+    toast('Acknowledged.', { success: true })
+  } catch (e) { fail(e) }
 }
 
 /** Channels marked unread by hand stay unread until the person leaves them. */

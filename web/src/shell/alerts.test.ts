@@ -5,7 +5,7 @@ import source from '../../public/sw.js?raw'
 import type { AlertState } from '@/api/types'
 
 vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
-const { actionFor, covered } = await import('./notify')
+const { actionFor, covered, acceptsNotification, extraOnCall } = await import('./notify')
 const { lasted, outcome } = await import('@/chat/AlertBar')
 
 type Shown = { title: string; body: string; tag: string; data: Record<string, unknown>; actions?: { action: string }[] }
@@ -18,6 +18,24 @@ function worker(fetcher: (url: string, init?: RequestInit) => Promise<unknown>) 
 }
 const message = { userId: 'u', channelId: 'c', body: 'Deploy is waiting on you', props: {}, files: [] }
 const answer = (body: unknown, status = 200) => ({ ok: status < 300, status, json: async () => body })
+
+describe('desktop focus profiles', () => {
+  const post = { priority: '' as const, persistent: false, ackRequested: false, props: {} }
+  const alert = { ...post, props: { alert: { state: 'firing' as const, owner: null, takenAt: null, firstTakenAt: null, firedAt: '', resolvedAt: null } } }
+  it('filters only routine alerts in Deep Work', () => {
+    expect(acceptsNotification(undefined, post)).toBe(true)
+    expect(acceptsNotification('available', post)).toBe(true)
+    expect(acceptsNotification('deep', post)).toBe(false)
+    for (const m of [alert, { ...post, priority: 'urgent' as const }, { ...post, ackRequested: true }, { ...post, persistent: true }]) expect(acceptsNotification('deep', m)).toBe(true)
+  })
+  it('adds urgent messages and firing alerts only in unmuted channels while On Call', () => {
+    expect(extraOnCall('on-call', alert, false)).toBe(true)
+    expect(extraOnCall('on-call', { ...post, priority: 'urgent' }, false)).toBe(true)
+    expect(extraOnCall('on-call', { ...post, ackRequested: true }, false)).toBe(false)
+    expect(extraOnCall('on-call', alert, true)).toBe(false)
+    expect(extraOnCall('available', alert, false)).toBe(false)
+  })
+})
 
 describe('service worker', () => {
   let calls: [string, RequestInit | undefined][]

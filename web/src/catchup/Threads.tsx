@@ -3,6 +3,7 @@ import { CheckCheck } from 'lucide-react'
 import { api } from '@/api/client'
 import type { ID, ThreadSummary, User } from '@/api/types'
 import { Avatar, Button, cx, Empty, Flag, IconButton, Tabs } from '@/ui'
+import { Landscape } from '@/ui/Landscape'
 import { addUsers, displayName, faceOf, putMessages, useStore } from '@/state/store'
 import { openPanel, usePanel } from '@/state/panel'
 import { on } from '@/state/socket'
@@ -26,7 +27,7 @@ export function ThreadsView() {
   return <Page title="Threads" actions={l.data?.items.some((t) => t.unread) && <Button small kind="quiet" busy={busy} onClick={() => void all()}><CheckCheck size={15} aria-hidden />Mark all read</Button>}>
     <div className="sh-list-tabs"><Tabs label="Threads" value={tab} onChange={setTab} items={[{ id: 'unread', label: 'Unread' }, { id: 'all', label: 'All' }]} /></div>
     <div ref={box}><Load from={l}>{(d) => d.items.length ? <ul className="sh-list">{d.items.map((t) => <ThreadRow key={t.root.id} t={t} />)}{d.nextCursor && <li className="sh-list-more"><Button onClick={() => void more()}>Show more</Button></li>}</ul>
-      : tab === 'unread' ? <Empty title="No unread threads" action={<Button onClick={() => setTab('all')}>Show all threads</Button>}>New replies in threads you follow appear here.</Empty> : <Empty title="You follow no threads yet">You follow a thread when you reply in it, are mentioned in it, or choose Follow the thread from a message’s menu.</Empty>}</Load></div>
+      : tab === 'unread' ? <Empty illustration={<Landscape scene="valley" />} title="No unread threads" action={<Button onClick={() => setTab('all')}>Show all threads</Button>}>New replies in threads you follow appear here.</Empty> : <Empty illustration={<Landscape scene="valley" />} title="You follow no threads yet">You follow a thread when you reply in it, are mentioned in it, or choose Follow the thread from a message’s menu.</Empty>}</Load></div>
   </Page>
 }
 function ThreadRow({ t }: { t: ThreadSummary }) {

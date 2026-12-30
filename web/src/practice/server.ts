@@ -4,6 +4,8 @@
 import { Failure } from '@/api/client'
 import type { AlertState, Board, Card, Channel, FileInfo, ID, JiraIssue, JiraIssueDetail, Me, Message, MessagePage, MyChannel, Page, Playbook, PublicSettings, Run, RunDetail, RunningVersion, Scheduled, SidebarSection, Team, ThreadSummary, Upgrade, UpgradeEvent, UpgradeStep, User } from '@/api/types'
 import { emit } from '@/state/socket'
+import type { Shift } from '@/work/shift'
+import { practiceShift } from './shift'
 import { CHANNELS, KEY, PEOPLE, SAID, TEAM, WORK, id } from './ids'
 
 type Query = Record<string, unknown>
@@ -40,7 +42,12 @@ export function create({ me: who, settings, live }: Options) {
   say(t0 - 2 * DAY, fresh(), CHANNELS.random, D, 'The coffee machine on the second floor works again.', { reactions: [{ emoji: 'tada', userIds: [A, B] }] })
   say(t0 - 27 * HOUR, fresh(), CHANNELS.network, B, 'The firewall change for the lab network is done.')
   const early = t0 - 26 * HOUR
-  say(early, fresh(), CHANNELS.alerts, PEOPLE.alerts, '', fromAlerts('NodeDiskFilling', 'worker-3 has 8% of its disk left.', '#8f5200', alert(early, { state: 'resolved', owner: B, takenAt: iso(early + 4 * MIN), firstTakenAt: iso(early + 4 * MIN), resolvedAt: iso(early + 38 * MIN) })))
+  const disk = say(early, fresh(), CHANNELS.alerts, PEOPLE.alerts, '', fromAlerts('NodeDiskFilling', 'worker-3 has 8% of its disk left.', '#8f5200', alert(early, { state: 'resolved', owner: B, takenAt: iso(early + 12 * MIN), firstTakenAt: iso(early + 4 * MIN), resolvedAt: iso(early + 38 * MIN) })))
+  const owners: Shift['changes'] = [
+    { messageId: disk.id, at: iso(early + 12 * MIN), actorId: A, action: 'handed', userId: B },
+    { messageId: disk.id, at: iso(early + 4 * MIN), actorId: A, action: 'took', userId: A },
+  ]
+  say(early + 17 * MIN, fresh(), CHANNELS.alerts, B, 'Drain worker-3 before expanding the disk.', { props: { mark: { kind: 'decision', by: B, at: iso(early + 18 * MIN) } } })
   say(t0 - 25 * HOUR, SAID.stay, CHANNELS.upgrades, C, 'We stay on Kubernetes 1.34 in prod until the new Cilium is out of beta. 1.35 goes to dev only.')
   say(t0 - 24 * HOUR, SAID.downtime, CHANNELS.upgrades, ME, 'Does the 18.4.3 stop need downtime?')
   say(t0 - 5 * HOUR, fresh(), CHANNELS.help, A, 'Backups of the test cluster finished at 03:12, all of them.', { files: [file('restore-report.pdf', 'application/pdf', 184_320)] })
@@ -48,7 +55,7 @@ export function create({ me: who, settings, live }: Options) {
   say(t0 - 3.8 * HOUR, id(1003), CHANNELS.help, C, 'The old one, I think.', { rootId: SAID.runners })
   say(t0 - 3.5 * HOUR, SAID.answer, CHANNELS.help, A, '`runners-b`, since Monday. The old pool goes away on Friday.', { rootId: SAID.runners })
   say(t0 - 3 * HOUR, SAID.plan, CHANNELS.incidents, A, '@channel The ingress controller image has a serious flaw. Please confirm that you have read the plan in this thread before you restart anything.', { priority: 'urgent', ackRequested: true, acks: [{ userId: B, at: iso(t0 - 2.9 * HOUR) }] })
-  say(t0 - 2.9 * HOUR, fresh(), CHANNELS.incidents, A, 'The plan: patch dev first, wait an hour, then test. Prod goes last, with Ines watching.', { rootId: SAID.plan })
+  say(t0 - 2.9 * HOUR, fresh(), CHANNELS.incidents, A, 'The plan: patch dev first, wait an hour, then test. Prod goes last, with Ines watching.', { rootId: SAID.plan, props: { mark: { kind: 'decision', by: A, at: iso(t0 - 2.8 * HOUR) } } })
   say(t0 - 2.5 * HOUR, SAID.vpn, CHANNELS.help, D, 'The VPN drops every time I join from the lab network. Is that known?')
   say(t0 - 2 * HOUR, SAID.cert, CHANNELS.help, A, 'The registry certificate on dev runs out in two weeks. Somebody should renew it before then.')
   say(t0 - 100 * MIN, fresh(), CHANNELS.upgrades, C, 'About five minutes, while the database is migrated.', { rootId: SAID.downtime })
@@ -59,6 +66,7 @@ export function create({ me: who, settings, live }: Options) {
   find(SAID.stay)!.reactions = [{ emoji: 'thumbsup', userIds: [A, B] }]
 
   // ── where I am in it
+  const followUps = new Set<ID>(), handled = new Set<ID>()
   const reads: Record<ID, number> = {}, follows: Record<ID, boolean> = { [SAID.downtime]: true }, threadReads: Record<ID, number> = { [SAID.downtime]: find(SAID.downtime)!.seq }, owed = new Set<ID>([SAID.plan, SAID.dm, SAID.dev]), cleared = new Set<ID>(), saved = new Map<ID, string | null>([[SAID.stay, null]])
   for (const c of Object.values(chans)) reads[c.id] = c.lastSeq
   for (const [ch, i] of [[CHANNELS.incidents, SAID.plan], [CHANNELS.upgrades, SAID.dev], [CHANNELS.theo, SAID.dm]] as const) reads[ch] = find(i)!.seq - 1
@@ -144,6 +152,16 @@ export function create({ me: who, settings, live }: Options) {
     const keys = [...body.matchAll(new RegExp(`\\b${KEY}-\\d+\\b`, 'g'))].map((x) => x[0]).filter((k) => issues.some((i) => i.key === k))
     const m = say(Date.now(), fresh(), ch, user, body, { ...p, props: { ...p.props, ...(keys.length ? { jiraKeys: keys } : {}) } })
     if (user === ME) { if (m.rootId) { threadReads[m.rootId] = m.seq; follows[m.rootId] = true } else reads[ch] = m.seq }
+    if (user !== ME && (m.kind === 'user' || m.kind === 'bot')) {
+      for (const id of followUps) {
+        const old = find(id), date = saved.get(id)
+        if (!old || old.channelId !== ch || !date || +new Date(date) <= Date.now()) continue
+        if (m.rootId ? m.rootId === (old.rootId ?? id) : !old.rootId && chans[ch].kind === 'dm') {
+          saved.set(id, null); followUps.delete(id)
+          tell('saved.changed', { messageId: id, saved: true })
+        }
+      }
+    }
     tell('message.new', { message: seen(m), mentions: [], user: users[user] }); const root = find(m.rootId); if (root) tell('thread.updated', { rootId: root.id, channelId: ch, replyCount: root.replyCount, lastReplyAt: root.lastReplyAt, repliers: root.repliers })
     return m
   }
@@ -153,6 +171,12 @@ export function create({ me: who, settings, live }: Options) {
   const direct = (i: ID) => chans[find(i)!.channelId].kind === 'dm'
   const catchUp = () => {
     const items = [...owed].filter((i) => !cleared.has(i)).map((i) => find(i)!).filter((m) => m && !m.deletedAt).map((m) => m.ackRequested ? { type: 'ack', message: seen(m), channel: place(m.channelId), at: m.createdAt } : { type: 'mention', reason: direct(m.id) ? 'dm' : 'direct', count: 1, message: seen(m), root: null, channel: place(m.channelId), at: m.createdAt })
+    for (const [id, at] of saved) {
+      const m = find(id)
+      if (m && !m.deletedAt && !handled.has(id) && at && +new Date(at) <= Date.now()) {
+        items.push({ type: 'reminder', message: seen(m), channel: place(m.channelId), at } as never)
+      }
+    }
     const u = upgrade(), now = step(u.currentId); if (now && now.role === 'Platform engineer' && !u.blocked) items.push({ type: 'upgrade', upgradeId: u.id, teamId: TEAM, app: u.app, label: now.label, at: u.since, stepId: now.id, offer: now.offer || (now.run?.status === 'active' ? 'running' : ''), runId: now.run?.id ?? null, openTasks: 0 } as never)
     for (const r of runs) for (const x of r.tasks) if (r.status === 'active' && x.assigneeId === ME && x.state === 'open' && x.dueAt) items.push({ type: 'task', runId: r.id, runName: r.name, taskId: x.id, title: x.title, dueAt: x.dueAt, at: r.startedAt } as never)
     return { items, channels: Object.keys(chans).map(view).filter((c) => c.unread && !c.mentionCount && !c.muted).map((c) => ({ channelId: c.id, unread: c.unread, edited: 0, latest: top(c.id).at(-1) ?? null })), users: everyone() }
@@ -189,10 +213,11 @@ export function create({ me: who, settings, live }: Options) {
   on('GET /channels/:id/receipts', ([i], q) => { const ms = q.root ? thread(String(q.root)) : top(i); return { since: chans[i].receiptsSince, items: chans[i].receiptsSince === null ? [] : [A, B, C].map((userId, n) => ({ userId, seq: ms.at(-1 - n)?.seq ?? 0 })) } })
   on('GET /channels/:id/messages', ([i], q) => { let l = top(i); if (q.after) l = l.filter((m) => m.seq > Number(q.after)); if (q.before) l = l.filter((m) => m.seq < Number(q.before)); return page(l) }); on('GET /channels/:id/edits', ([i]) => ({ items: [], users: [], position: chans[i].lastSeq })); on('POST /channels/:id/edits/seen', () => undefined)
   on('POST /channels/:id/read', ([i], _, b) => { readTo(i, Number(b.seq)); if (!b.keepCleared) { for (const o of [...owed]) { const m = find(o)!; if (m.channelId === i && m.seq <= b.seq && !m.ackRequested) owed.delete(o) } refresh() } return undefined })
+  on('GET /channels/:id/shift', ([i]) => practiceShift(i, messages, owners, runs, everyone()))
   on('GET /channels/:id/pins', ([i]) => list(messages.filter((m) => m.channelId === i && m.pinnedAt).map(seen))); on('GET /channels/:id/marks', ([i]) => list(messages.filter((m) => m.channelId === i && m.props.mark).reverse().map((m) => ({ message: seen(m), root: find(m.rootId) ?? null })))); on('GET /channels/:id/files', ([i]) => list(messages.filter((m) => m.channelId === i).flatMap((m) => m.files.map((f) => ({ file: f, messageId: m.id, channelId: i, userId: m.userId, createdAt: m.createdAt })))))
   on('GET /channels/:id/bookmarks', ([i]) => list(bookmarks[i] ?? [])); on('POST /channels/:id/bookmarks', ([i], _, b) => { const x = { id: fresh(), fileId: null, emoji: '', position: 0, ...b }; (bookmarks[i] ??= []).push(x); tell('bookmarks.changed', { channelId: i }); return x })
   on('GET /channels/:id/rota', ([i]) => ({ rota: i === CHANNELS.alerts ? { userIds: [ME, B], turnDays: 7, startsOn: day(-3), changeAt: '09:00', timezone: 'UTC' } : null, onCall: i === CHANNELS.alerts ? { userId: ME, until: iso(t0 + 4 * DAY), swap: false } : null, swaps: [], users: [] }))
-  on('GET /channels/:id/alerts', ([i], q) => { const l = messages.filter((m) => m.channelId === i && m.props.alert); return { ...list(l.filter((m) => !q.state || q.state === m.props.alert!.state).map((m) => ({ ...m.props.alert!, messageId: m.id, title: m.props.attachments![0].title }))), firing: l.filter((m) => m.props.alert!.state === 'firing').length, unowned: l.filter((m) => m.props.alert!.state === 'firing' && !m.props.alert!.owner).length, users: everyone() } })
+  on('GET /channels/:id/alerts', ([i], q) => { const l = messages.filter((m) => m.channelId === i && m.props.alert); return { ...list(l.filter((m) => !q.state || q.state === (m.props.alert!.state === 'resolved' ? 'resolved' : m.props.alert!.owner ? 'taken' : 'open')).map((m) => ({ ...m.props.alert!, messageId: m.id, title: m.props.attachments![0].title }))), firing: l.filter((m) => m.props.alert!.state === 'firing').length, unowned: l.filter((m) => m.props.alert!.state === 'firing' && !m.props.alert!.owner).length, users: everyone() } })
   on('GET /channels/:id/jira/subscriptions', () => list([])); on('GET /channels/:id/call', () => null); on('GET /teams/:id/webhooks/incoming', () => list([])); on('GET /teams/:id/webhooks/outgoing', () => list([]))
   on('GET /teams/:id/commands', () => list([['remind', '[what] [in 20 minutes]', 'Get a reminder'], ['poll', '"question" "first" "second"', 'Ask the channel'], ['jira', 'create SUMMARY', 'Work with Jira issues'], ['status', '[text]', 'Change your status']].map(([trigger, hint, description]) => ({ id: null, teamId: null, trigger, hint, description })))); on('POST /channels/:id/commands', () => ({ ephemeral: 'Commands do not run in the practice space.' }))
   on('POST /channels/:id/messages', ([i], _, b) => {
@@ -206,12 +231,46 @@ export function create({ me: who, settings, live }: Options) {
   on('GET /messages/:id/thread', (p) => { const m = msg(p); return { ...page([m, ...thread(m.id)]), thread: summary(m) } }); on('PUT /messages/:id/follow', ([i], _, b) => { follows[i] = b.following }); on('POST /messages/:id/thread/read', ([i], _, b) => { threadReads[i] = Math.max(threadReads[i] ?? 0, b.seq); tell('thread.read', { rootId: i, seq: b.seq }) })
   const react = (add: boolean): Handler => (p) => { const m = msg(p), e = decodeURIComponent(p[1]), r = m.reactions.find((x) => x.emoji === e); if (add) r ? r.userIds.push(ME) : m.reactions.push({ emoji: e, userIds: [ME] }); else if (r) r.userIds = r.userIds.filter((u) => u !== ME); m.reactions = m.reactions.filter((x) => x.userIds.length); tell('reaction.changed', { messageId: m.id, channelId: m.channelId, reactions: m.reactions }) }
   on('PUT /messages/:id/reactions/:e', react(true)); on('DELETE /messages/:id/reactions/:e', react(false)); on('PUT /messages/:id/pin', (p) => { msg(p).pinnedAt = iso(Date.now()); changed(msg(p)) }); on('DELETE /messages/:id/pin', (p) => { msg(p).pinnedAt = null; changed(msg(p)) })
-  on('PUT /messages/:id/saved', ([i], _, b) => { saved.set(i, b.remindAt ?? null); tell('saved.changed', { messageId: i, saved: true }) }); on('DELETE /messages/:id/saved', ([i]) => { saved.delete(i); tell('saved.changed', { messageId: i, saved: false }) }); on('GET /saved', () => list([...saved].reverse().map(([i, remindAt]) => ({ message: seen(find(i)!), channel: place(find(i)!.channelId), remindAt }))))
+  on('PUT /messages/:id/saved', ([i], _, b) => {
+    const date = b.remindAt ?? null
+    saved.set(i, date); handled.delete(i)
+    if (date && b.ifNoReply) followUps.add(i); else followUps.delete(i)
+    tell('saved.changed', { messageId: i, saved: true })
+    if (date) {
+      const delay = +new Date(date) - Date.now()
+      if (delay < 2147483647) later(delay + 1, () => {
+        if (saved.get(i) === date && !handled.has(i)) {
+          followUps.delete(i); tell('saved.changed', { messageId: i, saved: true }); refresh()
+        }
+      })
+    }
+    refresh()
+  })
+  on('DELETE /messages/:id/saved', ([i]) => { saved.delete(i); followUps.delete(i); tell('saved.changed', { messageId: i, saved: false }); refresh() })
+  on('GET /saved', (_, q) => list([...saved].reverse().flatMap(([i, date]) => {
+    const m = find(i), remindAt = handled.has(i) ? null : date
+    const ifNoReply = !!remindAt && followUps.has(i) && +new Date(remindAt) > Date.now()
+    if (!m || m.deletedAt || (q.followUps && !ifNoReply)) return []
+    return [{ message: seen(m), channel: place(m.channelId), remindAt, ifNoReply }]
+  })))
+  on('POST /practice/reply', (_, __, b) => {
+    const m = find(b.id) ?? no()
+    post(m.channelId, direct(m.id) ? B : A, 'Confirmed. Everything is ready.', { rootId: m.rootId ?? (direct(m.id) ? null : m.id) })
+  })
   on('POST /messages/:id/ack', (p) => { const m = msg(p); if (!m.acks.some((a) => a.userId === ME)) m.acks.push({ userId: ME, at: iso(Date.now()) }); owed.delete(m.id); readTo(m.channelId, Math.max(reads[m.channelId], m.seq)); tell('message.acked', { messageId: m.id, channelId: m.channelId, acks: m.acks }); refresh() }); on('POST /messages/:id/reveal', (p) => seen(msg(p)))
-  on('PUT /messages/:id/mark', (p, _, b) => { const m = msg(p); m.props = { ...m.props, mark: { kind: b.kind, by: ME, at: iso(Date.now()), ...(b.ended ? { ended: iso(Date.now()) } : {}) } }; const root = find(m.rootId); if (root && b.kind === 'answer') { root.props = { ...root.props, answered: m.id }; changed(root) } return changed(m) })
+  on('PUT /messages/:id/mark', (p, _, b) => {
+    const m = msg(p), old = m.props.mark, at = iso(Date.now())
+    const mark = b.ended && old?.kind === 'decision' ? old : { kind: b.kind, by: ME, at }
+    m.props = { ...m.props, mark: b.ended ? { ...mark, ended: at } : mark }
+    const root = find(m.rootId)
+    if (root && b.kind === 'answer') { root.props = { ...root.props, answered: m.id }; changed(root) }
+    return changed(m)
+  })
   on('DELETE /messages/:id/mark', (p) => { const m = msg(p), { mark: _, ...props } = m.props; m.props = props; const root = find(m.rootId); if (root?.props.answered === m.id) { const { answered: __, ...rest } = root.props; root.props = rest; changed(root) } return changed(m) })
-  on('GET /messages/:id/alert', (p) => ({ alert: msg(p).props.alert!, history: [], users: everyone() }))
-  on('PUT /messages/:id/alert/owner', (p, _, b) => { const m = msg(p), a = m.props.alert!, at = iso(Date.now()); m.props = { ...m.props, alert: { ...a, owner: b.userId, takenAt: b.userId ? at : null, firstTakenAt: a.firstTakenAt ?? at } }; changed(m); if (b.userId && b.userId !== ME) reply(b.userId, m.channelId, 'I have it. Looking now.', 1200, { rootId: m.id }); return m.props.alert })
+  on('GET /messages/:id/alert', (p) => ({ alert: msg(p).props.alert!, history: owners.filter((x) => x.messageId === msg(p).id), users: everyone() }))
+  on('PUT /messages/:id/alert/owner', (p, _, b) => { const m = msg(p), a = m.props.alert!, at = iso(Date.now())
+    if (a.owner !== b.userId) owners.unshift({ messageId: m.id, at, actorId: ME, action: !b.userId ? 'released' : b.userId === ME ? 'took' : 'handed', userId: b.userId })
+    m.props = { ...m.props, alert: { ...a, owner: b.userId, takenAt: b.userId ? at : null, firstTakenAt: a.firstTakenAt ?? at } }; changed(m); if (b.userId && b.userId !== ME) reply(b.userId, m.channelId, 'I have it. Looking now.', 1200, { rootId: m.id }); return m.props.alert })
   on('POST /messages/:id/forward', (p, _, b) => post(b.channelId, ME, `${b.comment ? b.comment + '\n\n' : ''}> ${msg(p).body}`))
   on('POST /messages/move', (_, __, b) => {
     const l = (b.messageIds as ID[]).map((i) => find(i)!).sort((x, y) => x.seq - y.seq), from = l[0].channelId, to: ID = b.channelId ?? from, old = l.map((m) => m.rootId).filter((x): x is ID => !!x); const all = l.flatMap((m) => [m, ...thread(m.id)])
@@ -223,7 +282,15 @@ export function create({ me: who, settings, live }: Options) {
     messages.sort((x, y) => x.seq - y.seq); tell('messages.moved', { channelId: from, toChannelId: to, messageIds: all.map((m) => m.id), rootId: root, oldRootIds: old }); return { moved: all.length, channelId: to, messageId: l[0].id, rootId: root }
   })
   on('GET /threads', (_, q) => { const l = Object.keys(follows).filter((r) => follows[r]).map((r) => summary(find(r)!)).filter((x) => q.filter === 'all' || x.unread); return { items: l, users: everyone(), nextCursor: '' } })
-  on('GET /catch-up', catchUp); on('POST /catch-up/done', (_, __, b) => { for (const i of b.messageIds ?? []) b.undo ? cleared.delete(i) : cleared.add(i); refresh() })
+  on('GET /catch-up', catchUp)
+  on('POST /catch-up/done', (_, __, b) => {
+    for (const i of b.all ? messages.map((m) => m.id) : b.messageIds ?? []) {
+      b.undo ? cleared.delete(i) : cleared.add(i)
+      const date = saved.get(i)
+      if (date && +new Date(date) <= Date.now()) b.undo ? handled.delete(i) : handled.add(i)
+    }
+    refresh()
+  })
   on('PUT /drafts', () => undefined); on('GET /scheduled', () => list(scheduled)); on('POST /scheduled', (_, __, b) => { const s: Scheduled = { id: fresh(), rootId: null, fileIds: [], priority: '', error: '', ...b }; scheduled.push(s); return s })
   on('PATCH /scheduled/:id', ([i], _, b) => Object.assign(scheduled.find((s) => s.id === i) ?? no(), b)); on('DELETE /scheduled/:id', ([i]) => { scheduled = scheduled.filter((s) => s.id !== i) }); on('POST /scheduled/:id/send', ([i]) => { const s = scheduled.find((x) => x.id === i) ?? no(); scheduled = scheduled.filter((x) => x !== s); post(s.channelId, ME, s.body, { rootId: s.rootId }) })
   on('GET /search', (_, q) => find_(String(q.q ?? '')))

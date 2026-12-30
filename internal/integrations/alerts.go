@@ -32,6 +32,7 @@ func (s *service) alertRoutes() {
 	a.Handle("PUT /api/v1/messages/{id}/alert/owner", s.setOwner)
 	a.Handle("GET /api/v1/messages/{id}/alert", s.getAlert)
 	a.Handle("GET /api/v1/channels/{id}/alerts", s.listAlerts)
+	a.Handle("GET /api/v1/channels/{id}/shift", s.shift)
 }
 
 func (s *service) messages() core.TxMessages { return s.app.Messages.(core.TxMessages) }

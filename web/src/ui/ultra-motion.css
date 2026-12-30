@@ -1,0 +1,36 @@
+/* Only the transient affordance moves. Scrollers, focus targets and the
+   measurements used to keep a message in place are unchanged. */
+.ultra-flight { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-motion='ultra'] .ultra-flight {
+    position: fixed; z-index: 45; pointer-events: none; width: 32px; height: 32px;
+    display: grid; place-items: center; background: var(--accent); border-radius: 50%;
+    box-shadow: var(--shadow); animation: ultra-flight .54s cubic-bezier(.3, .02, .2, 1) forwards;
+  }
+  .ultra-flight::before {
+    content: ''; width: 13px; height: 17px; background: var(--accent-ink);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 71%, 0 100%);
+  }
+  [data-motion='ultra'] .react[data-ripple] { position: relative; }
+  [data-motion='ultra'] .react[data-ripple]::after {
+    content: ''; position: absolute; inset: -1px; pointer-events: none;
+    border-radius: inherit; border: 2px solid var(--accent); animation: ultra-ripple .46s ease-out forwards;
+  }
+  [data-motion='ultra'] :is(.chat, .ctx, .cu-embed) { animation: ultra-fade .21s var(--ease); }
+  [data-motion='ultra'] .panel > :first-child { animation: ultra-panel .23s var(--ease); }
+  [data-motion='ultra'] .cu-row { transition: background-color .22s var(--ease); }
+  [data-motion='ultra'] .cu-row.on .cu-face { animation: ultra-select .22s var(--ease); }
+}
+@keyframes ultra-select { from { transform: scale(.9); } }
+@keyframes ultra-fade { from { opacity: .48; } }
+@keyframes ultra-panel { from { transform: translateX(10px); opacity: .65; } }
+@keyframes ultra-flight {
+  0% { opacity: .3; transform: scale(.67); }
+  48% { opacity: 1; transform: translate(calc(var(--dx) * .5), calc(var(--dy) * .5 - 28px)) scale(1.1); }
+  92% { opacity: .98; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.44); }
+}
+@keyframes ultra-ripple {
+  from { opacity: .85; }
+  to { transform: scale(1.32, 1.64); opacity: 0; }
+}

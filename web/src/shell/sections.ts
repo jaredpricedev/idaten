@@ -1,5 +1,6 @@
 // What the sidebar shows, worked out from state. Pure, so it can be tested and cached.
 import type { ID, MyChannel, SidebarSection } from '@/api/types'
+import { parked } from './shortcuts'
 import { channelTitle, inTeam, type State } from '@/state/store'
 
 // One comparer for all of it: localeCompare with options builds a new one for every pair, and this runs on every message.
@@ -16,12 +17,13 @@ const shown = (c: MyChannel, viewing: ID | null) => (!c.archivedAt || c.id === v
 const recent = (c: MyChannel) => c.lastMessageAt ?? c.createdAt
 
 export function buildLayout(s: Src, team: ID | null, ui: LayoutUI): LayoutSection[] {
+  const tucked = new Set(parked(s.me?.prefs ?? {}).map((p) => p.channelId))
   const mine = Object.values(s.channels).filter((c) => (isDirect(c) || inTeam(c, team)) && shown(c, s.viewing))
   const byId = new Map(mine.map((c) => [c.id, c])); const taken = new Set<ID>()
   const title = new Map<ID, string>(); const name = (c: MyChannel) => { let t = title.get(c.id); if (t === undefined) title.set(c.id, (t = channelTitle(c, s as State).toLowerCase())); return t }
   const order = (l: MyChannel[], sort: Sort) => sort === 'alpha' ? l.sort((a, b) => byName(name(a), name(b))) : sort === 'recent' ? l.sort((a, b) => (recent(b) < recent(a) ? -1 : recent(b) > recent(a) ? 1 : 0)) : l
   const make = (key: string, label: string, custom: boolean, l: MyChannel[], sort: Sort, folded: boolean): LayoutSection => {
-    const keep = ui.unreadOnly || folded ? l.filter((c) => isUnread(c) || c.id === s.viewing) : l
+    const keep = l.filter((c) => c.id === s.viewing || (!tucked.has(c.id) && ((!ui.unreadOnly && !folded) || isUnread(c))))
     return { key, name: label, custom, sort, folded, ids: order([...keep], sort).map((c) => c.id), total: l.length, all: l.map((c) => c.id) }
   }
   const out: LayoutSection[] = []
@@ -38,7 +40,7 @@ const same = (a: LayoutSection[], b: LayoutSection[]) => a.length === b.length &
 export function layoutSelector(team: ID | null, ui: LayoutUI) {
   let last: LayoutSection[] | null = null, src: Src | null = null
   return (s: Src) => {
-    if (last && src && src.channels === s.channels && src.sections === s.sections && src.users === s.users && src.viewing === s.viewing && src.me?.id === s.me?.id) return last
+    if (last && src && src.channels === s.channels && src.sections === s.sections && src.users === s.users && src.viewing === s.viewing && src.me?.id === s.me?.id && src.me?.prefs?.parked === s.me?.prefs?.parked) return last
     src = { channels: s.channels, sections: s.sections, users: s.users, me: s.me, viewing: s.viewing }
     const next = buildLayout(s, team, ui); return last && same(last, next) ? last : (last = next)
   }

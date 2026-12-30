@@ -9,6 +9,7 @@ import { on } from '@/state/socket'
 import { channelTitle, displayName, emptyTimeline, fetchChannel, followThread, get, loadThread, markThreadRead, onMoved, putMessages, useStore } from '@/state/store'
 import { Button, Empty, IconButton, Skeleton, toast } from '@/ui'
 import { CannotPost, Composer, type ComposerHandle } from './Composer'
+import { Constellation } from './Constellation'
 import { DropZone } from './DropZone'
 import { Marking } from './Header'
 import { useEdits } from './Changed'
@@ -17,7 +18,7 @@ import { useLastMine, useReceipts } from './Receipts'
 import { MessageItem } from './Row'
 import { keyOf, useSlow } from './Timeline'
 import { arrival, canEdit, fail, onShowNew } from './actions'
-import { settle, useScroller } from './scroller'
+import { settle, useIncoming, useScroller } from './scroller'
 
 const PINNED = 58 // how much of the list the question covers once it is out of view
 /** New starts after what I have read. In a thread I do not follow, only the channel knows what that is. */
@@ -28,7 +29,7 @@ function Question({ m, back }: { m: Message; back: () => void }) {
   return <button type="button" className="thread-q" title="Go to the question" onClick={back}><span><strong>{who}</strong> {m.burnSeconds ? 'A message that burns after reading' : plain(m) || 'A message without text'}</span></button>
 }
 
-export function ThreadPanel({ rootId, focusId }: { rootId: ID; focusId?: ID }) {
+export function ThreadPanel({ rootId, focusId, offset }: { rootId: ID; focusId?: ID; offset?: number }) {
   const root = useStore((s) => s.messages[rootId]), t = useStore((s) => s.threads[rootId]) ?? emptyTimeline, info = useStore((s) => s.threadInfo[rootId]), known = useStore((s) => (root ? s.channels[root.channelId] : undefined))
   const [visiting, setVisiting] = useState<MyChannel>(), channel = known ?? (visiting?.id === root?.channelId ? visiting : undefined)
   const [editing, setEditing] = useState<ID | null>(null), [wide, setWide] = useState(false), [error, setError] = useState('')
@@ -55,9 +56,11 @@ export function ThreadPanel({ rootId, focusId }: { rootId: ID; focusId?: ID }) {
   }, [rootId, read]) // eslint-disable-line react-hooks/exhaustive-deps
   const s = useScroller(() => true, moved)
   useEffect(() => { addEventListener('focus', read); return () => removeEventListener('focus', read) }, [read])
+  useIncoming(s.body, t.loaded ? ids : null)
   const row = (id: ID) => s.body.current?.querySelector<HTMLElement>(`[data-mid="${id}"]`)
   /** Brings a reply up, clear of the question that lies over the top of the list. */
-  const show = (el: HTMLElement) => { s.toRow(el, 0.3); const b = s.box.current!, short = PINNED + 8 - (el.getBoundingClientRect().top - b.getBoundingClientRect().top); if (short > 0 && b.scrollTop > 0) { b.scrollTop -= short; s.note(); moved() } }
+  const show = (el: HTMLElement) => { if (offset !== undefined && Number.isFinite(offset) && el.dataset.mid === focusId) return s.resume(el, offset)
+    s.toRow(el, 0.3); const b = s.box.current!, short = PINNED + 8 - (el.getBoundingClientRect().top - b.getBoundingClientRect().top); if (short > 0 && b.scrollTop > 0) { b.scrollTop -= short; s.note(); moved() } }
   useLayoutEffect(() => {
     if (t.loaded && root && !placed.current && line !== null) { placed.current = true; const f = focusId && row(focusId); if (f) { show(f); f.dataset.lit = ''; setTimeout(() => delete f.dataset.lit, 2600) } else if (firstNew) show(row(firstNew)!); else s.toEnd(); if (keys) focusRow(f || (firstNew && row(firstNew)) || null) }
     else if (end.current) s.toEnd(); else s.hold()
@@ -80,6 +83,7 @@ export function ThreadPanel({ rootId, focusId }: { rootId: ID; focusId?: ID }) {
   return <div className="thread" ref={frame}>
     {channel && <Marking value={channel.classification} settings={settings} />}
     <div className="view-head"><div className="grow"><h2>Thread</h2>{title && <div className="muted small truncate">{title}</div>}</div>
+      {root && <Constellation root={root} replies={ids} jump={(id) => { const el = row(id); if (el) { show(el); focusRow(el); el.dataset.lit = ''; setTimeout(() => delete el.dataset.lit, 2600) } }} />}
       <IconButton label={following ? 'Following. Select to stop.' : 'Follow this thread'} side="bottom" aria-pressed={following} disabled={!info} onClick={() => followThread(rootId, !following).catch(fail)}>{following ? <Bell size={18} /> : <BellOff size={18} />}</IconButton>
       <IconButton className="thread-wide" label={wide ? 'Back to the side' : 'Use the full width'} side="bottom" onClick={() => setWide(!wide)}>{wide ? <Minimize2 size={17} /> : <Maximize2 size={17} />}</IconButton>
       <IconButton label="Close thread" side="bottom" onClick={() => openPanel(null)}><X size={19} /></IconButton></div>

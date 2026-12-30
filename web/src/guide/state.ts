@@ -13,7 +13,7 @@ export const endGuide = () => useGuide.setState({ on: false, example: null })
 function practise(path: string, walk: string | null, around = false) {
   if (inPractice) return next({ walk, around }, path)
   const s = get(), { username, displayName, title, timezone, prefs } = s.me!
-  enter({ me: { username, displayName, title, timezone, prefs: { theme: prefs.theme, density: prefs.density, clock24: prefs.clock24, enterSends: prefs.enterSends } }, settings: s.settings, back: location.pathname + location.search, walk, around }, path)
+  enter({ me: { username, displayName, title, timezone, prefs: { theme: prefs.theme, density: prefs.density, landscapes: prefs.landscapes, ultra: prefs.ultra, ultraPaused: prefs.ultraPaused, undoSendSeconds: prefs.undoSendSeconds, clock24: prefs.clock24, enterSends: prefs.enterSends } }, settings: s.settings, back: location.pathname + location.search, walk, around }, path)
 }
 /** Every walkthrough begins with the made-up team as it was. */
 export const startWalk = (w: { id: string; start: string }) => practise(w.start, w.id)

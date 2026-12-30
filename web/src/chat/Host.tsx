@@ -10,23 +10,27 @@ import { toMarkdown } from '@/lib/markdown'
 import { clock, dayName } from '@/lib/time'
 import { openDialog } from '@/state/panel'
 import { displayName, followThread, get, myTeamIn, useStore, type LocalMessage } from '@/state/store'
-import { Button, Dialog, Field, Input, Spinner, toast, edge } from '@/ui'
+import { Button, Dialog, Spinner, toast, edge } from '@/ui'
+import { useMedia } from '@/shell/hooks'
+import { When } from './When'
+import { FollowUpDialog } from './FollowUp'
 import { HostCtx, type Host } from './Row'
-import { canDelete, canEdit, canMove, copyBody, copyLink, fail, isWaiting, localInput, openThread, remind, remindTimes, remove, setMark, togglePin, toggleReaction, toggleSaved, unreadFrom, whenText } from './actions'
+import { canDelete, canEdit, canMove, copyBody, copyLink, fail, isWaiting, openThread, remind, remindTimes, remove, setMark, togglePin, toggleReaction, toggleSaved, unreadFrom } from './actions'
 
 const rowOf = (t: EventTarget | null) => (t as HTMLElement | null)?.closest?.<HTMLElement>('[data-mid]') ?? null
 export const focusRow = (item: Element | null | undefined) => { const r = item?.querySelector<HTMLElement>(':scope > [data-row]'); r?.focus({ preventScroll: true }); r?.scrollIntoView({ block: 'nearest' }) }
 
 export function MessageHost({ place, editing, setEditing, toComposer, children }: { place: Host['place']; editing: ID | null; setEditing: (id: ID | null) => void; toComposer: () => void; children: ReactNode }) {
-  const [menu, setMenu] = useState<ID | null>(null), [pick, setPick] = useState<ID | null>(null), [later, setLater] = useState<ID | null>(null), [run, setRun] = useState<ID | null>(null)
+  const [menu, setMenu] = useState<ID | null>(null), [pick, setPick] = useState<ID | null>(null), [later, setLater] = useState<ID | null>(null), [run, setRun] = useState<ID | null>(null), [watch, setWatch] = useState<ID | null>(null)
   const root = useRef<HTMLDivElement>(null), anchor = useRef<{ getBoundingClientRect(): DOMRect }>({ getBoundingClientRect: () => new DOMRect() }), back = useRef<ID | null>(null), next = useRef<(() => void) | null>(null)
   const item = (id: ID | null) => (id ? root.current?.querySelector(`[data-mid="${id}"]`) : null)
+  const touchMenu = useMedia('(hover: none)')
   const host = useMemo<Host>(() => ({
-    place, edit: setEditing,
+    place, touchMenu, edit: setEditing,
     pick(id, el) { const at = el.getBoundingClientRect(); anchor.current = { getBoundingClientRect: () => at }; // the button may be gone once the picker has the focus
       back.current = id; setPick(id) },
     menu(id, el) { const r = el.getBoundingClientRect(); setMenu(id); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left, clientY: r.bottom + 2 })) },
-  }), [place, setEditing])
+  }), [place, touchMenu, setEditing])
   const m = useStore((s) => (menu ? s.messages[menu] : undefined))
 
   const context = (e: MouseEvent) => {
@@ -62,6 +66,7 @@ export function MessageHost({ place, editing, setEditing, toComposer, children }
       <I icon={m.saved ? <BookmarkMinus size={16} /> : <Bookmark size={16} />} label={m.saved ? 'Remove from saved' : 'Save for later'} keyHint="S" run={() => void toggleSaved(m)} />
       <C.Sub><C.SubTrigger className="menu-item"><AlarmClock size={16} /><span className="grow">Remind me</span><span aria-hidden>›</span></C.SubTrigger><C.Portal><C.SubContent className="menu" collisionPadding={edge()}>
         {remindTimes().map(([l, d]) => <C.Item key={l} className="menu-item" onSelect={() => void remind(m, d)}>{l}</C.Item>)}<C.Item className="menu-item" onSelect={after(() => setLater(m.id))}>Choose a time</C.Item></C.SubContent></C.Portal></C.Sub>
+      {!m.burnSeconds && !m.burned && <I icon={<AlarmClock size={16} />} label="Remind me if no reply" run={after(() => setWatch(m.id))} />}
       {place === 'channel' && <I icon={<MailOpen size={16} />} label="Mark unread from here" keyHint="M" run={() => void unreadFrom(m)} />}
       <I icon={following ? <BellOff size={16} /> : <Bell size={16} />} label={following ? 'Stop following the thread' : 'Follow the thread'} run={() => { followThread(m.rootId ?? m.id, !following).then(() => toast(following ? 'You no longer follow this thread.' : 'You follow this thread now.'), fail) }} />
       <C.Separator className="menu-sep" />
@@ -86,14 +91,9 @@ export function MessageHost({ place, editing, setEditing, toComposer, children }
     </>}</C.Content></C.Portal></C.Root>
     <P.Root open={!!pick} onOpenChange={(o) => !o && setPick(null)}><P.Anchor virtualRef={anchor} /><P.Portal><P.Content className="menu" side="bottom" align="end" sideOffset={5} collisionPadding={edge()} aria-label="Choose a reaction" onCloseAutoFocus={(e) => { e.preventDefault(); if (!editing) focusRow(item(back.current)) }}><EmojiPicker onPick={(n) => { const id = pick!; setPick(null); toggleReaction(id, n) }} /></P.Content></P.Portal></P.Root>
     {later && <When title="Remind me" action="Set reminder" onClose={() => setLater(null)} onPick={(d) => { const x = get().messages[later]; setLater(null); if (x) void remind(x, d) }} />}
+    {watch && s.messages[watch] && <FollowUpDialog message={s.messages[watch]} onClose={() => setWatch(null)} />}
     {run && <AddToRun m={get().messages[run]} onClose={() => setRun(null)} />}
   </HostCtx.Provider>
-}
-
-export function When({ title, action, onClose, onPick }: { title: string; action: string; onClose: () => void; onPick: (d: Date) => void }) {
-  const [v, setV] = useState(() => localInput(new Date(Date.now() + 3600000))); const d = new Date(v), ok = +d > Date.now()
-  return <Dialog open onClose={onClose} title={title} width={400} onSubmit={() => ok && onPick(d)} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" type="submit" disabled={!ok}>{action}</Button></>}>
-    <Field label="Date and time" hint={ok ? `${whenText(d)[0].toUpperCase()}${whenText(d).slice(1)}, your time` : undefined} error={ok ? undefined : 'Choose a time in the future.'}>{(a) => <Input {...a} type="datetime-local" value={v} min={localInput(new Date())} onChange={(e) => setV(e.target.value)} />}</Field></Dialog>
 }
 
 function AddToRun({ m, onClose }: { m?: LocalMessage; onClose: () => void }) {

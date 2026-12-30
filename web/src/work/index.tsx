@@ -16,6 +16,7 @@ import { StartRun, StartStepRun } from './StartRun'
 import { UpgradePage, Upgrades } from './Upgrades'
 import { Running } from './Running'
 import { Week } from './Week'
+import { ShiftView } from './ShiftView'
 
 export { JiraPanel } from './JiraPanel'
 export { JiraCards } from './JiraCards'
@@ -31,7 +32,7 @@ export function WorkDialogs({ dialog, onClose }: { dialog: AppDialog | null; onC
   return null
 }
 
-const TABS = [['/work', 'My work'], ['/work/week', 'This week'], ['/work/jira', 'Jira'], ['/work/boards', 'Boards'], ['/work/upgrades', 'Upgrades'], ['/work/running', 'What runs where'], ['/work/playbooks', 'Playbooks'], ['/work/runs', 'Runs']] as const
+const TABS = [['/work', 'My work'], ['/work/week', 'This week'], ['/work/jira', 'Jira'], ['/work/boards', 'Boards'], ['/work/upgrades', 'Upgrades'], ['/work/running', 'What runs where'], ['/work/playbooks', 'Playbooks'], ['/work/runs', 'Runs'], ['/work/replay', 'Incident replay'], ['/work/handover', 'Shift handover']] as const
 
 /** The tabs stay on one line and scroll sideways when there is no room: the current one stays in sight, and a side
  * with more beyond it fades. */
@@ -61,7 +62,7 @@ export function WorkRoutes() {
   const chooseTeam = (id: string) => { setTeam(id); if (asked) { const p = new URLSearchParams(search); p.delete('team'); nav(path + (p.size ? '?' + p : ''), { replace: true }) } }
   const tabs = useRef<HTMLElement>(null); useTabs(tabs, here)
   useEffect(() => { document.title = `${title} - Work` }, [title])
-  const needTeam = here !== '/work' && here !== '/work/jira'
+  const needTeam = here !== '/work' && here !== '/work/jira' && here !== '/work/replay' && here !== '/work/handover'
   return <div className="wk">
     <header className="view-head wk-head">
       <h1>Work</h1>
@@ -77,6 +78,8 @@ export function WorkRoutes() {
       : needTeam && !team ? <Empty title="You are not in a team yet">Join or create a team to use boards and playbooks.</Empty> : <Switch>
         <Route path="/work"><MyWork /></Route>
         <Route path="/work/week">{() => <Week key={team!.id} team={team!} />}</Route>
+        <Route path="/work/replay"><ShiftView mode="replay" /></Route>
+        <Route path="/work/handover"><ShiftView mode="handover" /></Route>
         <Route path="/work/jira"><JiraSearch /></Route>
         <Route path="/work/boards"><Boards teamId={team?.id ?? ''} /></Route>
         <Route path="/work/boards/:id">{(p) => <BoardView key={p.id} boardId={p.id} />}</Route>

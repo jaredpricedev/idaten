@@ -1,0 +1,89 @@
+.landscape {
+  --sky: var(--surface); --sun: #ec9271; --snow: #fff;
+  --far: #c2dbdd; --mid: #85b6ba; --near: #4f8d96; --deep: #246573;
+  display: block; width: 100%; height: auto; pointer-events: none; user-select: none;
+}
+[data-theme='dark'] .landscape {
+  --sun: #d9f2f4; --snow: #b0d8da;
+  --far: #39616d; --mid: #4a8391; --near: #28505c; --deep: #102329;
+}
+.landscape .sky-dark, [data-theme='dark'] .landscape .sky-light { display: none; }
+[data-theme='dark'] .landscape .sky-dark { display: inline; }
+@media (forced-colors: active) { .landscape { display: none; } }
+
+/* The sun follows the profile time zone. The theme controls how bright
+   the landscape can get, independently of time of day. */
+.panorama {
+  --zenith: color-mix(in srgb, #21394d, #bddfea var(--day));
+  --dayline: color-mix(in srgb, #6895a4, #f7ede2 var(--day));
+  --haze: color-mix(in srgb, var(--dayline), var(--horizon) var(--warm));
+  --mist: color-mix(in srgb, #9fcbdd, #fff5db var(--day));
+  --far: color-mix(in srgb, #477486, #90b9c0 var(--day));
+  --mid: color-mix(in srgb, #396278, #669ca8 var(--day));
+  --near: color-mix(in srgb, #234e62, #437c8b var(--day));
+  --deep: color-mix(in srgb, #133546, #225b6c var(--day));
+  --water: color-mix(in srgb, #578598, #abd2d5 var(--day));
+}
+[data-theme='dark'] .panorama {
+  --zenith: color-mix(in srgb, #122636, #446481 var(--day));
+  --dayline: color-mix(in srgb, #416277, #a2bfcb var(--day));
+  --haze: color-mix(in srgb, var(--dayline), var(--horizon) var(--warm));
+  --mist: color-mix(in srgb, #90c8d1, #e6edd7 var(--day));
+  --far: color-mix(in srgb, #3a6475, #618697 var(--day));
+  --mid: color-mix(in srgb, #2c5164, #4c7684 var(--day));
+  --near: color-mix(in srgb, #1b3949, #385b6b var(--day));
+  --deep: color-mix(in srgb, #0f2836, #143545 var(--day));
+  --water: color-mix(in srgb, #427287, #759fab var(--day));
+}
+.pan-lights, .pan-clouds, .pan-ripples { opacity: .43; }
+.pan-glints { opacity: .68; }
+.pan-beam { transform-origin: 0 23px; opacity: .45; }
+.pan-lamp { transform-origin: 0 23px; }
+.side-scene .panorama { height: 112px; mask-image: linear-gradient(transparent, black 40%); }
+.view-head > .landscape.panorama {
+  width: 188px; height: 45px; clip-path: none; mask-image: linear-gradient(90deg, transparent, black 14%, black 87%, transparent);
+}
+.ultra-banner { flex: none; height: clamp(104px, 23.75cqw, 18dvh); overflow: hidden; container-type: size; }
+.ultra-banner .landscape { height: 100%; }
+/* Keep the moon and the lighthouse inside a wide, shallow preview. */
+@container (aspect-ratio > 4.8) {
+  .ultra-banner .landscape { width: 480cqh; margin-inline: auto; mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent); }
+}
+.cu-clear:last-child:has(.panorama) { max-width: 710px; }
+.cu-clear .landscape.panorama { max-width: 660px; aspect-ratio: 2.75; max-height: clamp(125px, 23dvh, 200px); mask-image: linear-gradient(transparent, black 22%); }
+.cu-medal { display: none; }
+[data-ultra='on']:not([data-incident='on']) .cu-medal { display: block; margin: 0 auto var(--s4); color: var(--ok); }
+@media (max-height: 670px), (forced-colors: active) { .ultra-banner { display: none; } }
+[data-density='compact'] .ultra-banner { display: none; }
+@media (min-height: 671px) {
+  :root:not([data-density='compact']) .cu-right:has(> .ultra-banner) > .view-head > .landscape { display: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* A single pass when entering a place. Everything settles within five seconds. */
+  [data-motion='ultra'] .pan-beam { animation: pan-sweep 4.8s ease-in-out; }
+  [data-motion='ultra'] .pan-lamp { animation: pan-glow 2.4s ease-in-out 2; }
+  [data-motion='ultra'] .pan-birds { animation: pan-soar 4.8s ease-in-out; }
+  [data-motion='ultra'] .pan-boat { animation: pan-sail 2.4s ease-in-out alternate 2; }
+  [data-motion='ultra'] .pan-glints { animation: pan-shimmer 1.2s ease-in-out alternate 4; }
+  [data-motion='ultra'] .pan-stars { animation: pan-twinkle 1.2s ease-in-out alternate 4; }
+  [data-motion='ultra'] :is(.pan-ripples, .pan-clouds, .pan-lights) { animation: pan-drift 2.4s ease-in-out alternate 2; }
+  [data-motion='ultra'] .cu-clear:last-child > * { animation: pan-arrive .44s var(--ease) backwards; }
+  [data-motion='ultra'] .cu-medal path { stroke-dasharray: 64; animation: pan-draw .62s .12s var(--ease) backwards; }
+  [data-motion='ultra'] .cu-clear:last-child > h2 { animation-delay: .08s; }
+  [data-motion='ultra'] .cu-clear:last-child > :is(p,.row) { animation-delay: .15s; }
+}
+@keyframes pan-sweep {
+  20% { opacity: .95; transform: rotate(-7deg) scaleX(1.16); }
+  46% { opacity: .6; transform: rotate(-10deg) scaleX(-.88); }
+  67% { opacity: .8; transform: rotate(6deg) scaleX(-.7); }
+  82% { opacity: .35; transform: rotate(9deg) scaleX(.54); }
+}
+@keyframes pan-glow { 55% { opacity: .61; transform: scale(1.42); } }
+@keyframes pan-sail { to { transform: translate(-14px, -1px) rotate(-4deg); } }
+@keyframes pan-soar { 50% { transform: translate(28px, -6px); } }
+@keyframes pan-shimmer { to { transform: translateX(-7px); opacity: .39; } }
+@keyframes pan-twinkle { to { opacity: .32; } }
+@keyframes pan-drift { to { transform: translateX(-16px); opacity: .75; } }
+@keyframes pan-arrive { from { opacity: .16; transform: translateY(10px); } }
+@keyframes pan-draw { from { stroke-dashoffset: 64; } }

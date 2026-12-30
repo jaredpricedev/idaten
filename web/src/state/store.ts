@@ -1,6 +1,7 @@
 // All shared client state. Components read with useStore(selector) and change things through the functions below,
 // so socket events and local actions meet in one place.
 import { create } from 'zustand'
+import { hasDelayed } from './delayed'
 import { useShallow } from 'zustand/react/shallow'
 import { api, Failure, setSignedOut } from '@/api/client'
 import type { CatchUp, Channel, ChannelEdits, Draft, Group, ID, Me, Message, MessagePage, MyChannel, Prefs, PublicSettings, SidebarSection, Team, ThreadSummary, User } from '@/api/types'
@@ -89,6 +90,10 @@ export async function savePrefs(p: Prefs) { const old = get().me!; set({ me: { .
 export function applyPrefs() {
   const p = get().me?.prefs ?? {}; const dark = p.theme === 'dark' || ((p.theme ?? 'system') === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'; document.documentElement.dataset.density = p.density ?? 'comfortable'
+  const d = document.documentElement.dataset
+  d.ultra = p.ultra ? 'on' : 'off'
+  d.incident = p.incidentMode ? 'on' : 'off'
+  d.motion = p.ultra && !p.ultraPaused && !p.incidentMode && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'ultra' : 'standard'
 }
 
 // ───── messages
@@ -157,7 +162,7 @@ export async function sendMessage(o: Outgoing, retryId?: string): Promise<void> 
   }
 }
 const outbox = new Map<string, Outgoing>()
-export const hasUnsent = () => outbox.size > 0
+export const hasUnsent = () => outbox.size > 0 || hasDelayed()
 export const retrySend = (id: ID) => { const o = outbox.get(id); if (o) void sendMessage(o, id) }
 export function discardFailed(id: ID) { outbox.delete(id); const m = get().messages[id]; if (m) drop(m) }
 function place(m: LocalMessage) {
@@ -180,7 +185,7 @@ export async function react(m: Message, emoji: string) {
   set((s) => ({ messages: patch(s.messages, m.id, { reactions: next }) }))
   try { await (has ? api.del : api.put)(`/messages/${m.id}/reactions/${encodeURIComponent(emoji)}`) } catch (e) { set((s) => ({ messages: patch(s.messages, m.id, { reactions: old }) })); throw e }
 }
-export async function saveMessage(m: Message, saved: boolean, remindAt?: string | null) { await (saved ? api.put(`/messages/${m.id}/saved`, { remindAt: remindAt ?? null }) : api.del(`/messages/${m.id}/saved`)); set((s) => ({ messages: patch(s.messages, m.id, { saved }) })) }
+export async function saveMessage(m: Message, saved: boolean, remindAt?: string | null, ifNoReply = false) { await (saved ? api.put(`/messages/${m.id}/saved`, { remindAt: remindAt ?? null, ifNoReply }) : api.del(`/messages/${m.id}/saved`)); set((s) => ({ messages: patch(s.messages, m.id, { saved }) })) }
 
 // ───── reading
 export async function followThread(root: ID, following: boolean) {
@@ -333,7 +338,7 @@ export function saveDrafts(leaving = false) {
 on('hello', () => saveDrafts())
 if (typeof window !== 'undefined') addEventListener('pagehide', () => saveDrafts(true))
 // A message still waiting for the network lives only in this tab, so the browser asks before closing it.
-if (typeof window !== 'undefined') addEventListener('beforeunload', (e) => { if (outbox.size) e.preventDefault() })
+if (typeof window !== 'undefined') addEventListener('beforeunload', (e) => { if (hasUnsent()) e.preventDefault() })
 
 // ───── channels
 export const putChannel = (c: MyChannel) => set((s) => ({ channels: { ...s.channels, [c.id]: c } }))

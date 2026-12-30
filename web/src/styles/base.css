@@ -7,7 +7,7 @@
 html, body, #root { height: 100%; }
 :root { accent-color: var(--accent); }
 body { margin: 0; font: 400 var(--t-md)/1.5 var(--font); color: var(--ink); background: var(--ground); -webkit-font-smoothing: antialiased; overflow: hidden; }
-h1, h2, h3, h4, p { margin: 0; } h1, h2, h3, h4 { font-weight: 650; line-height: 1.25; text-wrap: balance; }
+h1, h2, h3, h4, p { margin: 0; } h1, h2, h3, h4 { font-weight: 670; letter-spacing: -.012em; line-height: 1.25; text-wrap: balance; }
 button, input, textarea, select { font: inherit; color: inherit; } button { cursor: pointer; }
 a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
 code, kbd, pre, .mono { font-family: var(--mono); font-size: .93em; }
@@ -19,6 +19,6 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 2px; box-s
 .scroll { overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .row { display: flex; align-items: center; gap: var(--s2); } .col { display: flex; flex-direction: column; } .grow { flex: 1; min-width: 0; }
-.muted { color: var(--ink-2); } .small { font-size: var(--t-sm); } .num { font-variant-numeric: tabular-nums; }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+.muted { color: var(--ink-2); } .small { font-size: var(--t-sm); } .num, time { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; transition-delay: 0s !important; scroll-behavior: auto !important; } }
 :is(p, .sh-steps li, .hint) > a:not(.btn) { text-decoration: underline; text-underline-offset: 2px; }

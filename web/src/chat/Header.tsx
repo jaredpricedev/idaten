@@ -10,6 +10,9 @@ import { on } from '@/state/socket'
 import { channelTitle, useStore } from '@/state/store'
 import { leaveChannel, markChannelRead, setMine } from '@/shell/actions'
 import { Avatar, Button, Dialog, Field, IconButton, Input, Menu, ask, toast, type MenuEntry } from '@/ui'
+import { park } from '@/shell/personal'
+import { History, NotebookPen, PauseCircle } from 'lucide-react'
+import { Landscape } from '@/ui/Landscape'
 import { fail, heldUnread, startCall, useMemberCount } from './actions'
 
 export function Marking({ value, settings }: { value: string; settings: PublicSettings | null }) {
@@ -27,6 +30,9 @@ export function Header({ channel: c, onBookmark }: { channel: MyChannel; onBookm
   const items: (MenuEntry | 'sep')[] = [
     { label: 'Channel details', icon: <Settings2 size={16} />, onSelect: () => show('about') }, { label: 'Members', icon: <Users size={16} />, onSelect: () => show('members') }, { label: 'Pinned messages', icon: <Pin size={16} />, onSelect: () => show('pins') }, { label: 'Decisions', icon: <Stamp size={16} />, onSelect: () => show('decisions') }, { label: 'Files', icon: <Files size={16} />, onSelect: () => show('files') },
     { label: 'Pages', icon: <FileText size={16} />, onSelect: pages }, { label: 'Search in this channel', icon: <Search size={16} />, onSelect: search }, 'sep',
+    { label: 'Park conversation', icon: <PauseCircle size={16} />, hidden: !member, onSelect: () => void park(c.id) },
+    { label: 'Incident replay', icon: <History size={16} />, hidden: !member || !c.teamId, onSelect: () => navigate('/work/replay?channel=' + c.id) },
+    { label: 'Shift handover', icon: <NotebookPen size={16} />, hidden: !member || !c.teamId, onSelect: () => navigate('/work/handover?channel=' + c.id) }, 'sep',
     { label: 'Mark as read', icon: <CheckCheck size={16} />, hidden: !member, onSelect: () => { heldUnread.delete(c.id); void markChannelRead(c.id) } }, { label: 'Summarize unread messages', icon: <Sparkles size={16} />, hidden: !settings?.aiEnabled, onSelect: () => setTimeout(() => openDialog({ kind: 'summary', channelId: c.id })) },
     { label: c.muted ? 'Unmute' : 'Mute', icon: c.muted ? <Bell size={16} /> : <BellOff size={16} />, hidden: !member, onSelect: () => void setMine(c.id, { muted: !c.muted }) }, { label: 'Notifications', icon: <Bell size={16} />, hidden: !member, onSelect: () => show('notifications') },
     { label: 'Copy link', icon: <Link2 size={16} />, onSelect: () => void copyText(`${location.origin}/c/${c.id}`).then((ok) => ok && toast('Link copied.')) }, 'sep',
@@ -38,6 +44,7 @@ export function Header({ channel: c, onBookmark }: { channel: MyChannel; onBookm
     <div className="ch-title"><button type="button" className="ch-name" onClick={() => (peer ? openPanel({ kind: 'user', userId: peer.id }) : show('about'))} aria-label={`${title}, details`}>{peer ? <Avatar user={peer} size={26} presence={peer.presence} /> : c.kind === 'group' ? <Users size={18} aria-hidden /> : c.kind === 'private' ? <Lock size={17} aria-label="Private" /> : <Hash size={18} aria-hidden />}<h1 className="truncate">{title}</h1></button>
       {c.archivedAt ? <span className="pill">Archived</span> : null}{(c.sharedTeamIds ?? []).length > 0 && <button type="button" className="ch-shared" title="More than one team has this channel" onClick={() => show('about')}>Shared</button>}
       {peer?.statusText || peer?.statusEmoji ? <span className="ch-topic muted truncate">{peer.statusEmoji && <Emoji name={peer.statusEmoji} size={14} />} {peer.statusText}</span> : (c.header || c.purpose) && <div className="ch-topic"><Markdown compact text={(c.header || c.purpose).split('\n')[0]} /></div>}</div>
+    {!direct && <Landscape place={c.id} />}
     {calls && !(live && inIt) && (live ? <Button small kind="primary" onClick={() => void startCall(c.id)}><Phone size={15} aria-hidden />Join call</Button> : <IconButton label="Start a call" side="bottom" onClick={() => void startCall(c.id)}><Phone size={18} /></IconButton>)}
     <span className="ch-more"><IconButton label="Pages" side="bottom" onClick={pages}><FileText size={18} /></IconButton><IconButton label="Pinned messages" side="bottom" aria-pressed={panel === 'pins'} onClick={() => show('pins')}><Pin size={18} /></IconButton><IconButton label="Search in this channel" side="bottom" onClick={search}><Search size={18} /></IconButton></span>
     {!dm && <button type="button" className="ch-members num" aria-pressed={panel === 'members'} onClick={() => show('members')} aria-label={n === undefined ? 'Members' : `${n} members`} title="Members"><Users size={17} aria-hidden />{n?.toLocaleString()}</button>}

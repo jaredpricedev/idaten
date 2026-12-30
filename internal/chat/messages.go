@@ -531,21 +531,27 @@ func (s *messages) forward(c *core.Ctx) error {
 
 func (s *messages) save(c *core.Ctx) error {
 	var in struct {
-		RemindAt *time.Time `json:"remindAt"`
+		RemindAt  *time.Time `json:"remindAt"`
+		IfNoReply bool       `json:"ifNoReply"`
 	}
 	if c.R.ContentLength != 0 {
 		if err := c.Bind(&in); err != nil {
 			return err
 		}
 	}
-	if in.RemindAt != nil && in.RemindAt.Before(time.Now().Add(-time.Minute)) {
+	// Ordinary reminders allow a minute of clock skew.
+	earliest := time.Now().Add(-time.Minute)
+	if in.IfNoReply {
+		earliest = time.Now()
+	}
+	if (in.IfNoReply && in.RemindAt == nil) || (in.RemindAt != nil && !in.RemindAt.After(earliest)) {
 		return core.Invalid("remindAt", "Choose a reminder time in the future.")
 	}
-	return s.setSaved(c, true, in.RemindAt)
+	return s.setSaved(c, true, in.RemindAt, in.IfNoReply)
 }
-func (s *messages) unsave(c *core.Ctx) error { return s.setSaved(c, false, nil) }
+func (s *messages) unsave(c *core.Ctx) error { return s.setSaved(c, false, nil, false) }
 
-func (s *messages) setSaved(c *core.Ctx, saved bool, remind *time.Time) error {
+func (s *messages) setSaved(c *core.Ctx, saved bool, remind *time.Time, ifNoReply bool) error {
 	id, err := c.ParamID("id")
 	if err != nil {
 		return err
@@ -558,7 +564,10 @@ func (s *messages) setSaved(c *core.Ctx, saved bool, remind *time.Time) error {
 	}
 	err = s.publish(ctx, func(tx *core.Tx) error {
 		if saved {
-			_, err = tx.Exec(ctx, `INSERT INTO saved_messages(user_id,message_id,remind_at) VALUES($1,$2,$3) ON CONFLICT (user_id,message_id) DO UPDATE SET remind_at=$3,reminded_at=NULL`, c.User.ID, id, remind)
+			_, err = tx.Exec(ctx, `INSERT INTO saved_messages(user_id,message_id,remind_at,reply_target)
+				SELECT $1,m.id,$3,CASE WHEN $4 THEN COALESCE(m.root_id,CASE WHEN c.kind='dm' THEN m.channel_id ELSE m.id END) END
+				FROM messages m JOIN channels c ON c.id=m.channel_id WHERE m.id=$2
+				ON CONFLICT (user_id,message_id) DO UPDATE SET remind_at=$3,reminded_at=NULL,reply_target=excluded.reply_target`, c.User.ID, id, remind, ifNoReply)
 		} else {
 			_, err = tx.Exec(ctx, `DELETE FROM saved_messages WHERE user_id=$1 AND message_id=$2`, c.User.ID, id)
 		}
@@ -577,9 +586,10 @@ func (s *messages) setSaved(c *core.Ctx, saved bool, remind *time.Time) error {
 }
 
 type savedItem struct {
-	Message  core.Message `json:"message"`
-	Channel  chanRef      `json:"channel"`
-	RemindAt *time.Time   `json:"remindAt"`
+	Message   core.Message `json:"message"`
+	Channel   chanRef      `json:"channel"`
+	RemindAt  *time.Time   `json:"remindAt"`
+	IfNoReply bool         `json:"ifNoReply,omitempty"`
 }
 
 func (s *messages) saved(c *core.Ctx) error {
@@ -593,23 +603,28 @@ func (s *messages) saved(c *core.Ctx) error {
 		before = t
 	}
 	limit := max(1, c.QueryInt("limit", 50, 200))
-	rows, err := s.app.DB.Query(ctx, `SELECT `+msgCols+`,s.remind_at,s.created_at FROM saved_messages s`+oneBy("s.message_id")+`
-		WHERE s.user_id=$1 AND s.created_at<$2 AND m.channel_id=ANY($3) AND m.deleted_at IS NULL ORDER BY s.created_at DESC LIMIT $4`, c.User.ID, before, ids, limit+1)
+	followUps := c.Query("followUps") == "true"
+	rows, err := s.app.DB.Query(ctx, `SELECT `+msgCols+`,s.remind_at,s.created_at,s.reply_target IS NOT NULL FROM saved_messages s`+oneBy("s.message_id")+`
+		WHERE s.user_id=$1 AND s.created_at<$2 AND m.channel_id=ANY($3) AND m.deleted_at IS NULL
+		AND (NOT $5 OR (s.reply_target IS NOT NULL AND s.remind_at>now())) ORDER BY s.created_at DESC LIMIT $4`, c.User.ID, before, ids, limit+1, followUps)
 	if err != nil {
 		return err
 	}
 	var ms []*core.Message
 	var reminds []*time.Time
+	var conditional []bool
 	var made []time.Time
 	for rows.Next() {
 		m := &core.Message{}
 		var r *time.Time
 		var at time.Time
-		if err := rows.Scan(append(msgDest(m), &r, &at)...); err != nil {
+		var follow bool
+		if err := rows.Scan(append(msgDest(m), &r, &at, &follow)...); err != nil {
 			rows.Close()
 			return err
 		}
 		ms, reminds, made = append(ms, m), append(reminds, r), append(made, at)
+		conditional = append(conditional, follow)
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -627,7 +642,7 @@ func (s *messages) saved(c *core.Ctx) error {
 	}
 	items := []savedItem{}
 	for i, m := range ms {
-		items = append(items, savedItem{*m, rf[m.ChannelID], reminds[i]})
+		items = append(items, savedItem{*m, rf[m.ChannelID], reminds[i], conditional[i]})
 	}
 	return c.OK(map[string]any{"items": items, "nextCursor": next})
 }

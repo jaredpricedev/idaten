@@ -16,6 +16,7 @@ The same button has eleven walkthroughs, such as settling a question, taking an 
 
 | Read | For |
 |---|---|
+| [Ultra and everyday shortcuts](docs/ULTRA.md) | Optional motion, follow-ups, Undo send, focus profiles, incident replay and shift handover |
 | [docs/PARITY.md](docs/PARITY.md) | What it replaces in Mattermost Enterprise, and what it does not |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Installing and running it |
 | [deploy/keycloak](deploy/keycloak/README.md) | The Keycloak client |

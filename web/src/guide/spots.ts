@@ -30,7 +30,7 @@ const k = (name: string, keys: string, say = ''): More => ({ name, say, keys, on
 export const SIDEBAR: readonly Spot[] = [
   { at: '.side-team', name: 'Switch team', say: 'Move between the teams you are in. Each has channels of its own.', more: [x('Join or create a team', '', undefined, 'member')] },
   { at: '.side-top [aria-label="New"]', name: 'Start something new', say: 'One menu for whatever you want to begin.', more: [x('Message', 'To one person or several'), x('Section', 'To group channels in this list'), x('Channel', 'For a service, a project or a duty', undefined, 'member'), x('Run', 'Follow a playbook, for an incident or an upgrade', undefined, 'member')] },
-  { at: '.side-search', name: 'Find anything', say: `Type part of a name to jump to a channel, a person, a page or a command. ${mod}K opens it from anywhere.` },
+  { at: '.side-search', name: 'Find anything', say: `Press ${mod}K from anywhere. Type part of a name, or start with # for channels, @ for people or > for actions.` },
   { at: '.side-views', name: 'Go to your own lists', say: 'These collect what is yours from every channel.', look: true, more: [
     x('Catch up', 'What waits for you'), x('Threads', 'Replies in threads you follow'), x('Saved', 'Messages you kept, with reminders'), x('Drafts and scheduled', 'What you have not sent yet'), x('Work', 'Jira, boards, upgrades and playbooks')] },
   { at: '.side-toggle', name: 'Show only unread channels', say: 'Hides the channels you have read. Press it again to see them all.' },
@@ -96,7 +96,7 @@ export const PLACES: readonly Place[] = [
     { at: '.cu-left .view-head .btn[title^="Shift+E"]', name: 'Clear the whole list', say: 'Undo brings it back.', look: true },
     { at: '.cu-sub', name: 'Read the quieter channels', say: 'These have unread messages, and none of them is meant for you in particular. Mark all read clears them together.', look: true },
     { at: '.ctx-list', name: 'Read what was said around it', say: 'You can react, reply in a thread and save from here, just as in the channel.', look: true },
-    { at: '.ctx-reply .ctx-box', act: '.ctx-reply textarea', name: 'Answer from here', say: 'Sending the reply also takes the entry off the list.', more: [k('Go to the reply box', 'R')] },
+    { at: '.ctx-reply .ctx-box', act: '.ctx-reply textarea', name: 'Answer from here', say: 'Replying clears the entry unless the sender asked for an acknowledgement.', more: [k('Go to the reply box', 'R')] },
     { at: '.cu-right .view-head .btn', name: 'Go to the channel', say: 'Opens the message where it was written.' },
   ] },
   { id: 'channel', name: 'A channel', on: (p) => /^\/c\/[^/]+$/.test(p), say: 'Where a group talks. The buttons at the top are about the channel, the ones at the bottom about what you write.', spots: [
@@ -205,6 +205,20 @@ export const PLACES: readonly Place[] = [
     { at: '.wk-checklist-edit', hug: 'self', name: 'Write the tasks', say: 'Each can carry a person, a due time, instructions and a command to copy.', look: true },
     { at: '.wk-editor .wk-two', name: 'Choose where runs happen', say: 'In a new channel each time, or always in the same one.', look: true },
     { at: '.wk-savebar', name: 'Save it', say: 'The bar stays in sight while you write.', look: true },
+    ...TABS,
+  ] },
+  { id: 'replay', name: 'Incident replay', path: '/work/replay', on: is('/work/replay'), say: 'Follow a channel through the incident, from the first alert to the resolution.', spots: [
+    { at: '.shift-head select', name: 'Choose a channel', say: 'Replay shows a snapshot of that channel. Refresh to see later events.', look: true },
+    { at: '.shift-filter select', name: 'Follow one alert', say: 'See who took it and which decisions people marked or ended while it was active.', look: true },
+    { at: '.shift-controls', name: 'Step through events', say: 'Press Play to advance every three seconds. Drag the slider or choose an event to pause there.', look: true, when: 'A timeline appears once the channel has an alert or decision.' },
+    { at: '.shift-player a', name: 'See the conversation', say: 'Go to the original message for context.' },
+    ...TABS,
+  ] },
+  { id: 'handover', name: 'Shift handover', path: '/work/handover', on: is('/work/handover'), say: 'Prepare a note for the next shift in a channel.', spots: [
+    { at: '.shift-head select', name: 'Choose a channel', say: 'Refresh the snapshot to get the latest changes.', look: true },
+    { at: '.shift-filter select', name: 'Set the time range', say: 'The range applies to decisions. Alerts and tasks that are still open carry over.', look: true },
+    { at: '.shift-section label', name: 'Choose what to include', say: 'Clear the tick to leave an item out of the note.', look: true },
+    { at: '.shift-review textarea', name: 'Edit the note', say: 'Check the details, then copy the note before leaving this screen. Nothing is sent automatically.', look: true, when: 'Choose Review handover to see the note.' },
     ...TABS,
   ] },
   { id: 'runs', name: 'Runs', path: '/work/runs', on: is('/work/runs'), say: 'Each time a playbook is followed: what is done, what is late and who owns it.', spots: [

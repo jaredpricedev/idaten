@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react'
+import { useSearch } from 'wouter'
 import { CalendarClock, Pencil, SendHorizontal, Trash2 } from 'lucide-react'
 import { api, type List } from '@/api/client'
 import type { Draft, Scheduled } from '@/api/types'
 import { Button, Dialog, Empty, Field, IconButton, Input, TextArea, toast, Tabs } from '@/ui'
+import { Landscape } from '@/ui/Landscape'
 import { channelTitle, setDraft, useStore } from '@/state/store'
 import { openPanel } from '@/state/panel'
 import { full, stamp } from '@/lib/time'
@@ -14,15 +16,16 @@ import { Page, useListKeys } from './List'
 import { strip } from './text'
 
 export function DraftsView() {
+  const scheduled = new URLSearchParams(useSearch()).get('tab') === 'scheduled'
   const drafts = useStore((s) => s.drafts); const list = Object.values(drafts).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)); const box = useRef<HTMLDivElement>(null); useListKeys(box)
-  const l = useLoad((s) => api.get<List<Scheduled>>('/scheduled', undefined, s), []); const [picked, setTab] = useState<'drafts' | 'scheduled' | null>(null); const [edit, setEdit] = useState<Scheduled | null>(null); const n = l.data?.items.length ?? 0; const tab = picked ?? (!list.length && n ? 'scheduled' : 'drafts')
+  const l = useLoad((s) => api.get<List<Scheduled>>('/scheduled', undefined, s), []); const [picked, setTab] = useState<'drafts' | 'scheduled' | null>(null); const [edit, setEdit] = useState<Scheduled | null>(null); const n = l.data?.items.length ?? 0; const tab = picked ?? (scheduled || (!list.length && n) ? 'scheduled' : 'drafts')
   const drop = (d: Draft) => { setDraft(d.channelId, d.rootId, ''); toast('Draft deleted.', { action: { label: 'Undo', run: () => setDraft(d.channelId, d.rootId, d.body) } }) }
   const without = (id: string) => l.setData((d) => d && { ...d, items: d.items.filter((x) => x.id !== id) })
   const cancel = async (x: Scheduled) => { without(x.id); try { await api.del('/scheduled/' + x.id); toast('Scheduled message deleted.', +new Date(x.sendAt) > Date.now() ? { action: { label: 'Undo', run: () => void api.post('/scheduled', { channelId: x.channelId, rootId: x.rootId, body: x.body, fileIds: x.fileIds, priority: x.priority, sendAt: x.sendAt }).then(l.reload).catch(fail) } } : {}) } catch (e) { l.reload(); fail(e) } }
   const send = async (x: Scheduled) => { without(x.id); try { await api.post(`/scheduled/${x.id}/send`); toast('Sent.', { action: { label: 'Open', run: () => go('/c/' + x.channelId) } }) } catch (e) { l.reload(); fail(e) } }
   return <Page title="Drafts and scheduled"><div className="sh-list-tabs"><Tabs label="Unsent messages" value={tab} onChange={setTab} items={[{ id: 'drafts', label: `Drafts${list.length ? ` (${list.length})` : ''}` }, { id: 'scheduled', label: `Scheduled${n ? ` (${n})` : ''}` }]} /></div>
-    <div ref={box}>{tab === 'drafts' ? list.length ? <ul className="sh-list">{list.map((d) => <DraftRow key={d.channelId + d.rootId} d={d} drop={() => drop(d)} />)}</ul> : <Empty title="No drafts">A message you start and do not send is kept here, and on your other devices.</Empty>
-      : <Load from={l}>{(d) => d.items.length ? <ul className="sh-list">{[...d.items].sort((a, b) => (a.sendAt < b.sendAt ? -1 : 1)).map((x) => <Later key={x.id} x={x} edit={() => setEdit(x)} send={() => void send(x)} drop={() => void cancel(x)} />)}</ul> : <Empty title="Nothing scheduled">To send a message later, write it and open the menu beside the Send button.</Empty>}</Load>}</div>
+    <div ref={box}>{tab === 'drafts' ? list.length ? <ul className="sh-list">{list.map((d) => <DraftRow key={d.channelId + d.rootId} d={d} drop={() => drop(d)} />)}</ul> : <Empty illustration={<Landscape scene="harbour" />} title="No drafts">A message you start and do not send is kept here, and on your other devices.</Empty>
+      : <Load from={l}>{(d) => d.items.length ? <ul className="sh-list">{[...d.items].sort((a, b) => (a.sendAt < b.sendAt ? -1 : 1)).map((x) => <Later key={x.id} x={x} edit={() => setEdit(x)} send={() => void send(x)} drop={() => void cancel(x)} />)}</ul> : <Empty illustration={<Landscape scene="harbour" />} title="Nothing scheduled">To send a message later, write it and open the menu beside the Send button.</Empty>}</Load>}</div>
     {edit && <Edit x={edit} onClose={() => setEdit(null)} saved={(v) => { setEdit(null); l.setData((d) => d && { ...d, items: d.items.map((y) => (y.id === v.id ? v : y)) }); toast(`Will be sent ${whenText(new Date(v.sendAt))}.`) }} />}</Page>
 }
 function Where({ id, root }: { id: string; root: string | null }) { const c = useStore((s) => s.channels[id]); return <b className="cu-where in">{c && <ChannelIcon kind={c.kind} size={14} />}{root ? 'Thread in ' : ''}{c ? channelTitle(c) : 'A channel you left'}</b> }

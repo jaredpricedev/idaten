@@ -432,6 +432,18 @@ func (s *messages) postTo(ctx context.Context, author *core.User, ch *core.Chann
 				return err
 			}
 		}
+		// Cancel only future follow-ups, keeping the underlying bookmarks. A DM
+		// can also be answered inline. The normal message.new event is enough
+		// to refresh Saved for viewers who still have access to the conversation.
+		if person && (root != nil || ch.Kind == "dm") {
+			target := in.RootID
+			if root == nil {
+				target = ch.ID
+			}
+			w.Exec(ctx, `UPDATE saved_messages SET remind_at=NULL,reply_target=NULL
+				WHERE (reply_target=$1 OR (reply_target=$2 AND message_id=$1)) AND user_id<>$3 AND remind_at>$4`,
+				target, ch.ID, author.ID, msg.CreatedAt)
+		}
 		// Posting marks the channel (or, for a reply, the thread) read for the author.
 		if top && person {
 			w.Exec(ctx, `UPDATE channel_members SET last_read_seq=$3,mention_count=0,hidden=false WHERE channel_id=$1 AND user_id=$2`, ch.ID, author.ID, msg.Seq)

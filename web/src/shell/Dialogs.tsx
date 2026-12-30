@@ -124,7 +124,7 @@ function TeamDialog({ onClose }: P) {
 
 export const KEYS: { name: string; keys: [string, string][] }[] = [
   { name: 'Anywhere', keys: [[mod + 'K', 'Find a channel, person, page or command'], [mod + 'Shift+F', 'Search messages'], ['Alt+↑ ↓', 'Previous or next channel'], ['Alt+Shift+↑ ↓', 'Previous or next unread channel'], ['F1', 'Show me around: what this screen can do'], [mod + '/', 'This list'], ['Esc', 'Close the panel, menu or dialog']] },
-  { name: 'Catch up', keys: [['J K', 'Next or previous'], ['Enter', 'Open in its channel'], ['R', 'Reply'], ['E', 'Done, and go to the next'], ['A', 'Acknowledge'], ['U', 'Undo'], ['Shift+E', 'Clear this one and everything below']] },
+  { name: 'Catch up', keys: [['J K', 'Next or previous'], ['Enter', 'Open in its channel'], ['R', 'Reply'], ['Space', 'Hold to peek at the channel or thread'], ['S', 'Save or unsave'], ['E', 'Done, and go to the next'], ['A', 'Acknowledge'], ['U', 'Undo'], ['Shift+E', 'Clear this one and everything below']] },
   { name: 'On a message', keys: [['↑ ↓', 'Move between messages'], ['R', 'Reply in thread'], ['E', 'React'], ['S', 'Save for later'], ['P', 'Pin'], ['D', 'Mark as a decision'], ['V', 'Move or split'], ['M', 'Mark unread from here']] },
   { name: 'Lists of channels', keys: [['↑ ↓', 'Move'], ['Enter', 'Open'], ['←', 'On a row with a count: the count, which opens Catch up'], ['Shift+F10', 'Options for the channel']] },
   { name: 'Writing', keys: [['↑', 'Edit your last message, when the box is empty'], [mod + 'B', 'Bold'], [mod + 'I', 'Italic'], ['Shift+Enter', 'New line'], ['@', 'Mention a person or group'], [':', 'Emoji'], ['/', 'Commands']] },

@@ -3,7 +3,7 @@ import * as D from '@radix-ui/react-dialog'
 import * as M from '@radix-ui/react-dropdown-menu'
 import * as P from '@radix-ui/react-popover'
 import * as T from '@radix-ui/react-tooltip'
-import { LoaderCircle, X } from 'lucide-react'
+import { CheckCheck, LoaderCircle, X } from 'lucide-react'
 import { useEffect, useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactElement, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { create } from 'zustand'
 import type { Presence, User } from '@/api/types'
@@ -62,9 +62,10 @@ export function Dialog({ open, onClose, title, children, footer, width, onSubmit
 /** Made when it is opened, not with the button: the room beside it may have changed since. */
 const Opened = ({ children }: { children: () => ReactElement }) => children()
 export interface MenuEntry { label: string; icon?: ReactNode; onSelect?: () => void; danger?: boolean; disabled?: boolean; shortcut?: string; checked?: boolean; hidden?: boolean }
-export function Menu({ trigger, items, align = 'start', side }: { trigger: ReactElement; items: (MenuEntry | 'sep' | { heading: string })[]; align?: 'start' | 'end'; side?: 'top' | 'bottom' | 'right' }) {
+type MenuItems = (MenuEntry | 'sep' | { heading: string })[]
+export function Menu({ trigger, items, align = 'start', side }: { trigger: ReactElement; items: MenuItems | (() => MenuItems); align?: 'start' | 'end'; side?: 'top' | 'bottom' | 'right' }) {
   return <M.Root modal={false}><M.Trigger asChild>{trigger}</M.Trigger><M.Portal><Opened>{() => <M.Content className="menu" align={align} side={side} sideOffset={4} collisionPadding={edge()} onCloseAutoFocus={keepDialogFocus}>
-    {items.map((i, n) => i === 'sep' ? <M.Separator key={n} className="menu-sep" /> : 'heading' in i ? <M.Label key={n} className="menu-label">{i.heading}</M.Label> : i.hidden ? null :
+    {(typeof items === 'function' ? items() : items).map((i, n) => i === 'sep' ? <M.Separator key={n} className="menu-sep" /> : 'heading' in i ? <M.Label key={n} className="menu-label">{i.heading}</M.Label> : i.hidden ? null :
       <M.Item key={n} className={cx('menu-item', i.danger && 'danger')} disabled={i.disabled} onSelect={i.onSelect}>{i.icon}<span className="grow">{i.label}</span>{i.checked && <span aria-label="selected">✓</span>}{i.shortcut && <kbd>{i.shortcut}</kbd>}</M.Item>)}
   </M.Content>}</Opened></M.Portal></M.Root>
 }
@@ -73,6 +74,7 @@ export function Popover({ trigger, children, open, onOpenChange, align = 'start'
 }
 
 const HUES = ['#0b6b7d', '#7a4fa3', '#a8483f', '#2f6db3', '#4d7a2c', '#a3591b', '#3d5a8a', '#96406f']
+const availability: Record<Presence, string> = { online: 'Online', away: 'Away', dnd: 'Do not disturb', offline: 'Offline' }
 export function Avatar({ user, size = 36, presence, src }: { user?: Pick<User, 'id' | 'username' | 'displayName' | 'avatarFileId'> | null; size?: number; presence?: Presence; src?: string }) {
   const [bad, setBad] = useState(false)
   const name = user?.displayName || user?.username || '?'
@@ -80,18 +82,21 @@ export function Avatar({ user, size = 36, presence, src }: { user?: Pick<User, '
   useEffect(() => setBad(false), [url])
   let h = 0x811c9dc5; for (const c of user?.id ?? name) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193); h = (h ^ (h >>> 16)) >>> 0 // ids share a long prefix, so mix it all
   const words = name.trim().split(/[\s._-]+/); const initials = ((words[0]?.[0] ?? '') + (words.length > 1 ? words.at(-1)![0] : '')).toUpperCase()
-  return <span className="avatar" style={{ ['--sz' as string]: size + 'px', background: HUES[h % HUES.length] }} aria-hidden>{url && !bad ? <img src={url} alt="" loading="lazy" onError={() => setBad(true)} /> : initials}{presence && <span className={'presence ' + presence} />}</span>
+  return <span className="avatar" style={{ ['--sz' as string]: size + 'px', background: HUES[h % HUES.length] }}>
+    {url && !bad ? <img src={url} alt="" loading="lazy" onError={() => setBad(true)} /> : <span aria-hidden data-initials={initials} />}
+    {presence && <span className={'presence ' + presence} role="img" aria-label={availability[presence]} title={availability[presence]} />}
+  </span>
 }
 /** The one signal: something here needs you. Pass a count, or nothing for a plain flag. */
 export function Flag({ count, label }: { count?: number; label: string }) { return <span className="flag" role="img" aria-label={label}>{count ? (count > 99 ? '99+' : count) : ''}</span> }
 export function Pill({ tone, children }: { tone?: 'todo' | 'in_progress' | 'done' | 'danger' | 'warn' | 'ok'; children: ReactNode }) { return <span className={cx('pill', tone)}>{children}</span> }
-export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) { return <div className="empty"><h2>{title}</h2>{children && <p>{children}</p>}{action}</div> }
+export function Empty({ title, children, action, illustration }: { title: string; children?: ReactNode; action?: ReactNode; illustration?: ReactNode }) { return <div className="empty">{illustration}<h2>{title}</h2>{children && <p>{children}</p>}{action}</div> }
 export function Skeleton({ lines = 6 }: { lines?: number }) { return <div role="status" aria-label="Loading" style={{ display: 'grid', gap: 14, padding: 20 }}>{Array.from({ length: lines }, (_, i) => <div key={i} className="skel" style={{ height: 14, width: `${45 + ((i * 37) % 50)}%` }} />)}</div> }
 
-interface ToastT { id: number; text: string; error?: boolean; action?: { label: string; run: () => void } }
+interface ToastT { id: number; text: string; error?: boolean; success?: boolean; action?: { label: string; run: () => void } }
 const useToasts = create<{ list: ToastT[] }>(() => ({ list: [] })); let n = 0
-export function toast(text: string, o: { error?: boolean; action?: ToastT['action']; ms?: number } = {}) { const id = ++n; useToasts.setState((s) => ({ list: [...s.list.slice(-2), { id, text, ...o }] })); setTimeout(() => useToasts.setState((s) => ({ list: s.list.filter((t) => t.id !== id) })), o.ms ?? (o.error ? 8000 : 4000)) }
-export function Toasts() { const { list } = useToasts(); return <div className="toasts" role="status" aria-live="polite">{list.map((t) => <div key={t.id} className={cx('toast', t.error && 'error')}>{t.text}{t.action && <button onClick={() => { t.action!.run(); useToasts.setState((s) => ({ list: s.list.filter((x) => x.id !== t.id) })) }}>{t.action.label}</button>}</div>)}</div> }
+export function toast(text: string, o: Omit<ToastT, 'text' | 'id'> & { ms?: number } = {}) { const id = ++n; useToasts.setState((s) => ({ list: [...s.list.slice(-2), { id, text, ...o }] })); setTimeout(() => useToasts.setState((s) => ({ list: s.list.filter((t) => t.id !== id) })), o.ms ?? (o.error ? 8000 : 4000)) }
+export function Toasts() { const { list } = useToasts(); return <div className="toasts" role="status" aria-live="polite">{list.map((t) => <div key={t.id} className={cx('toast', t.error && 'error')}>{t.success && <CheckCheck className="toast-check" size={20} aria-hidden />}{t.text}{t.action && <button onClick={() => { t.action!.run(); useToasts.setState((s) => ({ list: s.list.filter((x) => x.id !== t.id) })) }}>{t.action.label}</button>}</div>)}</div> }
 
 /** confirm() replacement: const ok = await ask({title, body, action: 'Delete message', danger: true}) */
 interface Ask { title: string; body: ReactNode; action: string; danger?: boolean }

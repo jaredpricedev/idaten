@@ -316,8 +316,9 @@ func (s *messages) remind(ctx context.Context, user, id core.ID) error {
 			payload["snippet"] = snippet(m.Body, 180)
 		}
 	}
-	return s.app.Tx(ctx, func(tx *core.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE saved_messages SET reminded_at=now() WHERE user_id=$1 AND message_id=$2 AND reminded_at IS NULL AND remind_at<=now()`, user, id)
+	// Order this claim with new replies, which can cancel the reminder.
+	return s.publish(ctx, func(tx *core.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE saved_messages SET reminded_at=now(),reply_target=NULL WHERE user_id=$1 AND message_id=$2 AND reminded_at IS NULL AND remind_at<=now()`, user, id)
 		if err != nil || tag.RowsAffected() == 0 || payload == nil {
 			return err
 		}
