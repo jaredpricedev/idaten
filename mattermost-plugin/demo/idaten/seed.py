@@ -1,4 +1,4 @@
-"""Fills an empty Muster with a team, people, conversation, a board, a playbook run and upgrades. Does nothing twice."""
+"""Fills an empty Idaten with a team, people, conversation, a board, a playbook run and upgrades. Does nothing twice."""
 import datetime as dt
 import json
 import os
