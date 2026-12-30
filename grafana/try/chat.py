@@ -74,7 +74,7 @@ with sync_playwright() as pw:
         ok("Alice sees that Bob is typing", False)
     box(fb).fill("")
 
-    for mb in (1, 12):
+    for mb in (1, 8):
         data = os.urandom(mb << 20)
         t = time.time()
         r = cb.request.post(f"{CHAT}/files?channelId={channel}", multipart={"file": {"name": f"f{mb}.bin", "mimeType": "application/octet-stream", "buffer": data}}, headers={"Origin": BASE}, timeout=120000)
@@ -85,6 +85,9 @@ with sync_playwright() as pw:
         t = time.time()
         g = ca.request.get(f"{CHAT}/files/{r.json()['id']}", timeout=120000) if cb.request.post(f"{CHAT}/channels/{channel}/messages", data={"body": "a file", "fileIds": [r.json()["id"]]}, headers={"Origin": BASE}).ok else None
         ok(f"file of {mb} MB", bool(g and g.ok and hashlib.sha256(g.body()).digest() == hashlib.sha256(data).digest()), f"up {up:.1f} s, down {time.time() - t:.1f} s")
+
+    r = cb.request.post(f"{CHAT}/files?channelId={channel}", multipart={"file": {"name": "big.bin", "mimeType": "application/octet-stream", "buffer": os.urandom(12 << 20)}}, headers={"Origin": BASE}, timeout=120000)
+    ok("a file of 12 MB is refused", not r.ok, str(r.status))
 
     # Addresses
     fa.locator("a.side-row").first.click()
