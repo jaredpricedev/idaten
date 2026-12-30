@@ -41,7 +41,7 @@ import (
 const prefix = "idaten/"
 
 func main() {
-	if err := app.Manage("quirk-quirk-app", start, app.ManageOpts{}); err != nil {
+	if err := app.Manage("quirk-quirk-app", start, app.ManageOpts{GRPCSettings: backend.GRPCSettings{MaxReceiveMsgSize: 110 << 20}}); err != nil {
 		slog.Error("plugin stopped", "err", err)
 		os.Exit(1)
 	}
@@ -343,9 +343,10 @@ func (s *server) PublishStream(ctx context.Context, req *backend.PublishStreamRe
 		return no, nil
 	}
 	var m struct {
-		Up json.RawMessage `json:"up"`
+		Up  json.RawMessage `json:"up"`
+		Bye bool            `json:"bye"`
 	}
-	if json.Unmarshal(req.Data, &m) != nil || len(m.Up) == 0 {
+	if json.Unmarshal(req.Data, &m) != nil || len(m.Up) == 0 && !m.Bye {
 		return no, nil
 	}
 	select {
@@ -358,6 +359,10 @@ func (s *server) PublishStream(ctx context.Context, req *backend.PublishStreamRe
 	l.mu.Lock()
 	c := l.ws
 	l.mu.Unlock()
+	if c != nil && m.Bye {
+		c.CloseNow()
+		return &backend.PublishStreamResponse{Status: backend.PublishStreamStatusOK, Data: json.RawMessage(`{"ok":1}`)}, nil
+	}
 	if c == nil || c.Write(ctx, websocket.MessageText, m.Up) != nil {
 		return no, nil
 	}

@@ -2,7 +2,7 @@
 // reach the other. Idaten's server is this plugin's server part; live updates use the connection Grafana has open anyway.
 import React, { useEffect, useRef, useState } from 'react';
 import { LiveChannelConnectionState, LiveChannelScope, isLiveChannelMessageEvent, isLiveChannelStatusEvent } from '@grafana/data';
-import { config, getBackendSrv, getGrafanaLiveSrv } from '@grafana/runtime';
+import { config, getBackendSrv, getGrafanaLiveSrv, locationService } from '@grafana/runtime';
 import { useTheme2 } from '@grafana/ui';
 import pluginJson from './plugin.json';
 
@@ -17,6 +17,21 @@ interface Socket {
   onclose: ((e: { code: number }) => void) | null;
   send: (text: string) => void;
   close: () => void;
+}
+
+interface Host {
+  api: string;
+  base: string;
+  start: string;
+  state: unknown;
+  dark: () => boolean;
+  live: (since: number) => Socket;
+  push: (path: string, state: unknown) => void;
+  replace: (path: string, state: unknown) => void;
+  back: () => void;
+  onBack?: (path: string, state: unknown) => void;
+  open: (path: string) => void;
+  leave: () => void;
 }
 
 const random = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -41,7 +56,13 @@ export function openLive(since: number): Socket {
     onmessage: null,
     onclose: null,
     send: (text) => void srv.publish(address, { up: JSON.parse(text) }, { useSocket: true }).catch(() => end(1006)),
-    close: () => end(1000),
+    close: () => {
+      // Said on the way out, so that people do not look present for another minute.
+      if (!over && socket.readyState === 1) {
+        srv.publish(address, { bye: true }, { useSocket: true }).catch(() => {});
+      }
+      end(1000);
+    },
   };
   const channel = srv.getStream<{ t?: string; closed?: number }>(address).subscribe({
     next: (e) => {
@@ -76,8 +97,18 @@ export default function Chat() {
   useEffect(() => {
     let page = '';
     let gone = false;
-    const box = window as unknown as { __idatenHost?: unknown };
-    const here = () => window.location.pathname.slice((sub + BASE).length) + window.location.search + window.location.hash;
+    let mine = false;
+    let live: Socket | undefined;
+    const box = window as unknown as { __idatenHost?: Host };
+    const router = locationService.getHistory();
+    const inside = (at: { pathname: string; search: string; hash: string }) => at.pathname.slice(BASE.length) + at.search + at.hash || '/';
+    const kept = (state: unknown) => (state as { idaten?: unknown } | undefined)?.idaten ?? null;
+    const url = (path: string) => BASE + (path === '/' ? '' : path);
+    const tell = (go: () => void) => {
+      mine = true;
+      go();
+      mine = false;
+    };
     const load = (start: string) => {
       const doc = frame.current?.contentDocument;
       if (gone || !doc) {
@@ -86,11 +117,13 @@ export default function Chat() {
       box.__idatenHost = {
         api: API,
         base: sub + BASE,
-        start: start || '/',
+        start,
+        state: kept(router.location.state),
         dark: () => dark.current,
-        live: openLive,
-        // Only the address bar follows. Grafana's router is not told, or it would draw the page again.
-        moved: (path: string) => window.history.replaceState(window.history.state, '', sub + BASE + (path === '/' ? '' : path)),
+        live: (since) => (live = openLive(since)),
+        push: (path, state) => tell(() => router.push(url(path), { idaten: state })),
+        replace: (path, state) => tell(() => router.replace(url(path), { idaten: state })),
+        back: () => router.goBack(),
         open: load,
         leave: () => window.location.assign(sub + '/logout'),
       };
@@ -103,14 +136,24 @@ export default function Chat() {
         await getBackendSrv().get(`/api/plugins/${pluginJson.id}/resources/idaten/api/v1/me`, undefined, undefined, { showErrorAlert: false });
         const html = await (await fetch(FILES + 'index.html')).text();
         page = html.replace(/(src|href)="\.\//g, `$1="${FILES}`).replace(/<link rel="manifest"[^>]*>/, '');
-        load(here());
+        load(inside(router.location));
       } catch (e) {
         const message = (e as { data?: { error?: { message?: string } } }).data?.error?.message;
         setProblem(message ?? 'Chat did not answer. Try again in a moment.');
       }
     })();
+    const unlisten = router.listen((at) => {
+      if (!mine && (at.pathname === BASE || at.pathname.startsWith(`${BASE}/`))) {
+        box.__idatenHost?.onBack?.(inside(at), kept(at.state));
+      }
+    });
+    const bye = () => live?.close();
+    window.addEventListener('pagehide', bye);
     return () => {
       gone = true;
+      bye();
+      window.removeEventListener('pagehide', bye);
+      unlisten();
       delete box.__idatenHost;
     };
   }, []);

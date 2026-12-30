@@ -64,13 +64,13 @@ with sync_playwright() as pw:
 
     box(fb).type("I am typing", delay=60)
     try:
-        fa.get_by_text(re.compile("typing", re.I)).first.wait_for(timeout=5000)
+        fa.locator(".typing", has_text="Bob Tester is typing").first.wait_for(timeout=5000)
         ok("Alice sees that Bob is typing", True)
     except Exception:
         ok("Alice sees that Bob is typing", False)
     box(fb).fill("")
 
-    for mb in (1, 12, 40):
+    for mb in (1, 12, 40, 95):
         data = os.urandom(mb << 20)
         t = time.time()
         r = cb.request.post(f"{CHAT}/files?channelId={channel}", multipart={"file": {"name": f"f{mb}.bin", "mimeType": "application/octet-stream", "buffer": data}}, headers={"Origin": BASE}, timeout=120000)
@@ -86,9 +86,15 @@ with sync_playwright() as pw:
     fa.locator("a.side-row").first.click()
     alice.wait_for_timeout(700)
     ok("the address bar follows", "/a/quirk-quirk-app/chat/" in alice.url and channel not in alice.url, alice.url)
-    alice.go_back()
+    alice.evaluate("history.back()")
     alice.wait_for_timeout(900)
     ok("the Back button stays inside chat", channel in alice.url, alice.url)
+    ok("and shows that channel", fa.get_by_text("Rolling out step 11").first.is_visible())
+    alice.evaluate("history.forward()")
+    alice.wait_for_timeout(700)
+    ok("Forward works too", channel not in alice.url, alice.url)
+    alice.evaluate("history.back()")
+    alice.wait_for_timeout(700)
     alice.reload()
     fa = frame(alice)
     fa.get_by_text("Rolling out step 11").first.wait_for(timeout=20000)
