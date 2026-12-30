@@ -18,14 +18,14 @@ team = next(t for t in call("admin", "GET", CHAT + "/bootstrap")[1]["teams"] if 
 channel = next(c for c in call("alice", "GET", CHAT + "/bootstrap")[1]["channels"] if c.get("name") == "deploys")["id"]
 
 with sync_playwright() as pw:
-    # A plain http address counts as insecure except on localhost. Real installations use https, so treat this one alike.
-    browser = pw.chromium.launch(args=[] if os.environ.get('INSECURE') else [f'--unsafely-treat-insecure-origin-as-secure={BASE}'])
+    # Use https or localhost: browsers keep some functions, such as crypto.randomUUID, from other pages.
+    browser = pw.chromium.launch()
     import atexit
     atexit.register(lambda: print('     browser errors:', sorted(set(errors))[:8]) if errors else None)
     errors = []
 
     def person(name):
-        c = browser.new_context(viewport={"width": 1500, "height": 900}, base_url=BASE)
+        c = browser.new_context(viewport={"width": 1500, "height": 900}, base_url=BASE, ignore_https_errors=True)
         ok(f"{name} signs in to Grafana", c.request.post("/login", data={"user": name, "password": PW}).ok)
         p = c.new_page()
         p.on("pageerror", lambda e: errors.append(f"{name}: {e}"))
@@ -111,7 +111,7 @@ with sync_playwright() as pw:
     box(fa).wait_for()
 
     # Who may do what
-    anon = browser.new_context(base_url=BASE)
+    anon = browser.new_context(base_url=BASE, ignore_https_errors=True)
     r = anon.request.get(CHAT + "/me")
     ok("without a Grafana sign-in there is nothing", r.status == 401, str(r.status))
     for path in ("/auth/local", "/auth/logout", "/%61uth/local", "/../v1/auth/local"):

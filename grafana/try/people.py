@@ -1,7 +1,8 @@
 """Makes two Grafana users, and a team and a channel for them. Usage: people.py <grafana address> <file with the admin password>"""
-import base64, json, sys, time, urllib.error, urllib.request
+import base64, json, ssl, sys, time, urllib.error, urllib.request
 
 BASE, PW = sys.argv[1].rstrip("/"), open(sys.argv[2]).read().strip()
+LAB = ssl._create_unverified_context()  # the lab ingress has a certificate nobody signed
 CHAT = "/api/plugins/quirk-quirk-app/resources/idaten/api/v1"
 
 
@@ -9,7 +10,7 @@ def call(who, method, path, body=None):
     req = urllib.request.Request(BASE + path, method=method, data=None if body is None else json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json", "Authorization": "Basic " + base64.b64encode(f"{who}:{PW}".encode()).decode()})
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with urllib.request.urlopen(req, timeout=30, context=LAB if BASE.startswith('https') else None) as r:
             t = r.read()
             return r.status, json.loads(t) if t else None
     except urllib.error.HTTPError as e:
